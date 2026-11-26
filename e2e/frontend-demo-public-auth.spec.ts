@@ -172,7 +172,9 @@ test('partner can answer an open operations query from the order detail', async 
   await expect(page.getByRole('heading', { name: /order details/i })).toBeVisible();
   await page.getByLabel('Your response').fill('The updated document is attached for review.');
   await page.getByRole('button', { name: 'Send response' }).click();
-  await expect(page.getByRole('status')).toContainText('added to the order timeline');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Your response was added to the order timeline.' }),
+  ).toBeVisible();
   await expect(
     page.getByText('Partner response: The updated document is attached for review.'),
   ).toBeVisible();

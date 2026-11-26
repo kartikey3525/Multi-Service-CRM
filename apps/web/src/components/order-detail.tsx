@@ -103,8 +103,8 @@ export function OrderDetailPanel({
         response: form.get('response'),
       });
       formElement.reset();
-      setNotice(messages.partner.orders.querySent);
       await refresh();
+      setNotice(messages.partner.orders.querySent);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : messages.partner.orders.queryError);
     } finally {
@@ -132,6 +132,7 @@ export function OrderDetailPanel({
       ) : null}
       {detail ? (
         <>
+          {role === 'admin' ? <h2>{messages.partner.orders.detailTitle}</h2> : null}
           <div className="section-heading">
             <div>
               <p className="eyebrow">{detail.order.orderNumber}</p>
