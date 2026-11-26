@@ -126,3 +126,15 @@ export async function apiUpload<T>(
   }
   return (await response.json()) as T;
 }
+
+export async function apiDownload(path: string): Promise<Blob> {
+  const response = await apiFetch(`${apiBaseUrl}${path}`, {
+    credentials: 'include',
+    headers: { accept: 'application/pdf, image/jpeg, image/png' },
+  });
+  if (!response.ok) {
+    const result = (await response.json().catch(() => null)) as ApiError | null;
+    throw new Error(result?.message ?? `Request failed (${response.status})`);
+  }
+  return response.blob();
+}

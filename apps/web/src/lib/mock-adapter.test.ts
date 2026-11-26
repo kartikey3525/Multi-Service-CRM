@@ -110,6 +110,179 @@ test('dashboard data endpoints return seeded summaries and role-scoped partner r
   assert.ok((orders.body as { items: unknown[] }).items.length > 0);
 });
 
+test('application intake waits for email verification and retains applicant and KYC detail for review', async () => {
+  const submission = await call('/public/applications', 'POST', {
+    applicantName: 'Aditi Kulkarni',
+    email: 'aditi.a4@example.demo',
+    mobile: '+919876543211',
+    businessName: 'Aditi Local Services',
+    legalType: 'Private limited company',
+    city: 'Pune',
+    state: 'Maharashtra',
+    pin: '411001',
+    requestedTier: 'retailer',
+  });
+  assert.equal(submission.status, 201);
+  const submitted = submission.body as {
+    applicationId: string;
+    verificationToken: string;
+    uploadToken: string;
+  };
+  assert.ok(submitted.verificationToken);
+  const beforeVerification = await call(
+    `/public/applications/status?token=${submitted.applicationId}`,
+  );
+  assert.equal(
+    (beforeVerification.body as { status: string }).status,
+    'pending_email_verification',
+  );
+
+  const upload = new FormData();
+  upload.set('uploadToken', submitted.uploadToken);
+  upload.set('docType', 'identity_proof');
+  upload.set(
+    'file',
+    new File(['demo applicant proof'], 'aditi-proof.pdf', { type: 'application/pdf' }),
+  );
+  const uploaded = await mockApiFetch(
+    `http://demo.local/api/v1/files/kyc/applications/${submitted.applicationId}`,
+    { method: 'POST', body: upload },
+  );
+  assert.equal(uploaded.status, 201);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const waiting = await call('/admin/applications?status=submitted');
+  assert.ok(
+    !(waiting.body as { items: Array<{ _id: string }> }).items.some(
+      (item) => item._id === submitted.applicationId,
+    ),
+  );
+
+  const verified = await call(
+    `/public/applications/verify-email?token=${submitted.verificationToken}`,
+  );
+  assert.equal(verified.status, 200);
+  const invalidVerification = await call('/public/applications/verify-email?token=not-a-token');
+  assert.equal(invalidVerification.status, 400);
+  const queue = await call('/admin/applications?status=submitted');
+  const item = (queue.body as { items: Array<{ _id: string; applicantName: string }> }).items.find(
+    (candidate) => candidate._id === submitted.applicationId,
+  );
+  assert.equal(item?.applicantName, 'Aditi Kulkarni');
+  const detail = await call(`/admin/applications/${submitted.applicationId}`);
+  const applicationDetail = detail.body as {
+    application: { email: string; mobile: string; legalType: string; pin: string };
+    documents: Array<{ docType: string; objectKey: string; visibility?: string }>;
+  };
+  assert.equal(applicationDetail.application.email, 'aditi.a4@example.demo');
+  assert.equal(applicationDetail.application.mobile, '+919876543211');
+  assert.equal(applicationDetail.application.legalType, 'Private limited company');
+  assert.equal(applicationDetail.application.pin, '411001');
+  assert.equal(applicationDetail.documents[0]?.docType, 'identity_proof');
+  assert.ok(applicationDetail.documents[0]?.objectKey.startsWith('private/demo/applications/'));
+  assert.equal('url' in (applicationDetail.documents[0] ?? {}), false);
+});
+
+test('application review requires valid action data and approval provisions one pending-payment partner', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const applicationId = '64a200000000000000000001';
+  assert.equal((await call(`/admin/applications/${applicationId}/reject`, 'POST')).status, 400);
+  const eligible = await call('/admin/applications/eligible-parents?tier=distributor');
+  const parentOptions = eligible.body as unknown as Array<{ id: string; tier?: string }>;
+  assert.ok(parentOptions.length > 0);
+  assert.ok(parentOptions.every((parent) => !parent.tier || parent.tier === 'master_distributor'));
+  const retailerParents = await call('/admin/applications/eligible-parents?tier=retailer');
+  const retailerOptions = retailerParents.body as unknown as Array<{ id: string; tier?: string }>;
+  assert.ok(retailerOptions.some((parent) => parent.id === '64a100000000000000000004'));
+  assert.ok(retailerOptions.every((parent) => !parent.tier || parent.tier === 'distributor'));
+
+  const approved = await call(`/admin/applications/${applicationId}/approve`, 'POST', {
+    parentId: '64a100000000000000000004',
+  });
+  assert.equal(approved.status, 201);
+  assert.equal((approved.body as { status: string }).status, 'pending_payment');
+  assert.equal(
+    (
+      await call(`/admin/applications/${applicationId}/approve`, 'POST', {
+        parentId: '64a100000000000000000004',
+      })
+    ).status,
+    409,
+  );
+  const partners = (await call('/admin/partners')).body as unknown as Array<{
+    businessName: string;
+    parentId: string;
+    status: string;
+    path: string[];
+  }>;
+  const createdPartner = partners.find((partner) => partner.businessName === 'Desai Tax & Digital');
+  assert.equal(createdPartner?.parentId, '64a100000000000000000004');
+  assert.equal(createdPartner?.status, 'pending_payment');
+  assert.ok(createdPartner?.path.includes('64a100000000000000000004'));
+  const audit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string }>;
+  };
+  assert.ok(
+    audit.items.some(
+      (event) => event.action === 'application.approve' && event.entityId === applicationId,
+    ),
+    `approval audit event should exist; first events: ${JSON.stringify(audit.items.slice(0, 5))}`,
+  );
+});
+
+test('partner search, details, KYC updates, and suspend/reactivate actions use current seeded data', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/partners')).status, 403);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const id = '64a100000000000000000004';
+  const detail = await call(`/admin/partners/${id}`);
+  const partnerDetail = detail.body as {
+    partner: { _id: string; parentId: string; status: string; path: string[] };
+    downlineCount: number;
+  };
+  assert.equal(partnerDetail.partner._id, id);
+  assert.equal(partnerDetail.partner.parentId, '64a100000000000000000003');
+  assert.ok(partnerDetail.partner.path.includes('64a100000000000000000003'));
+  assert.equal(
+    (await call(`/admin/partners/${id}/status`, 'PUT', { status: 'suspended' })).status,
+    200,
+  );
+  const suspended = await call(`/admin/partners/${id}`);
+  assert.equal((suspended.body as { partner: { status: string } }).partner.status, 'suspended');
+  const saved = await call(`/admin/partners/${id}/kyc-fields`, 'PATCH', { pan: 'ABCDE1234F' });
+  assert.equal(saved.status, 200);
+  assert.equal((await call(`/admin/partners/${id}/2fa-reset`, 'POST', {})).status, 201);
+  assert.equal(
+    (await call(`/admin/partners/${id}/status`, 'PUT', { status: 'active' })).status,
+    200,
+  );
+  const rootId = '64a100000000000000000003';
+  assert.equal(
+    (await call(`/admin/partners/${rootId}/status`, 'PUT', { status: 'suspended' })).status,
+    200,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/partner/wallet')).status, 403);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  assert.equal(
+    (await call(`/admin/partners/${rootId}/status`, 'PUT', { status: 'active' })).status,
+    200,
+  );
+  const audit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string }>;
+  };
+  assert.ok(
+    audit.items.some(
+      (event) => event.action === 'partner.kyc_fields_updated' && event.entityId === id,
+    ),
+  );
+  assert.ok(
+    audit.items.some(
+      (event) => event.action === 'partner.2fa_reset_requested' && event.entityId === id,
+    ),
+  );
+});
+
 test('mock partner can create an order which debits integer paise and appends immutable history', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const services = await call('/services');

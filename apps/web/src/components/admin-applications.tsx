@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import messages from '../messages/en.json';
-import { apiGet, apiPost } from '../lib/api-client';
+import { apiDownload, apiGet, apiPost } from '../lib/api-client';
 
 type Status = 'pending_email_verification' | 'submitted' | 'needs_info' | 'approved' | 'rejected';
 type Application = {
@@ -43,8 +43,20 @@ export function AdminApplications() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [documentPreview, setDocumentPreview] = useState<{ name: string; url: string }>();
+
+  useEffect(
+    () => () => {
+      if (documentPreview) URL.revokeObjectURL(documentPreview.url);
+    },
+    [documentPreview],
+  );
 
   const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
     try {
       const query = status ? `?status=${encodeURIComponent(status)}` : '';
       const result = await apiGet<ApplicationPage>(`/v1/admin/applications${query}`);
@@ -53,6 +65,8 @@ export function AdminApplications() {
         setSelected(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : messages.applications.error);
+    } finally {
+      setLoading(false);
     }
   }, [status, selected]);
 
@@ -68,16 +82,13 @@ export function AdminApplications() {
   async function openApplication(application: Application) {
     setError('');
     setNotice('');
+    setDocumentPreview(undefined);
     try {
       setSelected(await apiGet<Detail>(`/v1/admin/applications/${application._id}`));
       setReason(application.decisionReason ?? '');
       setParentId('');
       const parentTier =
-        application.requestedTier === 'retailer'
-          ? 'distributor'
-          : application.requestedTier === 'distributor'
-            ? 'master_distributor'
-            : '';
+        application.requestedTier === 'master_distributor' ? '' : application.requestedTier;
       setParents(
         parentTier
           ? await apiGet<ParentOption[]>(
@@ -90,8 +101,19 @@ export function AdminApplications() {
     }
   }
 
+  async function viewDocument(document: Document) {
+    setError('');
+    try {
+      const blob = await apiDownload(`/v1/files/kyc/${document._id}`);
+      setDocumentPreview({ name: document.docType, url: URL.createObjectURL(blob) });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.applications.error);
+    }
+  }
+
   async function act(action: 'approve' | 'reject' | 'request-info') {
     if (!selected) return;
+    if (action === 'approve' && !window.confirm(messages.applications.approvingConfirm)) return;
     setBusy(true);
     setError('');
     setNotice('');
@@ -121,22 +143,46 @@ export function AdminApplications() {
   const canReview = permissions.includes('applications.review');
   const needsParent =
     application?.requestedTier === 'distributor' || application?.requestedTier === 'retailer';
+  const filteredItems = items.filter((item) =>
+    [item.applicantName, item.businessName, item.email]
+      .join(' ')
+      .toLowerCase()
+      .includes(searchTerm.trim().toLowerCase()),
+  );
 
   return (
     <main className="portal admin-page">
       <section className="card">
         <h1>{messages.applications.title}</h1>
         <p>{messages.applications.description}</p>
-        <label className="field search-field">
-          <span>{messages.applications.status}</span>
-          <select value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">{messages.applications.allStatuses}</option>
-            <option value="submitted">{messages.applications.submitted}</option>
-            <option value="needs_info">{messages.applications.needsInfo}</option>
-            <option value="approved">{messages.applications.approved}</option>
-            <option value="rejected">{messages.applications.rejected}</option>
-          </select>
-        </label>
+        <div className="form inline-form">
+          <label className="field">
+            <span>{messages.applications.search}</span>
+            <input
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder={messages.applications.searchPlaceholder}
+            />
+          </label>
+          <label className="field">
+            <span>{messages.applications.status}</span>
+            <select value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">{messages.applications.allStatuses}</option>
+              <option value="submitted">{messages.applications.submitted}</option>
+              <option value="needs_info">{messages.applications.needsInfo}</option>
+              <option value="approved">{messages.applications.approved}</option>
+              <option value="rejected">{messages.applications.rejected}</option>
+            </select>
+          </label>
+          <button
+            className="button secondary small"
+            type="button"
+            onClick={() => void refresh()}
+            disabled={loading}
+          >
+            {loading ? messages.auth.loading : messages.applications.retry}
+          </button>
+        </div>
         {notice ? <p role="status">{notice}</p> : null}
         {error ? (
           <p className="error" role="alert">
@@ -156,13 +202,17 @@ export function AdminApplications() {
               </tr>
             </thead>
             <tbody>
-              {items.map((item) => (
+              {filteredItems.map((item) => (
                 <tr key={item._id}>
                   <td>{item.applicantName}</td>
                   <td>{item.businessName}</td>
                   <td>{item.email}</td>
                   <td>{item.requestedTier.replaceAll('_', ' ')}</td>
-                  <td>{item.status.replaceAll('_', ' ')}</td>
+                  <td>
+                    <span className={`status-badge ${item.status}`}>
+                      {item.status.replaceAll('_', ' ')}
+                    </span>
+                  </td>
                   <td>
                     <button className="text-button" onClick={() => void openApplication(item)}>
                       {messages.applications.open}
@@ -170,9 +220,13 @@ export function AdminApplications() {
                   </td>
                 </tr>
               ))}
-              {!items.length ? (
+              {!filteredItems.length ? (
                 <tr>
-                  <td colSpan={6}>{messages.applications.none}</td>
+                  <td colSpan={6}>
+                    {items.length
+                      ? messages.applications.noSearchResults
+                      : messages.applications.none}
+                  </td>
                 </tr>
               ) : null}
             </tbody>
@@ -205,15 +259,38 @@ export function AdminApplications() {
                 <li key={doc._id}>
                   {doc.docType} · {doc.contentType} · {Math.ceil(doc.sizeBytes / 1024)} KB ·{' '}
                   {doc.status} ·{' '}
-                  <a href={`/api/v1/files/kyc/${doc._id}`} target="_blank" rel="noreferrer">
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => void viewDocument(doc)}
+                  >
                     {messages.applications.viewDocument}
-                  </a>
+                  </button>
                 </li>
               ))}
             </ul>
           ) : (
             <p>{messages.applications.noDocuments}</p>
           )}
+          {documentPreview ? (
+            <section className="card-subsection" aria-label={`${documentPreview.name} preview`}>
+              <div className="section-heading">
+                <h3>{documentPreview.name} · private preview</h3>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setDocumentPreview(undefined)}
+                >
+                  Close preview
+                </button>
+              </div>
+              <iframe
+                title={`${documentPreview.name} document preview`}
+                src={documentPreview.url}
+                style={{ width: '100%', minHeight: '420px', border: 0 }}
+              />
+            </section>
+          ) : null}
           {canReview &&
           (application?.status === 'submitted' || application?.status === 'needs_info') ? (
             <>

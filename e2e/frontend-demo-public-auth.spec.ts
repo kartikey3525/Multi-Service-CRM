@@ -106,6 +106,40 @@ test('public and authentication screens fit desktop, tablet, and mobile viewport
   expect(errors).toEqual([]);
 });
 
+test('A4 application and partner administration screens fit the supported viewports', async ({
+  browser,
+}) => {
+  const errors: string[] = [];
+  for (const width of [375, 768, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(() => {
+      localStorage.setItem('franchise-crm-api-mode', 'mock');
+      localStorage.setItem('franchise-crm-mock-error-rate', '0');
+      localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+    });
+    page.on('pageerror', (error) => errors.push(`${width}px page error: ${error.message}`));
+    for (const path of ['/apply', '/admin/applications', '/admin/partners']) {
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      const hasHorizontalOverflow = await page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+      expect(hasHorizontalOverflow, `${width}px ${path} horizontal overflow`).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+    }
+    await page.close();
+  }
+  expect(errors).toEqual([]);
+});
+
 test('partner can create an order from the dedicated route and find it in the order list', async ({
   page,
 }) => {
@@ -455,9 +489,47 @@ test('public service and application actions lead through the demo application f
   await expect(page.getByRole('status')).toContainText('Applications are available');
   await page.getByRole('button', { name: 'Submit application' }).click();
   await expect(page.getByRole('status')).toContainText('Application received');
-  await page.getByRole('link', { name: 'Check an application' }).click();
+  const applicationStatusUrl = await page
+    .getByRole('link', { name: 'Check an application' })
+    .getAttribute('href');
+  await page.getByRole('link', { name: 'Verify email (demo)' }).click();
+  await expect(page.getByRole('heading', { name: 'Email verified' })).toBeVisible();
+  await page.goto(applicationStatusUrl!);
   await expect(page.getByRole('heading', { name: 'Check an application' })).toBeVisible();
   await expect(page.locator('.status-badge')).toContainText('submitted');
+});
+
+test('admin can review an application and manage a partner from seeded demo data', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.goto('/admin/applications');
+  await expect(page.getByRole('row').filter({ hasText: 'Neha Desai' })).toBeVisible();
+  await page.getByLabel('Search applications').fill('Neha Desai');
+  const applicationRow = page.getByRole('row').filter({ hasText: 'Neha Desai' });
+  await applicationRow.getByRole('button', { name: 'Review' }).click();
+  await expect(page.getByRole('heading', { name: 'Desai Tax & Digital' })).toBeVisible();
+  await page.getByLabel('Parent partner').selectOption('64a100000000000000000004');
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await expect(page.getByRole('status')).toContainText('pending_payment');
+
+  await page.goto('/admin/partners');
+  await page.getByLabel('Search partners').fill('Westline Enterprise Desk');
+  const partnerRow = page.getByRole('row').filter({ hasText: 'Westline Enterprise Desk' });
+  await partnerRow.getByRole('button', { name: 'Open' }).click();
+  await expect(page.getByRole('heading', { name: /Westline Enterprise Desk/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Suspend partner and revoke sessions' }).click();
+  await expect(page.getByRole('status')).toContainText('Partner suspended');
+  await page.getByRole('button', { name: 'Reactivate partner' }).click();
+  await expect(page.getByRole('status')).toContainText('Partner reactivated');
+  await page.getByRole('button', { name: 'Reset partner 2FA' }).click();
+  await expect(page.getByRole('status')).toContainText('reset link');
 });
 
 test('customer can use a tokenized demo order link and retailer is required to change the first password', async ({

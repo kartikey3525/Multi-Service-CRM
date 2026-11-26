@@ -35,6 +35,7 @@ export function PartnerApplicationForm() {
   const [availability, setAvailability] = useState('');
   const [result, setResult] = useState('');
   const [applicationId, setApplicationId] = useState('');
+  const [verificationToken, setVerificationToken] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [kycFile, setKycFile] = useState<File>();
@@ -72,11 +73,11 @@ export function PartnerApplicationForm() {
     setResult('');
     try {
       const csrf = await requestCsrfToken();
-      const submitted = await apiPost<{ applicationId: string; uploadToken: string }>(
-        '/v1/public/applications',
-        values,
-        csrf,
-      );
+      const submitted = await apiPost<{
+        applicationId: string;
+        uploadToken: string;
+        verificationToken?: string;
+      }>('/v1/public/applications', values, csrf);
       let resultText = messages.apply.submitted;
       if (kycFile) {
         const uploadCsrf = await requestCsrfToken();
@@ -89,6 +90,7 @@ export function PartnerApplicationForm() {
       }
       setResult(resultText);
       setApplicationId(submitted.applicationId);
+      setVerificationToken(submitted.verificationToken ?? '');
       setValues(initialValues);
       setKycFile(undefined);
       setAvailability('');
@@ -104,12 +106,22 @@ export function PartnerApplicationForm() {
       <div className="form-success" role="status">
         <p>{result}</p>
         {applicationId ? (
-          <Link
-            className="button button-secondary"
-            href={`/apply/status?token=${encodeURIComponent(applicationId)}`}
-          >
-            {messages.auth.applicationStatusTitle}
-          </Link>
+          <div className="actions">
+            {verificationToken ? (
+              <Link
+                className="button button-secondary"
+                href={`/apply/verify?token=${encodeURIComponent(verificationToken)}`}
+              >
+                {messages.apply.verifyDemoEmail}
+              </Link>
+            ) : null}
+            <Link
+              className="button button-secondary"
+              href={`/apply/status?token=${encodeURIComponent(applicationId)}`}
+            >
+              {messages.auth.applicationStatusTitle}
+            </Link>
+          </div>
         ) : null}
       </div>
     );

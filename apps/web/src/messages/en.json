@@ -218,6 +218,32 @@
       "requestEmptyBody": "Partner funding requests will appear here when submitted.",
       "privateProof": "private",
       "noProof": "No proof attached"
+    },
+    "partners": {
+      "title": "Partners",
+      "description": "Search partner accounts, inspect their network position, and manage status and access.",
+      "search": "Search partners",
+      "searchPlaceholder": "Business, code, email or location",
+      "statusFilter": "Status",
+      "allStatuses": "All statuses",
+      "active": "Active",
+      "suspended": "Suspended",
+      "pendingPayment": "Pending payment",
+      "noResults": "No partners match your search.",
+      "retry": "Retry loading partners",
+      "networkPosition": "Network position",
+      "directDownline": "Direct downline partners",
+      "parent": "Parent partner",
+      "planNote": "Plan assignment is managed in the Plans workspace.",
+      "resetTwoFactor": "Reset partner 2FA",
+      "resetTwoFactorConfirm": "Queue a 2FA reset link for this partner owner?",
+      "resetTwoFactorDone": "A partner 2FA reset link was queued.",
+      "kycFieldsTitle": "KYC details (demo)",
+      "kycFieldsDescription": "Demo mode stores only masked values and never displays the raw values after saving.",
+      "saveKycFields": "Save masked values",
+      "suspendConfirm": "Suspend this partner and revoke their active sessions?",
+      "reactivateConfirm": "Reactivate this partner account?",
+      "kycSaved": "Encrypted KYC fields saved. Masked values:"
     }
   },
   "partner": {
@@ -298,6 +324,7 @@
     "verified": "Email verified",
     "reviewNext": "Your application is now available for review. We will contact you with the next steps.",
     "invalidVerification": "This verification link is invalid or expired.",
+    "verifyDemoEmail": "Verify email (demo)",
     "backHome": "Back to home"
   },
   "applications": {
@@ -330,7 +357,12 @@
     "requestInfo": "Request more information",
     "approvedResult": "Partner created with status pending payment. An account setup link was queued.",
     "updatedResult": "Application updated and the applicant was notified.",
-    "error": "Could not complete the application action."
+    "error": "Could not complete the application action.",
+    "search": "Search applications",
+    "searchPlaceholder": "Applicant, business or email",
+    "noSearchResults": "No applications match your search.",
+    "retry": "Retry loading applications",
+    "approvingConfirm": "Approve this application and create the partner in pending payment status?"
   },
   "partnerGrowth": {
     "views": {

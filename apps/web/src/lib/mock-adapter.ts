@@ -15,14 +15,7 @@ import {
 } from '@franchise-crm/shared';
 import { OrderStatus } from '@franchise-crm/shared';
 import messages from '../messages/en.json';
-import {
-  demoApplications,
-  demoDocuments,
-  demoPartners,
-  demoRoles,
-  demoLoginUsers,
-  demoUsers,
-} from './demo-fixtures';
+import { demoDocuments, demoRoles, demoLoginUsers, demoUsers } from './demo-fixtures';
 import {
   demoApplications as allDemoApplications,
   demoPartners as allDemoPartners,
@@ -71,8 +64,15 @@ function leadRateLimited(key: string): boolean {
 function currentDemoUser(): DemoUser | null {
   if (typeof window === 'undefined') return null;
   const stored = window.localStorage.getItem(sessionKey);
-  if (stored === 'admin' || stored === 'partner') return demoUsers[stored];
-  return demoLoginUsers.find((user) => user.id === stored) ?? null;
+  const user =
+    stored === 'admin' || stored === 'partner'
+      ? demoUsers[stored]
+      : (demoLoginUsers.find((candidate) => candidate.id === stored) ?? null);
+  if (!user?.partner) return user;
+  const currentPartner = readMockData().partners.find((partner) => partner.id === user.partner!.id);
+  return currentPartner
+    ? { ...user, partner: { ...user.partner, status: currentPartner.status } }
+    : user;
 }
 
 function mockId(): string {
@@ -185,6 +185,17 @@ export async function mockApiFetch(
   const headers = new Headers(init.headers);
   const clientIp = headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'demo-local-client';
 
+  const actor = currentDemoUser();
+  if (
+    actor?.partner?.status === 'suspended' &&
+    path !== '/v1/auth/me' &&
+    path !== '/v1/auth/logout'
+  )
+    return json(
+      { message: 'This partner account is suspended. Contact operations for help.' },
+      403,
+    );
+
   const permission =
     path.startsWith('/v1/public/lead-pages/') ||
     (path.startsWith('/v1/files/kyc/applications/') && method === 'POST')
@@ -272,15 +283,40 @@ export async function mockApiFetch(
         exclusive: true,
       },
     ]);
-  if (path === '/v1/public/territories/availability')
+  if (path === '/v1/public/territories/availability') {
+    const state = (url.searchParams.get('state') ?? '').trim().toLowerCase();
+    const pin = (url.searchParams.get('pin') ?? '').trim();
+    const available =
+      /^[1-9][0-9]{5}$/.test(pin) &&
+      state === 'maharashtra' &&
+      ['41', '42'].some((prefix) => pin.startsWith(prefix));
     return json({
-      available: url.searchParams.get('pin')?.startsWith('4') ?? false,
-      territory: { id: '64a600000000000000000001', name: 'Pune Urban' },
+      available,
+      territory: available ? { id: '64a600000000000000000001', name: 'Pune Urban' } : null,
     });
-  if (path === '/v1/public/applications/verify-email')
-    return url.searchParams.has('token')
-      ? json({ verified: true })
-      : json({ message: 'Verification token is missing.' }, 400);
+  }
+  if (path === '/v1/public/applications/verify-email') {
+    const token = url.searchParams.get('token');
+    if (!token) return json({ message: 'Verification token is missing.' }, 400);
+    const application = readMockData().applications.find(
+      (item) => item.verificationToken === token,
+    );
+    if (!application)
+      return json({ message: 'This verification link is invalid or expired.' }, 400);
+    if (application.status === 'pending_email_verification') {
+      const verifiedAt = new Date().toISOString();
+      updateMockData((data) => ({
+        ...data,
+        applications: data.applications.map((item) =>
+          item.id === application.id
+            ? { ...item, status: 'submitted' as const, verifiedAt, updatedAt: verifiedAt }
+            : item,
+        ),
+      }));
+      writeAudit('application.email_verified', 'application', application.id);
+    }
+    return json({ verified: true });
+  }
   if (path === '/v1/public/applications/status') {
     const token = url.searchParams.get('token');
     const application = readMockData().applications.find((item) => item.id === token);
@@ -288,7 +324,7 @@ export async function mockApiFetch(
       ? json({
           applicationId: application.id,
           status: application.status,
-          updatedAt: application.receivedAt,
+          updatedAt: application.updatedAt ?? application.receivedAt,
         })
       : json({ message: 'Application status link is invalid or expired.' }, 404);
   }
@@ -309,29 +345,67 @@ export async function mockApiFetch(
     });
   }
   if (path === '/v1/public/applications' && method === 'POST') {
-    const applicationId = BigInt(Date.now()).toString(16).padStart(24, '0');
+    const applicantName = String(body.applicantName ?? '').trim();
+    const email = String(body.email ?? '')
+      .trim()
+      .toLowerCase();
+    const mobile = String(body.mobile ?? '').replaceAll(' ', '');
+    const businessName = String(body.businessName ?? '').trim();
+    const legalType = String(body.legalType ?? '').trim();
+    const city = String(body.city ?? '').trim();
+    const state = String(body.state ?? '').trim();
+    const pin = String(body.pin ?? '').trim();
+    const requestedTier = String(body.requestedTier ?? 'retailer');
+    if (
+      applicantName.length < 2 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^\+?[0-9]{10,15}$/.test(mobile) ||
+      !businessName ||
+      !legalType ||
+      !city ||
+      !state ||
+      !/^[1-9][0-9]{5}$/.test(pin) ||
+      !['retailer', 'distributor', 'master_distributor'].includes(requestedTier)
+    )
+      return json(
+        { message: 'Complete the required application fields with valid contact and PIN details.' },
+        400,
+      );
+    const duplicate = readMockData().applications.some(
+      (item) => item.email.toLowerCase() === email && item.status !== 'rejected',
+    );
+    if (duplicate)
+      return json({ message: 'An application already exists for this email address.' }, 409);
+    const applicationId = mockId();
+    const verificationToken = `verify-${applicationId}`;
+    const uploadToken = `upload-${applicationId}`;
+    const receivedAt = new Date().toISOString();
     const applicant = {
       id: applicationId,
-      applicantName: String(body.applicantName ?? body.fullName ?? 'New applicant'),
-      email: String(body.email ?? 'applicant@example.demo'),
-      businessName: String(body.businessName ?? 'New local business'),
-      requestedTier: String(
-        body.requestedTier ?? 'retailer',
-      ) as (typeof allDemoApplications)[number]['requestedTier'],
+      applicantName,
+      email,
+      mobile,
+      businessName,
+      legalType,
+      city,
+      state,
+      pin,
+      requestedTier: requestedTier as MockApplication['requestedTier'],
       status: 'pending_email_verification' as const,
-      receivedAt: new Date().toISOString(),
+      receivedAt,
+      updatedAt: receivedAt,
+      verificationToken,
+      uploadToken,
     };
-    updateMockData((data) => ({
-      ...data,
-      applications: [{ ...applicant, status: 'submitted' }, ...data.applications],
-    }));
+    updateMockData((data) => ({ ...data, applications: [applicant, ...data.applications] }));
     writeAudit('application.submitted', 'application', applicationId);
     return json(
       {
         accepted: true,
         verificationRequired: true,
         applicationId,
-        uploadToken: 'demo-upload-token-not-valid-outside-demo',
+        verificationToken,
+        uploadToken,
       },
       201,
     );
@@ -344,69 +418,139 @@ export async function mockApiFetch(
       .map((item) => ({
         _id: item.id,
         ...item,
-        mobile: '+91 98765 43210',
-        legalType: 'Sole proprietorship',
-        city: 'Pune',
-        state: 'Maharashtra',
-        pin: '411001',
+        mobile: item.mobile ?? '+91 98765 43210',
+        legalType: item.legalType ?? 'Sole proprietorship',
+        city: item.city ?? 'Pune',
+        state: item.state ?? 'Maharashtra',
+        pin: item.pin ?? '411001',
         createdAt: item.receivedAt,
       }));
     return json({ items, total: items.length, page: 1, pageSize: 20 });
   }
-  if (path.endsWith('/eligible-parents'))
+  if (path.endsWith('/eligible-parents')) {
+    const tier = url.searchParams.get('tier');
+    const requiredParentTier =
+      tier === 'distributor' ? 'master_distributor' : tier === 'retailer' ? 'distributor' : '';
     return json(
-      demoPartners
-        .filter((partner) => partner.status === 'active')
+      readMockData()
+        .partners.filter(
+          (partner) =>
+            partner.status === 'active' &&
+            (!requiredParentTier || partner.tier === requiredParentTier),
+        )
         .map((partner) => ({
           id: partner.id,
           code: partner.code,
           businessName: partner.businessName,
           city: partner.city,
           state: partner.state,
+          tier: partner.tier,
         })),
     );
+  }
   if (path.startsWith('/v1/admin/applications/') && method === 'GET') {
     const id = path.split('/').at(-1);
-    const item =
-      demoApplications.find((application) => application.id === id) ?? demoApplications[0];
+    const item = readMockData().applications.find((application) => application.id === id);
     if (!item) return json({ message: 'Application not found.' }, 404);
+    const documents = readMockData()
+      .kycDocuments.filter(
+        (document) => document.ownerType === 'application' && document.ownerId === item.id,
+      )
+      .map((document) => ({ _id: document.id, ...document }));
     return json({
       application: {
         _id: item.id,
         ...item,
-        mobile: '+91 98765 43210',
-        legalType: 'Sole proprietorship',
-        city: 'Pune',
-        state: 'Maharashtra',
-        pin: '411001',
+        mobile: item.mobile ?? '+91 98765 43210',
+        legalType: item.legalType ?? 'Sole proprietorship',
+        city: item.city ?? 'Pune',
+        state: item.state ?? 'Maharashtra',
+        pin: item.pin ?? '411001',
         createdAt: item.receivedAt,
       },
-      documents: [
-        demoDocuments[0] ? { _id: demoDocuments[0].id, ...demoDocuments[0] } : null,
-      ].filter(Boolean),
+      documents,
     });
   }
   if (path.startsWith('/v1/admin/applications/') && method === 'POST') {
     const id = path.split('/').at(-2);
     const action = path.split('/').at(-1);
+    if (!id || !['approve', 'reject', 'request-info'].includes(action ?? ''))
+      return json({ message: 'Choose a supported application action.' }, 404);
+    const data = readMockData();
+    const application = data.applications.find((item) => item.id === id);
+    if (!application) return json({ message: 'Application not found.' }, 404);
+    if (!['submitted', 'needs_info'].includes(application.status))
+      return json({ message: 'This application is no longer awaiting review.' }, 409);
+    const reason = String(body.reason ?? '').trim();
+    if (action !== 'approve' && reason.length < 5)
+      return json({ message: 'Add a reason of at least five characters.' }, 400);
+    const requestedParentId = String(body.parentId ?? '');
+    let parent: (typeof data.partners)[number] | undefined;
+    if (action === 'approve' && application.requestedTier !== 'master_distributor') {
+      const parentTier =
+        application.requestedTier === 'retailer' ? 'distributor' : 'master_distributor';
+      parent = data.partners.find(
+        (candidate) =>
+          candidate.id === requestedParentId &&
+          candidate.status === 'active' &&
+          candidate.tier === parentTier,
+      );
+      if (!parent)
+        return json(
+          { message: `Select an active ${parentTier.replaceAll('_', ' ')} parent.` },
+          400,
+        );
+    }
     const status =
       action === 'approve' ? 'approved' : action === 'reject' ? 'rejected' : 'needs_info';
+    const partner =
+      action === 'approve'
+        ? {
+            id: mockId(),
+            code: '',
+            parentId: parent?.id ?? null,
+            depth: parent ? parent.depth + 1 : 0,
+            tier: application.requestedTier,
+            status: 'pending_payment' as const,
+            businessName: application.businessName,
+            city: application.city ?? 'Pune',
+            state: application.state ?? 'Maharashtra',
+          }
+        : undefined;
+    if (partner) partner.code = `SN-MH-${partner.id.slice(-4).toUpperCase()}`;
+    const updatedAt = new Date().toISOString();
     updateMockData((data) => ({
       ...data,
-      applications: data.applications.map((item) => (item.id === id ? { ...item, status } : item)),
+      applications: data.applications.map((item) =>
+        item.id === id
+          ? {
+              ...item,
+              status: status as MockApplication['status'],
+              updatedAt,
+              ...(action === 'approve' ? {} : { decisionReason: reason }),
+              ...(parent ? { parentId: parent.id } : {}),
+              ...(partner ? { partnerId: partner.id } : {}),
+            }
+          : item,
+      ),
+      ...(partner ? { partners: [partner, ...data.partners] } : {}),
     }));
-    writeAudit(`application.${action}`, 'application', id ?? '');
-    return json({ status: action === 'approve' ? 'pending_payment' : 'updated' }, 201);
+    writeAudit(`application.${action}`, 'application', id, {
+      reason,
+      parentId: parent?.id,
+      partnerId: partner?.id,
+    });
+    return json(
+      { status: action === 'approve' ? 'pending_payment' : 'updated', partnerId: partner?.id },
+      201,
+    );
   }
   if (path === '/v1/admin/partners' && method === 'GET')
     return json(
       readMockData().partners.map((partner) => ({
         _id: partner.id,
         ...partner,
-        path: Array.from(
-          { length: partner.depth + 1 },
-          (_, index) => `64a10000000000000000000${index + 3}`,
-        ),
+        path: partnerPath(partner.id, readMockData().partners),
         email: 'partner@example.demo',
         mobile: '+91 98765 43210',
         pin: '411001',
@@ -414,6 +558,10 @@ export async function mockApiFetch(
     );
   if (path.startsWith('/v1/admin/partners/') && path.endsWith('/status') && method === 'PUT') {
     const id = path.split('/')[4] ?? '';
+    if (!['active', 'suspended'].includes(String(body.status)))
+      return json({ message: 'Choose active or suspended status.' }, 400);
+    if (!readMockData().partners.some((partner) => partner.id === id))
+      return json({ message: 'Partner not found.' }, 404);
     updateMockData((data) => ({
       ...data,
       partners: data.partners.map((item) =>
@@ -423,23 +571,57 @@ export async function mockApiFetch(
     writeAudit(`partner.${String(body.status)}`, 'partner', id);
     return json({ status: body.status, id });
   }
-  if (path.startsWith('/v1/admin/partners/') && path.endsWith('/kyc-fields') && method === 'PATCH')
-    return json({ updated: true, masked: { pan: '••••••234F', gstin: '•••••••••••1Z5' } });
+  if (
+    path.startsWith('/v1/admin/partners/') &&
+    path.endsWith('/kyc-fields') &&
+    method === 'PATCH'
+  ) {
+    const id = path.split('/')[4] ?? '';
+    if (!readMockData().partners.some((partner) => partner.id === id))
+      return json({ message: 'Partner not found.' }, 404);
+    const masked: Record<string, string> = {};
+    for (const [key, raw] of Object.entries(body)) {
+      if (typeof raw !== 'string' || !raw.trim()) continue;
+      const value = raw.trim();
+      masked[key] = value.length <= 4 ? '••••' : `••••••${value.slice(-4)}`;
+    }
+    updateMockData((data) => ({
+      ...data,
+      partnerKycMasks: { ...data.partnerKycMasks, [id]: masked },
+    }));
+    writeAudit('partner.kyc_fields_updated', 'partner', id, { fields: Object.keys(masked) });
+    return json({ updated: true, masked });
+  }
+  if (path.startsWith('/v1/admin/partners/') && path.endsWith('/2fa-reset') && method === 'POST') {
+    const id = path.split('/')[4] ?? '';
+    const partner = readMockData().partners.find((item) => item.id === id);
+    if (!partner) return json({ message: 'Partner not found.' }, 404);
+    writeAudit('partner.2fa_reset_requested', 'partner', id);
+    return json(
+      { resetIssued: true, message: 'A reset link was queued for the partner owner.' },
+      201,
+    );
+  }
   if (path.startsWith('/v1/admin/partners/') && method === 'GET') {
     const partnerId = path.split('/').at(-1);
-    const partner = demoPartners.find((item) => item.id === partnerId) ?? demoPartners[0];
+    const data = readMockData();
+    const partner = data.partners.find((item) => item.id === partnerId);
     if (!partner) return json({ message: 'Partner not found.' }, 404);
+    const documents = data.kycDocuments
+      .filter((document) => document.ownerType === 'partner' && document.ownerId === partnerId)
+      .map((document) => ({ _id: document.id, ...document }));
     return json({
       partner: {
         _id: partner.id,
         ...partner,
-        path: [],
+        path: partnerPath(partner.id, data.partners),
         email: 'partner@example.demo',
         mobile: '+91 98765 43210',
         pin: '411001',
       },
-      documents: demoDocuments.map((doc) => ({ _id: doc.id, ...doc })),
-      downlineCount: demoPartners.filter((item) => item.parentId === partnerId).length,
+      documents,
+      maskedKycFields: data.partnerKycMasks[partnerId ?? ''] ?? {},
+      downlineCount: data.partners.filter((item) => item.parentId === partnerId).length,
     });
   }
   if (path === '/v1/admin/users' && method === 'GET')
@@ -1150,11 +1332,40 @@ export async function mockApiFetch(
   }
   if (path.startsWith('/v1/files/kyc/applications/') && method === 'POST') {
     const id = path.split('/').at(-1) ?? '';
-    writeAudit('application.kyc_uploaded', 'application', id);
-    return json(
-      { accepted: true, documentId: BigInt(Date.now()).toString(16).padStart(24, '0') },
-      201,
-    );
+    const form = init.body instanceof FormData ? init.body : null;
+    const file = form?.get('file');
+    const application = readMockData().applications.find((item) => item.id === id);
+    if (!application || !form || form.get('uploadToken') !== application.uploadToken)
+      return json({ message: 'This document upload link is invalid or expired.' }, 403);
+    if (application.status !== 'pending_email_verification')
+      return json({ message: 'Documents can be uploaded only before email verification.' }, 409);
+    const docType = String(form.get('docType') ?? '');
+    if (!file || typeof file === 'string') return json({ message: 'Choose a document.' }, 400);
+    if (file.size > 10 * 1024 * 1024)
+      return json({ message: 'Documents must be 10 MiB or smaller.' }, 413);
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type))
+      return json({ message: 'Use a PDF, JPEG, or PNG document.' }, 415);
+    if (
+      !['pan_card', 'gst_certificate', 'identity_proof', 'address_proof', 'bank_proof'].includes(
+        docType,
+      )
+    )
+      return json({ message: 'Choose a supported KYC document type.' }, 400);
+    const document: MockKycDocument = {
+      id: mockId(),
+      ownerType: 'application',
+      ownerId: id,
+      docType,
+      objectKey: `private/demo/applications/${id}/${mockId()}`,
+      contentType: file.type,
+      sizeBytes: file.size,
+      status: 'pending',
+      expiresAt: null,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((data) => ({ ...data, kycDocuments: [document, ...data.kycDocuments] }));
+    writeAudit('application.kyc_uploaded', 'application', id, { documentId: document.id });
+    return json({ accepted: true, documentId: document.id }, 201);
   }
   if (path === '/v1/admin/orders' && method === 'GET')
     return json({
@@ -1668,18 +1879,20 @@ export async function mockApiFetch(
     )
       return json({ message: 'Complete all partner invitation details.' }, 400);
     const id = BigInt(Date.now()).toString(16).padStart(24, '0');
-    const application: (typeof demoApplications)[number] = {
+    const application: MockApplication = {
       id,
       applicantName: String(body.ownerName).trim(),
       email: String(body.email).trim().toLowerCase(),
       businessName: String(body.businessName).trim(),
-      requestedTier: expectedTier as (typeof demoApplications)[number]['requestedTier'],
+      requestedTier: expectedTier as MockApplication['requestedTier'],
       status: 'pending_email_verification',
       receivedAt: new Date().toISOString(),
+      verificationToken: `invite-${id}`,
+      uploadToken: `invite-upload-${id}`,
     };
     updateMockData((data) => ({ ...data, applications: [application, ...data.applications] }));
     writeAudit('partner.invite_created', 'application', id);
-    return json({ applicationId: id, verificationToken: `invite-${id}` }, 201);
+    return json({ applicationId: id, verificationToken: application.verificationToken }, 201);
   }
   if (path === '/v1/partner/team' && method === 'GET') {
     const partnerId = currentDemoUser()?.partner?.id;
@@ -1944,9 +2157,31 @@ type MockTopup = {
   rejectionReason?: string;
 };
 
+type MockApplication = {
+  id: string;
+  applicantName: string;
+  email: string;
+  mobile?: string;
+  businessName: string;
+  legalType?: string;
+  city?: string;
+  state?: string;
+  pin?: string;
+  requestedTier: 'retailer' | 'distributor' | 'master_distributor';
+  status: 'pending_email_verification' | 'submitted' | 'needs_info' | 'approved' | 'rejected';
+  receivedAt: string;
+  updatedAt?: string;
+  verifiedAt?: string;
+  verificationToken?: string;
+  uploadToken?: string;
+  decisionReason?: string;
+  parentId?: string;
+  partnerId?: string;
+};
+
 function initialMockData() {
   return {
-    applications: allDemoApplications,
+    applications: allDemoApplications as MockApplication[],
     partners: allDemoPartners,
     audit: demoAudit,
     orders: demoOrders,
@@ -2041,6 +2276,7 @@ function initialMockData() {
       },
     ],
     settings: { gstin: '27AABCS1234F1Z5', gstRateBps: 1800, intraState: true, invoicePrefix: 'SN' },
+    partnerKycMasks: {} as Record<string, Record<string, string>>,
     commissionRules: [
       { tier: 'master_distributor', basisPoints: 600 },
       { tier: 'distributor', basisPoints: 350 },
