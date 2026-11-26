@@ -142,11 +142,33 @@ test('partner places an order, requests funds, records customers and support, an
 
   await page.goto('/partner/team');
   await page.getByLabel('Team member name').fill('Nikhil Rao');
-  await page.getByLabel('Email', { exact: true }).fill('nikhil.staff@example.demo');
+  await page
+    .locator('form')
+    .filter({ hasText: 'Team member name' })
+    .getByLabel('Email')
+    .fill('nikhil.staff@example.demo');
   await page.getByLabel('View orders').check();
   await page.getByRole('button', { name: 'Create staff invitation' }).click();
   await expect(page.getByRole('status')).toContainText('Staff invitation is ready');
   await expect(page.getByText('nikhil.staff@example.demo')).toBeVisible();
+});
+
+test('partner login is complete before saving a lead', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.goto('/partner/leads');
+  await page.getByLabel('Your name').fill('Isolated Lead');
+  await page.getByLabel('Business name').fill('Session Repro');
+  await page.getByLabel('Mobile').fill('+919811223345');
+  await page.getByLabel('I have permission to contact this prospect').check();
+  await page.getByRole('button', { name: 'Save lead' }).click();
+  await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(page.getByText('Isolated Lead')).toBeVisible();
 });
 
 test('partner manages leads, learning, invoices, and public lead capture', async ({ page }) => {
@@ -157,6 +179,7 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   });
   await page.goto('/login');
   await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
 
   await page.goto('/partner/leads');
   await page.getByLabel('Your name').fill('Leela Menon');
