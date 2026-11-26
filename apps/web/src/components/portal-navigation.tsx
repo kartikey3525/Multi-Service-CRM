@@ -15,7 +15,7 @@ const links = {
     { href: '/admin/orders', label: 'Orders', permission: 'orders.read' },
     { href: '/admin/services', label: 'Services', permission: 'services.read' },
     { href: '/admin/commissions', label: 'Commissions', permission: 'commissions.read' },
-    { href: '/admin/wallet/topups', label: 'Wallet', permission: 'wallet.read' },
+    { href: '/admin/wallet-requests', label: 'Wallet requests', permission: 'wallet.read' },
     { href: '/admin/ledger', label: 'Ledger', permission: 'wallet.read' },
     { href: '/admin/payouts', label: 'Payouts', permission: 'payouts.read' },
     { href: '/admin/tickets', label: 'Tickets', permission: 'tickets.read' },

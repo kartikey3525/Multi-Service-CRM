@@ -270,18 +270,63 @@ test('approved wallet top-ups update balance through a new ledger credit and aud
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const original = ((await call('/partner/wallet')).body as { wallet: { balancePaise: number } })
     .wallet.balancePaise;
-  const requested = await call('/partner/wallet/topups', 'POST', {
-    amountPaise: 80_000,
-    reference: 'BANK-TEST-1',
+  const form = new FormData();
+  form.set('amountPaise', '80000');
+  form.set('paymentDate', '2026-11-26');
+  form.set('reference', 'BANK-TEST-1');
+  form.set('file', new File(['proof'], 'bank-proof.pdf', { type: 'application/pdf' }));
+  const requestedResponse = await mockApiFetch('http://demo.local/api/v1/partner/wallet/topups', {
+    method: 'POST',
+    body: form,
   });
+  const requested = {
+    status: requestedResponse.status,
+    body: (await requestedResponse.json()) as Record<string, unknown>,
+  };
   assert.equal(requested.status, 201);
+  const requestedTopup = (
+    requested.body as {
+      topup: {
+        id: string;
+        proof: {
+          name: string;
+          contentType: string;
+          sizeBytes: number;
+          objectKey: string;
+          visibility: string;
+        };
+      };
+    }
+  ).topup;
+  assert.deepEqual(requestedTopup.proof, {
+    name: 'bank-proof.pdf',
+    contentType: 'application/pdf',
+    sizeBytes: 5,
+    objectKey: requestedTopup.proof.objectKey,
+    visibility: 'private',
+  });
+  assert.ok(requestedTopup.proof.objectKey.startsWith('private/demo/topups/'));
+  assert.equal('url' in requestedTopup.proof, false);
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
   const topups = await call('/admin/wallet/topups');
-  const topupId = (requested.body as { topup: { id: string } }).topup.id;
-  const pending = (topups.body as { items: Array<{ id: string }> }).items.find(
-    (item) => item.id === topupId,
-  )!;
+  const topupId = requestedTopup.id;
+  const pending = (
+    topups.body as {
+      items: Array<{ id: string; paymentDate: string; proof: { visibility: string } }>;
+    }
+  ).items.find((item) => item.id === topupId)!;
+  assert.equal(pending.paymentDate, '2026-11-26');
+  assert.equal(pending.proof.visibility, 'private');
   assert.equal((await call(`/admin/wallet/topups/${pending.id}/approve`, 'POST')).status, 201);
+  assert.equal((await call(`/admin/wallet/topups/${pending.id}/approve`, 'POST')).status, 409);
+  const approvalAudit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string }>;
+  };
+  assert.ok(
+    approvalAudit.items.some(
+      (event) => event.action === 'wallet.topup_approved' && event.entityId === pending.id,
+    ),
+  );
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   assert.equal(
     ((await call('/partner/wallet')).body as { wallet: { balancePaise: number } }).wallet
@@ -293,6 +338,134 @@ test('approved wallet top-ups update balance through a new ledger credit and aud
     (ledger.body as { items: Array<{ referenceId: string; type: string }> }).items.some(
       (entry) => entry.referenceId === pending.id && entry.type === 'credit',
     ),
+  );
+});
+
+test('wallet top-ups require a valid private proof and rejection reason', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const missingProof = new FormData();
+  missingProof.set('amountPaise', '50000');
+  missingProof.set('paymentDate', '2026-11-26');
+  missingProof.set('reference', 'BANK-NO-PROOF');
+  const missingProofResponse = await mockApiFetch(
+    'http://demo.local/api/v1/partner/wallet/topups',
+    {
+      method: 'POST',
+      body: missingProof,
+    },
+  );
+  assert.equal(missingProofResponse.status, 400);
+
+  const badProof = new FormData();
+  badProof.set('amountPaise', '50000');
+  badProof.set('paymentDate', '2026-11-26');
+  badProof.set('reference', 'BANK-BAD-TYPE');
+  badProof.set('file', new File(['script'], 'proof.html', { type: 'text/html' }));
+  const badProofResponse = await mockApiFetch('http://demo.local/api/v1/partner/wallet/topups', {
+    method: 'POST',
+    body: badProof,
+  });
+  assert.equal(badProofResponse.status, 415);
+
+  const oversized = new FormData();
+  oversized.set('amountPaise', '50000');
+  oversized.set('paymentDate', '2026-11-26');
+  oversized.set('reference', 'BANK-TOO-LARGE');
+  oversized.set(
+    'file',
+    new File([new Uint8Array(10 * 1024 * 1024 + 1)], 'proof-too-large.pdf', {
+      type: 'application/pdf',
+    }),
+  );
+  const oversizedResponse = await mockApiFetch('http://demo.local/api/v1/partner/wallet/topups', {
+    method: 'POST',
+    body: oversized,
+  });
+  assert.equal(oversizedResponse.status, 413);
+
+  const valid = new FormData();
+  valid.set('amountPaise', '50000');
+  valid.set('paymentDate', '2026-11-26');
+  valid.set('reference', 'BANK-REJECT');
+  valid.set('file', new File(['proof'], 'proof.png', { type: 'image/png' }));
+  const created = await mockApiFetch('http://demo.local/api/v1/partner/wallet/topups', {
+    method: 'POST',
+    body: valid,
+  });
+  const body = (await created.json()) as { topup: { id: string } };
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  assert.equal((await call(`/admin/wallet/topups/${body.topup.id}/reject`, 'POST')).status, 400);
+  assert.equal(
+    (
+      await call(`/admin/wallet/topups/${body.topup.id}/reject`, 'POST', {
+        reason: 'Bank reference could not be verified.',
+      })
+    ).status,
+    201,
+  );
+  const rejectionAudit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string; metadata: { reason?: string } }>;
+  };
+  assert.ok(
+    rejectionAudit.items.some(
+      (event) =>
+        event.action === 'wallet.topup_rejected' &&
+        event.entityId === body.topup.id &&
+        event.metadata.reason === 'Bank reference could not be verified.',
+    ),
+  );
+});
+
+test('admin wallet adjustments require permission, integer paise, and an audit reason', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const original = ((await call('/partner/wallet')).body as { wallet: { balancePaise: number } })
+    .wallet.balancePaise;
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const partnerId = '64a100000000000000000003';
+  const adjustment = await call('/admin/ledger/adjustments', 'POST', {
+    partnerId,
+    amountPaise: 12_345,
+    reason: 'Correct an independently verified bank credit.',
+  });
+  assert.equal(adjustment.status, 201);
+  const audit = (await call('/admin/audit')).body as {
+    items: Array<{
+      action: string;
+      entityId: string;
+      metadata: { amountPaise?: number; reason?: string };
+    }>;
+  };
+  assert.ok(
+    audit.items.some(
+      (event) =>
+        event.action === 'wallet.adjusted' &&
+        event.entityId === partnerId &&
+        event.metadata.amountPaise === 12_345 &&
+        event.metadata.reason === 'Correct an independently verified bank credit.',
+    ),
+  );
+  const ledger = await call('/admin/ledger?search=independently%20verified');
+  assert.ok(
+    (ledger.body as { items: Array<{ partnerId: string; description: string }> }).items.some(
+      (item) => item.partnerId === partnerId && item.description.includes('independently verified'),
+    ),
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal(
+    ((await call('/partner/wallet')).body as { wallet: { balancePaise: number } }).wallet
+      .balancePaise,
+    original + 12_345,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a900000000000000000001');
+  assert.equal(
+    (
+      await call('/admin/ledger/adjustments', 'POST', {
+        partnerId,
+        amountPaise: 100,
+        reason: 'Not permitted',
+      })
+    ).status,
+    403,
   );
 });
 

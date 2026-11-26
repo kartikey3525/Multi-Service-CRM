@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
-import { apiGet, apiPatch, apiPost } from '../lib/api-client';
+import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
 import messages from '../messages/en.json';
 import {
   Money,
@@ -81,6 +81,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [services, setServices] = useState<ServiceRecord[]>([]);
   const [wallet, setWallet] = useState<WalletRecord>();
   const [ledger, setLedger] = useState<Row[]>([]);
+  const [topups, setTopups] = useState<Row[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,13 +115,15 @@ export function PartnerWorkspace({ view }: { view: string }) {
         const balance = await apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet');
         setWallet(balance.wallet);
       } else if (view === 'wallet') {
-        const [balance, entries] = await Promise.all([
+        const [balance, entries, requests] = await Promise.all([
           apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet'),
           apiGet<Rows>('/v1/partner/wallet/ledger'),
+          apiGet<Rows>('/v1/partner/wallet/topups'),
         ]);
         setWallet(balance.wallet);
         setRows(entries.items);
         setLedger(entries.items);
+        setTopups(requests.items);
       } else if (view === 'team') {
         const [network, members] = await Promise.all([
           apiGet<{ items: Row[] }>('/v1/partner/network'),
@@ -184,8 +187,14 @@ export function PartnerWorkspace({ view }: { view: string }) {
     const form = new FormData(formElement);
     try {
       const amountPaise = Money.fromRupeesString(String(form.get('amount') ?? '')).paise;
-      await apiPost('/v1/partner/wallet/topups', { amountPaise, reference: form.get('reference') });
-      setNotice('Top-up request sent to finance for review.');
+      const upload = new FormData();
+      upload.set('amountPaise', String(amountPaise));
+      upload.set('paymentDate', String(form.get('paymentDate') ?? ''));
+      upload.set('reference', String(form.get('reference') ?? ''));
+      const proof = form.get('proof');
+      if (proof instanceof File) upload.set('file', proof);
+      await apiUpload('/v1/partner/wallet/topups', upload);
+      setNotice(messages.partner.wallet.requestSent);
       formElement.reset();
       await refresh();
     } catch (cause) {
@@ -460,16 +469,49 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     <input name="amount" type="number" min="1" step="0.01" required />
                   </label>
                   <label className="field">
-                    <span>Bank reference</span>
+                    <span>{messages.partner.wallet.paymentDate}</span>
+                    <input name="paymentDate" type="date" required />
+                  </label>
+                  <label className="field">
+                    <span>{messages.partner.wallet.bankReference}</span>
                     <input name="reference" maxLength={80} required />
                   </label>
+                  <label className="field">
+                    <span>{messages.partner.wallet.proofLabel}</span>
+                    <input
+                      name="proof"
+                      type="file"
+                      accept="application/pdf,image/jpeg,image/png"
+                      required
+                    />
+                  </label>
                   <button className="button" disabled={busy}>
-                    Send for approval
+                    {busy
+                      ? messages.partner.wallet.sending
+                      : messages.partner.wallet.sendForApproval}
                   </button>
                 </form>
               </section>
               <section className="card">
-                <h2>Wallet statement</h2>
+                <h2>{messages.partner.wallet.requestsTitle}</h2>
+                {topups.length ? (
+                  <GenericTable
+                    rows={topups}
+                    columns={[
+                      'paymentDate',
+                      'reference',
+                      'amountPaise',
+                      'proofStatus',
+                      'status',
+                      'rejectionReason',
+                    ]}
+                  />
+                ) : (
+                  <p className="muted">{messages.partner.wallet.requestsEmpty}</p>
+                )}
+              </section>
+              <section className="card">
+                <h2>{messages.partner.wallet.walletStatement}</h2>
                 <GenericTable
                   rows={ledger}
                   columns={[
@@ -772,7 +814,7 @@ function GenericTable({
                   key.toLowerCase().includes('amount') ||
                   key.toLowerCase().includes('balance') ? (
                     money(row[key])
-                  ) : key.toLowerCase().includes('date') || key.toLowerCase().includes('at') ? (
+                  ) : /date|at$/i.test(key) ? (
                     when(row[key])
                   ) : key.toLowerCase().includes('status') ||
                     key.toLowerCase().includes('priority') ? (

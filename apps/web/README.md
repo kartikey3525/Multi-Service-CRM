@@ -21,6 +21,8 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - `/p/[slug]` submits through the mock API. The hidden honeypot is silently discarded, consent is required, and the mock returns the standard `{ code, message }` error with `RATE_LIMITED` after the per-IP or per-slug limit. Public leads are assigned to the lead-page owner.
 - `/partner/learn` stores lesson completion and quiz scores for the signed-in demo user. A score of at least 80% is required for each quiz; the printable certificate can be issued once after all lessons and quizzes pass.
 - `/partner/tools/invoice` saves partner-scoped clients and invoice history, issues gapless per-partner numbers per April–March financial year under concurrent mock requests, and uses shared integer-paise Money/GST calculation. It supports browser printing; PDF generation is not part of the mock.
+- `/partner/wallet` shows the partner balance and ledger, accepts top-up requests with payment date, bank reference, and a PDF/JPEG/PNG proof up to 10 MB, and lists request status and rejection notes. Proofs in mock mode are represented by private object-key metadata and are never exposed as public URLs.
+- `/admin/wallet-requests` reviews and approves or declines top-ups; decline requires a reason. Approval appends one credit and is protected against repeat approval or a previously approved bank reference. `/admin/ledger` supports search, type filtering, CSV export, and permission-gated audited adjustments in integer paise.
 - All new flow copy is in `src/messages/en.json`; mock data resets with **Reset demo data**.
 
 ## Public entry points

@@ -26,6 +26,7 @@ const routeScreens = [
   { path: '/admin/services', image: 'admin-services' },
   { path: '/admin/commissions', image: 'admin-commissions' },
   { path: '/admin/wallet/topups', image: 'admin-topups' },
+  { path: '/admin/wallet-requests' },
   { path: '/admin/ledger', image: 'admin-ledger' },
   { path: '/admin/payouts', image: 'admin-payouts' },
   { path: '/admin/tickets', image: 'admin-tickets' },
@@ -201,7 +202,13 @@ test('partner places an order, requests funds, records customers and support, an
 
   await page.goto('/partner/wallet');
   await page.getByLabel('Amount (₹)').fill('1200.50');
+  await page.getByLabel('Payment date').fill('2026-11-26');
   await page.getByLabel('Bank reference').fill('DEMO-BANK-8831');
+  await page.getByLabel(/Payment proof/).setInputFiles({
+    name: 'payment-proof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF demo payment proof'),
+  });
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByRole('status')).toContainText('Top-up request sent');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
@@ -233,6 +240,60 @@ test('partner places an order, requests funds, records customers and support, an
   await expect(page.getByRole('status')).toContainText('Staff invitation is ready');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('nikhil.staff@example.demo')).toBeVisible();
+});
+
+test('partner submits private wallet proof and admin rejects with a reason and adjusts ledger', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.goto('/partner/wallet');
+  await page.getByLabel('Amount (₹)').fill('725.25');
+  await page.getByLabel('Payment date').fill('2026-11-26');
+  await page.getByLabel('Bank reference').fill('A3-PRIVATE-PROOF-001');
+  await page.getByLabel(/Payment proof/).setInputFiles({
+    name: 'transfer-proof.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from('demo proof image'),
+  });
+  await page.getByRole('button', { name: 'Send for approval' }).click();
+  await expect(page.getByRole('status')).toContainText('Top-up request sent');
+  await expect(page.getByText('A3-PRIVATE-PROOF-001')).toBeVisible();
+  await expect(page.getByText('transfer-proof.png · private')).toBeVisible();
+  await expect(
+    page.locator('tr').filter({ hasText: 'A3-PRIVATE-PROOF-001' }).locator('.status-badge.pending'),
+  ).toBeVisible();
+
+  await page.evaluate(() =>
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001'),
+  );
+  page.on('dialog', async (dialog) => {
+    if (dialog.type() === 'prompt') await dialog.accept('Duplicate reference verified by finance.');
+    else await dialog.accept();
+  });
+  await page.goto('/admin/wallet-requests');
+  await expect(page.locator('main h1', { hasText: 'Wallet approvals' })).toBeVisible();
+  const requestRow = page.locator('tr').filter({ hasText: 'A3-PRIVATE-PROOF-001' });
+  await expect(requestRow).toBeVisible();
+  await requestRow.getByRole('button', { name: 'Decline' }).click();
+  await expect(page.getByRole('status')).toContainText('Top-up declined');
+  await expect(page.getByText('Duplicate reference verified by finance.')).toBeVisible();
+
+  await page.goto('/admin/ledger');
+  await page.getByLabel('Search ledger').fill('Wallet top-up');
+  await expect(page.getByText('Wallet top-up').first()).toBeVisible();
+  await page.getByLabel('Partner wallet').selectOption('64a100000000000000000003');
+  await page.getByLabel('Adjustment amount (₹)').fill('10.25');
+  await page.getByLabel('Reason').fill('A3 e2e reconciliation');
+  await page.getByRole('button', { name: 'Record adjustment' }).click();
+  await expect(page.getByRole('status')).toContainText('Wallet adjustment recorded');
+  await page.getByLabel('Search ledger').fill('A3 e2e reconciliation');
+  await expect(page.getByText(/Admin adjustment: A3 e2e reconciliation/)).toBeVisible();
 });
 
 test('partner login is complete before saving a lead', async ({ page }) => {

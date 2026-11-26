@@ -95,6 +95,8 @@ function requiredPermission(path: string, method: string): string | null {
     return method === 'GET' ? 'payouts.read' : 'payouts.manage';
   if (path.startsWith('/v1/admin/tickets'))
     return method === 'GET' ? 'tickets.read' : 'tickets.manage';
+  if (path.startsWith('/v1/admin/ledger/adjustments')) return 'wallet.adjust';
+  if (path.startsWith('/v1/admin/ledger')) return 'wallet.read';
   if (path.startsWith('/v1/admin/services'))
     return method === 'GET' ? 'services.read' : 'services.manage';
   if (path.startsWith('/v1/admin/audit')) return 'audit.read';
@@ -608,8 +610,78 @@ export async function mockApiFetch(
     writeAudit('commission.rules_updated', 'commission_rules', 'default');
     return json({ items: rules });
   }
-  if (path === '/v1/admin/ledger' && method === 'GET')
-    return json({ items: readMockData().ledger, total: readMockData().ledger.length });
+  if (path === '/v1/admin/ledger' && method === 'GET') {
+    let items = readMockData().ledger;
+    const search = url.searchParams.get('search')?.trim().toLowerCase();
+    const type = url.searchParams.get('type');
+    const partnerId = url.searchParams.get('partnerId');
+    if (search)
+      items = items.filter((item) =>
+        [item.description, item.referenceId, item.referenceType, item.partnerId]
+          .join(' ')
+          .toLowerCase()
+          .includes(search),
+      );
+    if (type) items = items.filter((item) => item.type === type);
+    if (partnerId) items = items.filter((item) => item.partnerId === partnerId);
+    return json({ items, total: items.length });
+  }
+  if (path === '/v1/admin/ledger/adjustments' && method === 'POST') {
+    const partnerId = String(body.partnerId ?? '');
+    const amountPaise = Number(body.amountPaise);
+    const reason = String(body.reason ?? '').trim();
+    if (!partnerId || !Number.isSafeInteger(amountPaise) || amountPaise === 0 || !reason)
+      return json(
+        { message: 'Choose a partner, enter a non-zero amount in paise, and add a reason.' },
+        400,
+      );
+    const data = readMockData();
+    const wallet = data.wallets.find((item) => item.partnerId === partnerId);
+    if (!wallet) return json({ message: 'Wallet not found.' }, 404);
+    const balanceAfterPaise = wallet.balancePaise + amountPaise;
+    if (!Number.isSafeInteger(balanceAfterPaise) || balanceAfterPaise < 0)
+      return json({ message: 'Adjustment would make the wallet balance negative.' }, 409);
+    const now = new Date().toISOString();
+    const entryId = BigInt(Date.now()).toString(16).padStart(24, '0');
+    const entry = {
+      _id: entryId,
+      partnerId,
+      walletId: wallet._id,
+      type: amountPaise > 0 ? ('credit' as const) : ('debit' as const),
+      amountPaise: Math.abs(amountPaise),
+      balanceAfterPaise,
+      referenceType: 'adjustment',
+      referenceId: entryId,
+      description: `Admin adjustment: ${reason}`,
+      createdAt: now,
+      createdBy: currentDemoUser()?.id ?? demoUsers.admin.id,
+    };
+    appendLedgerEntry(
+      data.ledger.map((item) => ({
+        id: item._id,
+        direction: item.type,
+        amountPaise: item.amountPaise,
+        referenceId: item.referenceId,
+      })),
+      {
+        id: entry._id,
+        direction: entry.type,
+        amountPaise: entry.amountPaise,
+        referenceId: entry.referenceId,
+      },
+    );
+    updateMockData((current) => ({
+      ...current,
+      wallets: current.wallets.map((item) =>
+        item.partnerId === partnerId
+          ? { ...item, balancePaise: balanceAfterPaise, updatedAt: now }
+          : item,
+      ),
+      ledger: [entry, ...current.ledger],
+    }));
+    writeAudit('wallet.adjusted', 'wallet', partnerId, { reason, amountPaise });
+    return json({ entry, balancePaise: balanceAfterPaise }, 201);
+  }
   if (path === '/v1/admin/payouts' && method === 'GET')
     return json({ items: readMockData().payouts, total: readMockData().payouts.length });
   if (path.startsWith('/v1/admin/payouts/') && path.endsWith('/paid') && method === 'POST') {
@@ -923,10 +995,33 @@ export async function mockApiFetch(
       pageSize,
     });
   }
+  if (path === '/v1/partner/wallet/topups' && method === 'GET') {
+    const partnerId = currentDemoUser()?.partner?.id;
+    const data = readMockData();
+    const items = data.topups
+      .filter((item) => item.partnerId === partnerId)
+      .map((item) => ({
+        ...item,
+        proofName: item.proof?.name ?? '',
+        proofStatus: item.proof ? `${item.proof.name} · private` : '',
+        partnerName: data.partners.find((partner) => partner.id === item.partnerId)?.businessName,
+      }));
+    return json({ items, total: items.length, page: 1, pageSize: 100 });
+  }
   if (path === '/v1/partner/wallet/topups' && method === 'POST') {
-    const amountPaise = Number(body.amountPaise);
+    const form = init.body instanceof FormData ? init.body : null;
+    const file = form?.get('file');
+    const amountPaise = Number(form?.get('amountPaise') ?? body.amountPaise);
+    const reference = String(form?.get('reference') ?? body.reference ?? '').trim();
+    const paymentDate = String(form?.get('paymentDate') ?? body.paymentDate ?? '').trim();
     if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
       return json({ message: 'Enter a top-up amount in paise.' }, 400);
+    if (!reference || !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || !file || typeof file === 'string')
+      return json({ message: 'Add the payment date, bank reference, and proof document.' }, 400);
+    if (file.size > 10 * 1024 * 1024)
+      return json({ message: 'Payment proof must be 10 MB or smaller.' }, 413);
+    if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type))
+      return json({ message: 'Use a PDF, JPEG, or PNG payment proof.' }, 415);
     const actor = currentDemoUser()!;
     const topup = {
       id: BigInt(Date.now()).toString(16).padStart(24, '0'),
@@ -934,7 +1029,15 @@ export async function mockApiFetch(
       amountPaise,
       status: 'pending',
       createdAt: new Date().toISOString(),
-      reference: String(body.reference ?? ''),
+      paymentDate,
+      reference,
+      proof: {
+        name: file.name,
+        contentType: file.type,
+        sizeBytes: file.size,
+        objectKey: `private/demo/topups/${actor.partner?.id ?? 'unknown'}/${Date.now()}`,
+        visibility: 'private' as const,
+      },
     };
     updateMockData((state) => ({ ...state, topups: [topup, ...state.topups] }));
     writeAudit('wallet.topup_requested', 'wallet_topup', topup.id);
@@ -968,6 +1071,7 @@ export async function mockApiFetch(
     const data = readMockData();
     const items = data.topups.map((topup) => ({
       ...topup,
+      proofName: topup.proof?.name ?? '',
       partnerName: data.partners.find((partner) => partner.id === topup.partnerId)?.businessName,
     }));
     return json({ items, total: items.length, page: 1, pageSize: 100 });
@@ -979,6 +1083,16 @@ export async function mockApiFetch(
     const topup = data.topups.find((item) => item.id === id);
     if (!topup || topup.status !== 'pending')
       return json({ message: 'Pending top-up request not found.' }, 409);
+    const reason = String(body.reason ?? '').trim();
+    if (!approved && !reason) return json({ message: 'A rejection reason is required.' }, 400);
+    if (
+      approved &&
+      data.topups.some(
+        (item) =>
+          item.id !== id && item.status === 'approved' && item.reference === topup.reference,
+      )
+    )
+      return json({ message: 'This bank reference has already been approved.' }, 409);
     const now = new Date().toISOString();
     const status = approved ? 'approved' : 'rejected';
     if (approved) {
@@ -1014,7 +1128,9 @@ export async function mockApiFetch(
       );
       updateMockData((current) => ({
         ...current,
-        topups: current.topups.map((item) => (item.id === id ? { ...item, status } : item)),
+        topups: current.topups.map((item) =>
+          item.id === id ? { ...item, status, rejectionReason: reason } : item,
+        ),
         wallets: current.wallets.map((item) =>
           item.partnerId === topup.partnerId
             ? { ...item, balancePaise: item.balancePaise + topup.amountPaise, updatedAt: now }
@@ -1025,9 +1141,11 @@ export async function mockApiFetch(
     } else
       updateMockData((current) => ({
         ...current,
-        topups: current.topups.map((item) => (item.id === id ? { ...item, status } : item)),
+        topups: current.topups.map((item) =>
+          item.id === id ? { ...item, status, rejectionReason: reason } : item,
+        ),
       }));
-    writeAudit(`wallet.topup_${status}`, 'wallet_topup', id);
+    writeAudit(`wallet.topup_${status}`, 'wallet_topup', id, approved ? {} : { reason });
     return json({ status }, 201);
   }
   if (path.startsWith('/v1/files/kyc/applications/') && method === 'POST') {
@@ -1808,6 +1926,24 @@ function readMockData(): MockData {
   }
   return initialMockData();
 }
+type MockTopup = {
+  id: string;
+  partnerId: string;
+  amountPaise: number;
+  status: string;
+  createdAt: string;
+  reference: string;
+  paymentDate?: string;
+  proof?: {
+    name: string;
+    contentType: string;
+    sizeBytes: number;
+    objectKey: string;
+    visibility: 'private';
+  };
+  rejectionReason?: string;
+};
+
 function initialMockData() {
   return {
     applications: allDemoApplications,
@@ -1822,7 +1958,7 @@ function initialMockData() {
     commissions: demoCommissions,
     tickets: demoTickets,
     notifications: demoNotifications,
-    topups: demoTopups,
+    topups: demoTopups as MockTopup[],
     customers: demoCustomers,
     leads: [
       {
@@ -1951,7 +2087,12 @@ function updateMockData(transform: (current: MockData) => MockData): void {
   const next = transform(readMockData());
   if (typeof window !== 'undefined') window.localStorage.setItem(dataKey, JSON.stringify(next));
 }
-function writeAudit(action: string, entity: string, entityId: string): void {
+function writeAudit(
+  action: string,
+  entity: string,
+  entityId: string,
+  metadata: Record<string, unknown> = {},
+): void {
   const actor = currentDemoUser();
   const event = {
     _id: BigInt(Date.now()).toString(16).padStart(24, '0'),
@@ -1960,7 +2101,7 @@ function writeAudit(action: string, entity: string, entityId: string): void {
     entity,
     entityId,
     createdAt: new Date().toISOString(),
-    metadata: { demo: true },
+    metadata: { demo: true, ...metadata },
   };
   updateMockData((data) => ({ ...data, audit: [event, ...data.audit] }));
 }

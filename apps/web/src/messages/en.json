@@ -193,7 +193,32 @@
     "noAudit": "No audit events found.",
     "action": "Action",
     "entity": "Record type",
-    "date": "Date"
+    "date": "Date",
+    "wallet": {
+      "requestsTitle": "Wallet approvals",
+      "ledgerTitle": "Ledger entries",
+      "ledgerDescription": "immutable transaction history",
+      "searchLedger": "Search ledger",
+      "searchPlaceholder": "Reference, partner or description",
+      "entryType": "Entry type",
+      "allTypes": "All types",
+      "credit": "Credit",
+      "debit": "Debit",
+      "exportCsv": "Export CSV",
+      "adjustmentTitle": "Audited wallet adjustment",
+      "adjustmentNote": "Use a positive or negative amount. The resulting balance cannot go below zero.",
+      "partnerWallet": "Partner wallet",
+      "selectPartner": "Select a partner",
+      "adjustmentAmount": "Adjustment amount (₹)",
+      "reason": "Reason",
+      "recordAdjustment": "Record adjustment",
+      "saving": "Saving…",
+      "adjustmentSaved": "Wallet adjustment recorded in the ledger and audit log.",
+      "requestEmptyTitle": "No top-up requests",
+      "requestEmptyBody": "Partner funding requests will appear here when submitted.",
+      "privateProof": "private",
+      "noProof": "No proof attached"
+    }
   },
   "partner": {
     "welcome": "Partner workspace",
@@ -231,6 +256,18 @@
       "sending": "Sending…",
       "querySent": "Your response was added to the order timeline.",
       "queryError": "Could not send your response."
+    },
+    "wallet": {
+      "paymentDate": "Payment date",
+      "bankReference": "Bank reference",
+      "proofLabel": "Payment proof (PDF, JPEG or PNG; up to 10 MB)",
+      "sendForApproval": "Send for approval",
+      "sending": "Sending…",
+      "requestSent": "Top-up request sent to finance for review.",
+      "requestsTitle": "Top-up requests",
+      "requestsEmpty": "No top-up requests yet. Submitted requests appear here for review.",
+      "privateProof": "private",
+      "walletStatement": "Wallet statement"
     }
   },
   "apply": {

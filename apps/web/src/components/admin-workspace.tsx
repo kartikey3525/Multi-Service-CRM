@@ -5,6 +5,7 @@ import { PageHeading } from './app-shell';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
 import { OrderDetailPanel } from './order-detail';
+import messages from '../messages/en.json';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type PageData = { items: Row[]; total?: number };
@@ -26,7 +27,7 @@ const views: Record<string, { title: string; description: string; endpoint: stri
     endpoint: '/v1/admin/commissions/rules',
   },
   topups: {
-    title: 'Wallet approvals',
+    title: messages.admin.wallet.requestsTitle,
     description: 'Approve or decline pending partner funding requests.',
     endpoint: '/v1/admin/wallet/topups',
   },
@@ -98,6 +99,9 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [commissionRules, setCommissionRules] = useState<
     Array<{ tier: string; basisPoints: number }>
   >([]);
+  const [ledgerPartners, setLedgerPartners] = useState<Row[]>([]);
+  const [ledgerSearch, setLedgerSearch] = useState('');
+  const [ledgerType, setLedgerType] = useState('');
 
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
@@ -160,6 +164,13 @@ export function AdminWorkspace({ view }: { view: string }) {
       } else if (view === 'commissions') {
         const result = await apiGet<{ items: typeof commissionRules }>(config!.endpoint);
         setCommissionRules(result.items);
+      } else if (view === 'ledger') {
+        const [result, partners] = await Promise.all([
+          apiGet<PageData>(config!.endpoint),
+          apiGet<Row[]>('/v1/admin/partners'),
+        ]);
+        setRows(result.items);
+        setLedgerPartners(partners);
       } else {
         const result = await apiGet<PageData | Row[]>(config!.endpoint);
         setRows(Array.isArray(result) ? result : result.items);
@@ -180,6 +191,8 @@ export function AdminWorkspace({ view }: { view: string }) {
 
   async function decideTopup(row: Row, action: 'approve' | 'reject') {
     const amount = money(row.amountPaise);
+    const reason = action === 'reject' ? window.prompt('Reason for declining this top-up?') : '';
+    if (action === 'reject' && !reason?.trim()) return;
     if (
       !window.confirm(
         `${action === 'approve' ? 'Approve' : 'Decline'} this ${amount} top-up request?`,
@@ -191,7 +204,10 @@ export function AdminWorkspace({ view }: { view: string }) {
     setError('');
     setNotice('');
     try {
-      await apiPost(`/v1/admin/wallet/topups/${id}/${action}`);
+      await apiPost(
+        `/v1/admin/wallet/topups/${id}/${action}`,
+        action === 'reject' ? { reason } : {},
+      );
       setNotice(
         `Top-up ${action === 'approve' ? 'approved' : 'declined'}; the action was recorded in the audit log.`,
       );
@@ -360,6 +376,69 @@ export function AdminWorkspace({ view }: { view: string }) {
     URL.revokeObjectURL(url);
   }
 
+  function exportLedgerCsv() {
+    const data = rows.filter((row) => {
+      const matchesSearch = JSON.stringify(row).toLowerCase().includes(ledgerSearch.toLowerCase());
+      return matchesSearch && (!ledgerType || row.type === ledgerType);
+    });
+    const keys = [
+      'createdAt',
+      'partnerId',
+      'type',
+      'description',
+      'amountPaise',
+      'balanceAfterPaise',
+      'referenceId',
+    ];
+    const content = [
+      keys.join(','),
+      ...data.map((row) =>
+        keys.map((key) => `"${String(row[key] ?? '').replaceAll('"', '""')}"`).join(','),
+      ),
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'wallet-ledger.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function adjustWallet(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setError('');
+    setNotice('');
+    let amountPaise: number;
+    try {
+      amountPaise = Money.fromRupeesString(String(form.get('amount') ?? '')).paise;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enter a valid adjustment amount.');
+      return;
+    }
+    const partnerId = String(form.get('partnerId') ?? '');
+    const reason = String(form.get('reason') ?? '').trim();
+    const partner = ledgerPartners.find((item) => String(item.id ?? item._id) === partnerId);
+    if (
+      !window.confirm(
+        `Apply ${money(amountPaise)} to ${String(partner?.businessName ?? 'this wallet')}? This change is audited.`,
+      )
+    )
+      return;
+    setBusyId('ledger-adjustment');
+    try {
+      await apiPost('/v1/admin/ledger/adjustments', { partnerId, amountPaise, reason });
+      setNotice(messages.admin.wallet.adjustmentSaved);
+      formElement.reset();
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not adjust wallet.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
   if (view === 'home')
     return (
       <main className="portal admin-page">
@@ -375,7 +454,7 @@ export function AdminWorkspace({ view }: { view: string }) {
             ['/admin/applications', 'Applications', summary.applications, 'Submitted for review'],
             ['/admin/orders', 'Orders', summary.orders, 'Across all service lines'],
             [
-              '/admin/wallet/topups',
+              '/admin/wallet-requests',
               'Top-ups awaiting review',
               summary.pendingTopups,
               'Finance queue',
@@ -655,7 +734,99 @@ export function AdminWorkspace({ view }: { view: string }) {
           )}
         </section>
       ) : null}
-      {view !== 'content' && view !== 'settings' && view !== 'reports' && view !== 'commissions' ? (
+      {view === 'ledger' ? (
+        <section className="card">
+          <div className="section-heading">
+            <div>
+              <h2>{messages.admin.wallet.ledgerTitle}</h2>
+              <p>
+                {rows.length} entries · {messages.admin.wallet.ledgerDescription}
+              </p>
+            </div>
+            <button
+              className="button secondary small"
+              onClick={exportLedgerCsv}
+              disabled={!rows.length}
+            >
+              {messages.admin.wallet.exportCsv}
+            </button>
+          </div>
+          <div className="form inline-form">
+            <label className="field">
+              <span>{messages.admin.wallet.searchLedger}</span>
+              <input
+                value={ledgerSearch}
+                onChange={(event) => setLedgerSearch(event.target.value)}
+                placeholder={messages.admin.wallet.searchPlaceholder}
+              />
+            </label>
+            <label className="field">
+              <span>{messages.admin.wallet.entryType}</span>
+              <select value={ledgerType} onChange={(event) => setLedgerType(event.target.value)}>
+                <option value="">{messages.admin.wallet.allTypes}</option>
+                <option value="credit">{messages.admin.wallet.credit}</option>
+                <option value="debit">{messages.admin.wallet.debit}</option>
+              </select>
+            </label>
+          </div>
+          <Table
+            rows={rows.filter(
+              (row) =>
+                JSON.stringify(row).toLowerCase().includes(ledgerSearch.toLowerCase()) &&
+                (!ledgerType || row.type === ledgerType),
+            )}
+            columns={[
+              'createdAt',
+              'partnerId',
+              'type',
+              'description',
+              'amountPaise',
+              'balanceAfterPaise',
+              'referenceId',
+            ]}
+          />
+          {permissions.includes('wallet.adjust') ? (
+            <form className="form card-subsection" onSubmit={(event) => void adjustWallet(event)}>
+              <h2>{messages.admin.wallet.adjustmentTitle}</h2>
+              <p className="muted">{messages.admin.wallet.adjustmentNote}</p>
+              <label className="field">
+                <span>{messages.admin.wallet.partnerWallet}</span>
+                <select name="partnerId" required defaultValue="">
+                  <option value="" disabled>
+                    {messages.admin.wallet.selectPartner}
+                  </option>
+                  {ledgerPartners.map((partner) => (
+                    <option
+                      key={String(partner.id ?? partner._id)}
+                      value={String(partner.id ?? partner._id)}
+                    >
+                      {String(partner.businessName ?? partner.id ?? partner._id)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{messages.admin.wallet.adjustmentAmount}</span>
+                <input name="amount" type="number" step="0.01" required />
+              </label>
+              <label className="field">
+                <span>{messages.admin.wallet.reason}</span>
+                <textarea name="reason" maxLength={500} required />
+              </label>
+              <button className="button" disabled={busyId === 'ledger-adjustment'}>
+                {busyId === 'ledger-adjustment'
+                  ? messages.admin.wallet.saving
+                  : messages.admin.wallet.recordAdjustment}
+              </button>
+            </form>
+          ) : null}
+        </section>
+      ) : null}
+      {view !== 'content' &&
+      view !== 'settings' &&
+      view !== 'reports' &&
+      view !== 'commissions' &&
+      view !== 'ledger' ? (
         <section className="card">
           <div className="section-heading">
             <div>
@@ -925,8 +1096,10 @@ function WorkspaceTable({
               <th>Partner</th>
               <th>Reference</th>
               <th>Requested</th>
-              <th>Date</th>
+              <th>Payment date</th>
+              <th>Proof</th>
               <th>Status</th>
+              <th>Decision note</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -936,10 +1109,16 @@ function WorkspaceTable({
                 <td>{String(row.partnerName ?? row.partnerId)}</td>
                 <td>{String(row.reference ?? '—')}</td>
                 <td>{money(row.amountPaise)}</td>
-                <td>{date(row.createdAt)}</td>
+                <td>{date(row.paymentDate ?? row.createdAt)}</td>
+                <td>
+                  {row.proofName
+                    ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
+                    : messages.admin.wallet.noProof}
+                </td>
                 <td>
                   <span className={`status-badge ${String(row.status)}`}>{label(row.status)}</span>
                 </td>
+                <td>{String(row.rejectionReason ?? '—')}</td>
                 <td>
                   {row.status === 'pending' && permissions.includes('wallet.topup_approve') ? (
                     <div className="actions">
@@ -972,7 +1151,12 @@ function WorkspaceTable({
             ))}
             {!rows.length ? (
               <tr>
-                <td colSpan={6}>No top-up requests.</td>
+                <td colSpan={8}>
+                  <div className="empty-state">
+                    <strong>{messages.admin.wallet.requestEmptyTitle}</strong>
+                    <span>{messages.admin.wallet.requestEmptyBody}</span>
+                  </div>
+                </td>
               </tr>
             ) : null}
           </tbody>
