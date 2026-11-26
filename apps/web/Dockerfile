@@ -12,6 +12,7 @@ RUN pnpm install --frozen-lockfile
 
 FROM deps AS builder
 COPY . .
+RUN pnpm --filter @franchise-crm/shared build
 RUN pnpm --filter @franchise-crm/web build
 
 FROM node:lts-alpine AS runner

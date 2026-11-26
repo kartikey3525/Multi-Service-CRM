@@ -3,8 +3,11 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
+    "predev": "pnpm --filter @franchise-crm/shared build",
     "dev": "next dev --hostname 0.0.0.0",
+    "prebuild": "pnpm --filter @franchise-crm/shared build",
     "build": "next build",
+    "prestart": "pnpm --filter @franchise-crm/shared build",
     "start": "next start --hostname 0.0.0.0",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",

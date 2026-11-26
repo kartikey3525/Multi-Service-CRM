@@ -21,6 +21,9 @@ ops/            Compose, proxy and local infrastructure configuration
 
 ## Verification
 
+- Owner-reported 2026-11-26: `make api-test` passed repository scoping and gapless parallel invoice numbering; `make mongo-probe` passed; billing migration applied. These were not rerun in this task. Owner reports web unhealthy due to unresolved shared package and Playwright not green.
+- A0c makes shared compilation a prerequisite of web dev/build/start and the Docker builder, and configures Playwright to own a production build/server on port 3100. Shared+web build, lint, typecheck and 17 web tests passed; Docker denied `make up-dev`, and sandbox `EPERM` blocked production server bind, so HTTP health and browser flows remain unverified. Owner should run `make up-dev`, then `BASE_URL=http://127.0.0.1:3100 pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1`.
+
 - A0b fix (2026-11-26): lead submit now retains its form reference before awaiting the demo API, preventing the success path from reading React's cleared `event.currentTarget`. Mock unit tests and lint/typecheck pass. Playwright remains unverified because Chromium launch is denied by the sandbox (`bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer`).
 
 - Latest recorded `make check` (2026-11-26): lint, typecheck, unit tests and web/API builds passed. API unit tests: 17 passed, 2 Mongo-only skipped. Docker denied access at `make api-test`, so Mongo integration and the authorization probe did not run.
