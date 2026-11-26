@@ -37,8 +37,9 @@ services:
 
   web:
     build:
-      target: deps
-    command: ['pnpm', '--filter', '@franchise-crm/web', 'dev']
+      target: shared-builder
+    command:
+      ['pnpm', '--filter', '@franchise-crm/web', 'exec', 'next', 'dev', '--hostname', '0.0.0.0']
     environment:
       NODE_ENV: development
     volumes:

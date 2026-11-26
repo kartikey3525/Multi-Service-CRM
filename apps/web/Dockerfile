@@ -10,9 +10,12 @@ COPY packages/shared/package.json packages/shared/package.json
 COPY packages/config/package.json packages/config/package.json
 RUN pnpm install --frozen-lockfile
 
-FROM deps AS builder
-COPY . .
+FROM deps AS shared-builder
+COPY packages/shared packages/shared
 RUN pnpm --filter @franchise-crm/shared build
+
+FROM shared-builder AS builder
+COPY . .
 RUN pnpm --filter @franchise-crm/web build
 
 FROM node:lts-alpine AS runner
