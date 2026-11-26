@@ -84,7 +84,8 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
   async function createLead(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError('');
     try {
       await apiPost('/v1/partner/leads', {
@@ -94,7 +95,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
         source: form.get('source'),
         consent: form.get('consent') === 'on',
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice(copy.messages.leadSaved);
       await refresh();
     } catch (cause) {

@@ -168,6 +168,7 @@ test('partner login is complete before saving a lead', async ({ page }) => {
   await page.getByLabel('I have permission to contact this prospect').check();
   await page.getByRole('button', { name: 'Save lead' }).click();
   await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('Isolated Lead')).toBeVisible();
 });
 
@@ -188,6 +189,7 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByLabel('I have permission to contact this prospect').check();
   await page.getByRole('button', { name: 'Save lead' }).click();
   await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   await expect(page.getByText('Leela Menon')).toBeVisible();
 
   await page.goto('/partner/learn');

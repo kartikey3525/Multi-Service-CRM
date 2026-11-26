@@ -533,6 +533,26 @@ test('partner leads, learning progress, and lead pages persist with permission, 
   assert.equal(((await call('/partner/lead-pages')).body as { total: number }).total, 0);
 });
 
+test('seeded partner can create and advance a lead while unauthenticated sibling lead actions are denied', async () => {
+  assert.equal((await call('/partner/leads', 'POST', { name: 'Before login' })).status, 401);
+  assert.equal(
+    (await call('/partner/leads/seed-lead', 'PATCH', { stage: 'contacted' })).status,
+    401,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const created = await call('/partner/leads', 'POST', {
+    name: 'Session Lead',
+    businessName: 'Session Company',
+    mobile: '+919811223346',
+    source: 'Walk-in',
+    consent: true,
+  });
+  assert.equal(created.status, 201);
+  const id = (created.body as { lead: { _id: string } }).lead._id;
+  assert.equal((await call(`/partner/leads/${id}`, 'PATCH', { stage: 'contacted' })).status, 200);
+});
+
 test('public lead capture silently discards honeypots, enforces consent and both rate limits, and assigns ownership', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const makePublishedPage = async (title: string) => {

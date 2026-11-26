@@ -21,6 +21,8 @@ ops/            Compose, proxy and local infrastructure configuration
 
 ## Verification
 
+- A0b fix (2026-11-26): lead submit now retains its form reference before awaiting the demo API, preventing the success path from reading React's cleared `event.currentTarget`. Mock unit tests and lint/typecheck pass. Playwright remains unverified because Chromium launch is denied by the sandbox (`bootstrap_check_in org.chromium.Chromium.MachPortRendezvousServer`).
+
 - Latest recorded `make check` (2026-11-26): lint, typecheck, unit tests and web/API builds passed. API unit tests: 17 passed, 2 Mongo-only skipped. Docker denied access at `make api-test`, so Mongo integration and the authorization probe did not run.
 - Playwright, local server reachability, responsive checks and accessibility checks: **unverified** for the current branch state. Historical aggregate results are documented, but route membership/output is incomplete.
 - The migration for M3-01 has not been applied in this recorded run. Staging identity/probe/demo and Atlas IP restrictions are deferred before release.
