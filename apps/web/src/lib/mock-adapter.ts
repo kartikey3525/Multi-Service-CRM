@@ -99,6 +99,7 @@ function requiredPermission(path: string, method: string): string | null {
   if (path.startsWith('/v1/admin/ledger')) return 'wallet.read';
   if (path.startsWith('/v1/admin/services'))
     return method === 'GET' ? 'services.read' : 'services.manage';
+  if (path.startsWith('/v1/admin/plans')) return method === 'GET' ? 'plans.read' : 'plans.manage';
   if (path.startsWith('/v1/admin/audit')) return 'audit.read';
   if (path.startsWith('/v1/notifications') || path.startsWith('/v1/search')) return 'identity.me';
   if (path.startsWith('/v1/partner/network')) return 'team.read';
@@ -946,6 +947,114 @@ export async function mockApiFetch(
     return json({ settings });
   }
   if (path === '/v1/services' && method === 'GET') return json({ items: readMockData().services });
+  if (path === '/v1/plans' && method === 'GET') {
+    const items = readMockData().plans.filter((plan) => plan.active);
+    return json({ items, total: items.length });
+  }
+  if (path === '/v1/admin/plans' && method === 'GET') {
+    const items = readMockData().plans;
+    return json({ items, total: items.length });
+  }
+  if (path === '/v1/admin/plans' && method === 'POST') {
+    const name = String(body.name ?? '').trim();
+    const description = String(body.description ?? '').trim();
+    const tier = String(body.tier ?? '');
+    const minPricePaise = Number(body.minPricePaise);
+    const maxPricePaise = Number(body.maxPricePaise);
+    const idQuota = Number(body.idQuota);
+    const active = body.active === undefined ? true : body.active;
+    if (
+      name.length < 3 ||
+      name.length > 80 ||
+      description.length > 500 ||
+      !['retailer', 'distributor', 'master_distributor'].includes(tier) ||
+      !Number.isSafeInteger(minPricePaise) ||
+      minPricePaise < 0 ||
+      !Number.isSafeInteger(maxPricePaise) ||
+      maxPricePaise < minPricePaise ||
+      !Number.isSafeInteger(idQuota) ||
+      idQuota < 1 ||
+      typeof active !== 'boolean'
+    )
+      return json(
+        { message: 'Enter a plan name, valid price band, partner tier, and positive ID quota.' },
+        400,
+      );
+    if (readMockData().plans.some((plan) => plan.name.toLowerCase() === name.toLowerCase()))
+      return json({ message: 'A plan with this name already exists.' }, 409);
+    const now = new Date().toISOString();
+    const plan: MockPlan = {
+      id: mockId(),
+      name,
+      description,
+      tier: tier as MockPlan['tier'],
+      minPricePaise,
+      maxPricePaise,
+      idQuota,
+      active,
+      demoOnly: true,
+      createdAt: now,
+      updatedAt: now,
+    };
+    updateMockData((data) => ({ ...data, plans: [plan, ...data.plans] }));
+    writeAudit('plan.created', 'plan', plan.id, { tier: plan.tier });
+    return json({ plan }, 201);
+  }
+  if (path.startsWith('/v1/admin/plans/') && method === 'PATCH') {
+    const id = path.split('/').at(-1) ?? '';
+    const current = readMockData().plans.find((plan) => plan.id === id);
+    if (!current) return json({ message: 'Plan not found.' }, 404);
+    const name = body.name === undefined ? current.name : String(body.name).trim();
+    const description =
+      body.description === undefined ? current.description : String(body.description).trim();
+    const tier = body.tier === undefined ? current.tier : String(body.tier);
+    const minPricePaise =
+      body.minPricePaise === undefined ? current.minPricePaise : Number(body.minPricePaise);
+    const maxPricePaise =
+      body.maxPricePaise === undefined ? current.maxPricePaise : Number(body.maxPricePaise);
+    const idQuota = body.idQuota === undefined ? current.idQuota : Number(body.idQuota);
+    const active = body.active === undefined ? current.active : body.active;
+    if (
+      name.length < 3 ||
+      name.length > 80 ||
+      description.length > 500 ||
+      !['retailer', 'distributor', 'master_distributor'].includes(tier) ||
+      !Number.isSafeInteger(minPricePaise) ||
+      minPricePaise < 0 ||
+      !Number.isSafeInteger(maxPricePaise) ||
+      maxPricePaise < minPricePaise ||
+      !Number.isSafeInteger(idQuota) ||
+      idQuota < 1 ||
+      typeof active !== 'boolean'
+    )
+      return json(
+        { message: 'Enter a plan name, valid price band, partner tier, and positive ID quota.' },
+        400,
+      );
+    if (
+      readMockData().plans.some(
+        (plan) => plan.id !== id && plan.name.toLowerCase() === name.toLowerCase(),
+      )
+    )
+      return json({ message: 'A plan with this name already exists.' }, 409);
+    const updated: MockPlan = {
+      ...current,
+      name,
+      description,
+      tier: tier as MockPlan['tier'],
+      minPricePaise,
+      maxPricePaise,
+      idQuota,
+      active,
+      updatedAt: new Date().toISOString(),
+    };
+    updateMockData((data) => ({
+      ...data,
+      plans: data.plans.map((plan) => (plan.id === id ? updated : plan)),
+    }));
+    writeAudit('plan.updated', 'plan', id, { active: updated.active, tier: updated.tier });
+    return json({ plan: updated });
+  }
   if (path.startsWith('/v1/admin/services/') && method === 'PATCH') {
     const id = path.split('/').at(-1) ?? '';
     if (
@@ -2179,6 +2288,65 @@ type MockApplication = {
   partnerId?: string;
 };
 
+type MockPlan = {
+  id: string;
+  name: string;
+  description: string;
+  tier: 'retailer' | 'distributor' | 'master_distributor';
+  minPricePaise: number;
+  maxPricePaise: number;
+  idQuota: number;
+  active: boolean;
+  demoOnly: true;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function demoPlans(): MockPlan[] {
+  const createdAt = '2026-11-26T00:00:00.000Z';
+  return [
+    {
+      id: '64b100000000000000000001',
+      name: 'Retail Partner Starter',
+      description: 'A local service desk for direct customer support.',
+      tier: 'retailer',
+      minPricePaise: 1_500_000,
+      maxPricePaise: 3_000_000,
+      idQuota: 1,
+      active: true,
+      demoOnly: true,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: '64b100000000000000000002',
+      name: 'Distributor Network',
+      description: 'A local network supporting multiple retail partners.',
+      tier: 'distributor',
+      minPricePaise: 5_000_000,
+      maxPricePaise: 12_000_000,
+      idQuota: 10,
+      active: true,
+      demoOnly: true,
+      createdAt,
+      updatedAt: createdAt,
+    },
+    {
+      id: '64b100000000000000000003',
+      name: 'Regional Master Network',
+      description: 'Regional coverage with distributor network support.',
+      tier: 'master_distributor',
+      minPricePaise: 15_000_000,
+      maxPricePaise: 30_000_000,
+      idQuota: 50,
+      active: true,
+      demoOnly: true,
+      createdAt,
+      updatedAt: createdAt,
+    },
+  ];
+}
+
 function initialMockData() {
   return {
     applications: allDemoApplications as MockApplication[],
@@ -2194,6 +2362,7 @@ function initialMockData() {
     tickets: demoTickets,
     notifications: demoNotifications,
     topups: demoTopups as MockTopup[],
+    plans: demoPlans(),
     customers: demoCustomers,
     leads: [
       {

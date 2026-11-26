@@ -283,6 +283,95 @@ test('partner search, details, KYC updates, and suspend/reactivate actions use c
   );
 });
 
+test('public plan catalogue and admin plan creation, editing, validation, and visibility are permissioned', async () => {
+  const publicPlans = await call('/plans');
+  assert.equal(publicPlans.status, 200);
+  const publicItems = (publicPlans.body as { items: Array<{ tier: string; active: boolean }> })
+    .items;
+  assert.deepEqual(publicItems.map((plan) => plan.tier).sort(), [
+    'distributor',
+    'master_distributor',
+    'retailer',
+  ]);
+  assert.ok(publicItems.every((plan) => plan.active));
+
+  assert.equal((await call('/admin/plans')).status, 401);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/plans')).status, 403);
+  localStorage.setItem('franchise-crm-demo-user', '64a700000000000000000001');
+  assert.equal((await call('/admin/plans')).status, 403);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const seeded = await call('/admin/plans');
+  assert.equal(seeded.status, 200);
+  const planRows = (seeded.body as { items: Array<{ id: string; name: string }> }).items;
+  assert.ok(planRows.some((plan) => plan.name === 'Retail Partner Starter'));
+
+  const invalid = await call('/admin/plans', 'POST', {
+    name: 'Bad price',
+    tier: 'retailer',
+    minPricePaise: 500,
+    maxPricePaise: 100,
+    idQuota: 2,
+  });
+  assert.equal(invalid.status, 400);
+  const invalidActive = await call('/admin/plans', 'POST', {
+    name: 'Bad active flag',
+    tier: 'retailer',
+    minPricePaise: 0,
+    maxPricePaise: 500,
+    idQuota: 2,
+    active: 'false',
+  });
+  assert.equal(invalidActive.status, 400);
+
+  const created = await call('/admin/plans', 'POST', {
+    name: 'Demo Growth Plan',
+    description: 'A seeded-browser plan for review.',
+    tier: 'distributor',
+    minPricePaise: 1_000_000,
+    maxPricePaise: 2_000_000,
+    idQuota: 12,
+    active: true,
+  });
+  assert.equal(created.status, 201);
+  const createdPlan = (created.body as { plan: { id: string } }).plan;
+  const edited = await call(`/admin/plans/${createdPlan.id}`, 'PATCH', {
+    name: 'Demo Growth Plan Revised',
+    minPricePaise: 1_500_000,
+    maxPricePaise: 2_500_000,
+    idQuota: 15,
+    active: false,
+  });
+  assert.equal(edited.status, 200);
+
+  const afterEdit = await call('/admin/plans');
+  const revised = (afterEdit.body as { items: Array<Record<string, unknown>> }).items.find(
+    (plan) => plan.id === createdPlan.id,
+  );
+  assert.equal(revised?.name, 'Demo Growth Plan Revised');
+  assert.equal(revised?.idQuota, 15);
+  assert.equal(revised?.active, false);
+  const audit = await call('/admin/audit');
+  const planAudits = (audit.body as { items: Array<{ action: string; entityId: string }> }).items;
+  assert.ok(
+    planAudits.some(
+      (event) => event.action === 'plan.created' && event.entityId === createdPlan.id,
+    ),
+  );
+  assert.ok(
+    planAudits.some(
+      (event) => event.action === 'plan.updated' && event.entityId === createdPlan.id,
+    ),
+  );
+  const publicAfterEdit = await call('/plans');
+  assert.ok(
+    !(publicAfterEdit.body as { items: Array<{ id: string }> }).items.some(
+      (plan) => plan.id === createdPlan.id,
+    ),
+  );
+});
+
 test('mock partner can create an order which debits integer paise and appends immutable history', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const services = await call('/services');

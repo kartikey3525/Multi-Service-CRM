@@ -22,6 +22,7 @@ const routeScreens = [
   { path: '/admin', image: 'admin-home' },
   { path: '/admin/applications', image: 'admin-applications' },
   { path: '/admin/partners', image: 'admin-partners' },
+  { path: '/admin/plans', image: 'admin-plans' },
   { path: '/admin/orders', image: 'admin-orders' },
   { path: '/admin/services', image: 'admin-services' },
   { path: '/admin/commissions', image: 'admin-commissions' },
@@ -530,6 +531,81 @@ test('admin can review an application and manage a partner from seeded demo data
   await expect(page.getByRole('status')).toContainText('Partner reactivated');
   await page.getByRole('button', { name: 'Reset partner 2FA' }).click();
   await expect(page.getByRole('status')).toContainText('reset link');
+});
+
+test('public plan catalogue reflects seeded plans and admin can edit, deactivate, and create plans', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.goto('/plans');
+  await expect(page.getByRole('heading', { name: 'Retail Partner Starter' })).toBeVisible();
+  await expect(page.getByText(/Demo sample price band/).first()).toBeVisible();
+  await expect(page.getByText(/ID quota/).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: /Apply for this path/ }).first()).toHaveAttribute(
+    'href',
+    /\/apply\?tier=retailer$/,
+  );
+
+  await page.goto('/admin/plans');
+  await expect(page.locator('h1', { hasText: 'Plan management' })).toBeVisible();
+
+  const retailRow = page.getByRole('row').filter({ hasText: 'Retail Partner Starter' });
+  await retailRow.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Maximum price (₹)').fill('37500.00');
+  await page.getByLabel('ID quota').fill('3');
+  await page.getByRole('button', { name: 'Save plan' }).click();
+  await expect(page.getByRole('status')).toContainText('Plan updated');
+
+  await page.getByLabel('Plan name').fill('A5 Demo Expansion');
+  await page.getByLabel('Partner tier').selectOption('distributor');
+  await page.getByLabel('Minimum price (₹)').fill('45000.00');
+  await page.getByLabel('Maximum price (₹)').fill('90000.00');
+  await page.getByLabel('ID quota').fill('18');
+  await page.getByLabel('Plan description').fill('Demo plan for the A5 review flow.');
+  await page.getByRole('button', { name: 'Create plan' }).click();
+  await expect(page.getByRole('status')).toContainText('Plan created');
+  await expect(page.getByRole('row').filter({ hasText: 'A5 Demo Expansion' })).toBeVisible();
+
+  const updatedRetailRow = page.getByRole('row').filter({ hasText: 'Retail Partner Starter' });
+  await updatedRetailRow.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.getByRole('status')).toContainText('Plan deactivated');
+  await page.goto('/plans');
+  await expect(page.getByRole('heading', { name: 'Retail Partner Starter' })).toHaveCount(0);
+});
+
+test('A5 plan screens fit the supported viewports', async ({ browser }) => {
+  for (const width of [375, 768, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(() => {
+      localStorage.setItem('franchise-crm-api-mode', 'mock');
+      localStorage.setItem('franchise-crm-mock-error-rate', '0');
+      localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+    });
+    for (const path of ['/plans', '/admin/plans']) {
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        `${width}px ${path} horizontal overflow`,
+      ).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+    }
+    await page.close();
+  }
 });
 
 test('customer can use a tokenized demo order link and retailer is required to change the first password', async ({

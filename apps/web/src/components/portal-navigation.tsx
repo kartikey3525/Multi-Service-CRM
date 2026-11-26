@@ -12,6 +12,7 @@ const links = {
     { href: '/admin', label: 'Home', permission: 'identity.me' },
     { href: '/admin/applications', label: 'Applications', permission: 'applications.read' },
     { href: '/admin/partners', label: 'Partners', permission: 'partners.read' },
+    { href: '/admin/plans', label: 'Plans', permission: 'plans.read' },
     { href: '/admin/orders', label: 'Orders', permission: 'orders.read' },
     { href: '/admin/services', label: 'Services', permission: 'services.read' },
     { href: '/admin/commissions', label: 'Commissions', permission: 'commissions.read' },
