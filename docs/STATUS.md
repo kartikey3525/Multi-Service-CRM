@@ -5,6 +5,7 @@ The project is a working foundation plus a substantial frontend demonstration. I
 ## What exists
 
 - The Next.js demo includes public application and sign-in flows, admin operations screens, and partner dashboard, orders, wallet, customers, leads, commissions, tickets, learning, profile and tools screens. Demo data is seeded and mutations use the local mock adapter. Several SPEC routes are absent or use aliases; see `ROADMAP.md`.
+- A2a adds the dedicated partner new-order route and links it from the dashboard/order list. Order creation remains demo-backed; partner order-list filtering and hierarchy scoping are covered by web mock tests.
 - A1 dashboard work adds direct admin summary links, partner dashboard retry and empty-order guidance, with mock API seed coverage. Browser verification is still pending.
 - The NestJS API has real identity/session/permissions/audit behavior, partner application and KYC workflows, partner management and scoped hierarchy reads, plus billing models and invoice-numbering code. The M3-01 Mongo concurrency and isolation acceptance tests have not run in this environment. Wallet/ledger, catalogue/orders, customers/leads, commission, support/reporting/content and partner tools are not yet real backend features; screens in those areas remain demo-driven.
 - MongoDB/Mongoose is the system of record. Redis supports sessions and queues. Local object storage is RustFS. The API uses controller/service/repository layers; the repository scope guard protects partner-owned model queries.
@@ -21,7 +22,7 @@ ops/            Compose, proxy and local infrastructure configuration
 
 ## Verification
 
-- Owner-reported 2026-11-26: `make api-test` passed repository scoping and gapless parallel invoice numbering; `make mongo-probe` passed; billing migration applied. These were not rerun in this task. Owner reports web unhealthy due to unresolved shared package and Playwright not green.
+- Owner-reported 2026-11-26 before A2: all 9 `make up-dev` containers healthy and the Playwright public/auth suite passed 7/7 after A0d. These are owner results, not rerun in this task. The owner also reports `make api-test`, `make mongo-probe`, and the billing migration passed/applied; not rerun here.
 - Owner reports the web was unhealthy before A0d because the development image's shared-build hook ran without `packages/shared/tsconfig.json`; owner Playwright was 5/7. A0d mounts a Docker-built shared package into the dev target, uses standalone production startup for Playwright, and limits the lead alert assertion to the app's `<main>`.
 - A0d local lint, typecheck, web tests (17/17), and production web build passed. Docker denied `make up-dev`; standalone server bind failed with sandbox `EPERM`, so HTTP health and Playwright remain unverified. Owner should run `make up-dev`, then `BASE_URL=http://127.0.0.1:3100 pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1`.
 
@@ -29,7 +30,9 @@ ops/            Compose, proxy and local infrastructure configuration
 
 - Latest recorded `make check` (2026-11-26): lint, typecheck, unit tests and web/API builds passed. API unit tests: 17 passed, 2 Mongo-only skipped. Docker denied access at `make api-test`, so Mongo integration and the authorization probe did not run.
 - Playwright, local server reachability, responsive checks and accessibility checks: **unverified** for the current branch state. Historical aggregate results are documented, but route membership/output is incomplete.
-- The migration for M3-01 has not been applied in this recorded run. Staging identity/probe/demo and Atlas IP restrictions are deferred before release.
+- A2a local checks (2026-11-26): web mock tests 18/18, web lint, web typecheck, and production web build passed. The focused Playwright attempt for the new-order and partner-invitation flows could not start because the sandbox denied binding the standalone web server (`listen EPERM 0.0.0.0:3100`). Docker/site, browser assertions, responsive and accessibility checks were not run here. Owner-reported 7/7 predates these A2 routes.
+- A2 event-handler audit: handlers in `partner-workspace.tsx`, `partner-growth-tools.tsx`, and `public-lead-capture.tsx` now capture the form element before awaiting and reset through that saved reference. `current-user.tsx` reads `currentTarget` synchronously before the first await; the admin service form constructs `FormData` synchronously in its submit callback. Focused end-to-end assertions cover order, top-up, customer, ticket, staff invite, lead, invoice client, lead-page creation, public lead capture, and partner invite success without an app alert.
+- The M3-01 migration was applied to the owner's development database per the owner report above. Staging identity/probe/demo and Atlas IP restrictions remain deferred before release.
 
 ## Top risks
 

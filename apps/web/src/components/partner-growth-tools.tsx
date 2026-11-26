@@ -167,7 +167,8 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
   async function saveInvoiceClient(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const result = await apiPost<{ client: Row }>('/v1/partner/invoice-clients', {
         name: form.get('name'),
@@ -179,7 +180,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       });
       setClients((current) => [result.client, ...current]);
       setSelectedClientId(String(result.client._id));
-      event.currentTarget.reset();
+      formElement.reset();
       setNotice(copy.invoice.clientSaved);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.invoice.invalidClient);
@@ -225,7 +226,8 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
   async function createPage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const result = await apiPost<{ page: Row }>('/v1/partner/lead-pages', {
         title: form.get('title'),
@@ -233,7 +235,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
         description: form.get('description'),
       });
       setNotice(copy.messages.pageCreated.replace('{title}', String(result.page.title)));
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.errors.createPage);
@@ -252,7 +254,8 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
   async function capturePageLead(event: React.FormEvent<HTMLFormElement>, page: Row) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       await apiPost('/v1/partner/leads', {
         name: form.get('name'),
@@ -262,7 +265,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
         consent: form.get('consent') === 'on',
       });
       setNotice(copy.messages.enquiryReceived);
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.errors.captureLead);

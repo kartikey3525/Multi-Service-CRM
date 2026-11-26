@@ -136,6 +136,29 @@ test('mock partner can create an order which debits integer paise and appends im
   );
 });
 
+test('partner order list includes a newly submitted order and keeps the partner scope', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const services = await call('/services');
+  const serviceId = (services.body as { items: Array<{ _id: string }> }).items[0]!._id;
+  const created = await call('/orders', 'POST', {
+    serviceId,
+    customerName: 'A2 Scoped Customer',
+    amountPaise: 45_000,
+  });
+  assert.equal(created.status, 201);
+  const id = (created.body as { order: { _id: string } }).order._id;
+  const list = await call('/orders?pageSize=200');
+  assert.ok((list.body as { items: Array<{ _id: string }> }).items.some((item) => item._id === id));
+
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  const otherPartnerList = await call('/orders?pageSize=200');
+  assert.ok(
+    !(otherPartnerList.body as { items: Array<{ _id: string }> }).items.some(
+      (item) => item._id === id,
+    ),
+  );
+});
+
 test('admin transitions an order only through the roadmap lifecycle and audits the action', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const services = await call('/services');

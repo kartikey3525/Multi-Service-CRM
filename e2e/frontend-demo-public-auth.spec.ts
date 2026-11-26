@@ -37,6 +37,7 @@ const routeScreens = [
   { path: '/admin/settings', image: 'admin-settings' },
   { path: '/partner', image: 'partner-home' },
   { path: '/partner/services', image: 'partner-services' },
+  { path: '/partner/orders/new' },
   { path: '/partner/orders', image: 'partner-orders' },
   { path: '/partner/wallet', image: 'partner-wallet' },
   { path: '/partner/commissions', image: 'partner-commissions' },
@@ -104,6 +105,27 @@ test('public and authentication screens fit desktop, tablet, and mobile viewport
   expect(errors).toEqual([]);
 });
 
+test('partner can create an order from the dedicated route and find it in the order list', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.goto('/partner/orders/new');
+  await expect(page.getByRole('heading', { name: /new order/i })).toBeVisible();
+  await page.getByLabel('Customer name').first().fill('A2 New Order Customer');
+  await page.getByRole('button', { name: 'Place order' }).first().click();
+  await expect(page.getByRole('status')).toContainText('Order SN-26-');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+  await page.getByRole('link', { name: /view your orders/i }).click();
+  await expect(page).toHaveURL(/\/partner\/orders$/);
+  await expect(page.getByText('A2 New Order Customer')).toBeVisible();
+});
+
 test('partner places an order, requests funds, records customers and support, and manages their team', async ({
   page,
 }) => {
@@ -120,12 +142,14 @@ test('partner places an order, requests funds, records customers and support, an
   await page.getByLabel('Customer name').first().fill('Asha Kulkarni');
   await page.getByRole('button', { name: 'Place order' }).first().click();
   await expect(page.getByRole('status')).toContainText('Order SN-26-');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/wallet');
   await page.getByLabel('Amount (₹)').fill('1200.50');
   await page.getByLabel('Bank reference').fill('DEMO-BANK-8831');
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByRole('status')).toContainText('Top-up request sent');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/customers');
   await page.getByLabel('Full name').fill('Sana Merchant');
@@ -133,12 +157,14 @@ test('partner places an order, requests funds, records customers and support, an
   await page.getByLabel('Customer consent recorded').check();
   await page.getByRole('button', { name: 'Add customer' }).click();
   await expect(page.getByRole('status')).toContainText('Customer added');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/tickets');
   await page.getByLabel('Subject').fill('Need help with service documents');
   await page.getByLabel('Details').fill('Please confirm the required attachment format.');
   await page.getByRole('button', { name: 'Create ticket' }).click();
   await expect(page.getByRole('status')).toContainText('Support request created');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/team');
   await page.getByLabel('Team member name').fill('Nikhil Rao');
@@ -150,6 +176,7 @@ test('partner places an order, requests funds, records customers and support, an
   await page.getByLabel('View orders').check();
   await page.getByRole('button', { name: 'Create staff invitation' }).click();
   await expect(page.getByRole('status')).toContainText('Staff invitation is ready');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('nikhil.staff@example.demo')).toBeVisible();
 });
 
@@ -213,11 +240,19 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByRole('button', { name: 'Download copy' }).first().click();
 
   await page.goto('/partner/tools/invoice');
+  await page.getByLabel('Client name').fill('A2 Invoice Client');
+  await page.getByLabel('Business name').fill('A2 Demo Client Pvt Ltd');
+  await page.getByLabel('Mobile').fill('+919811223355');
+  await page.getByLabel('State').fill('Maharashtra');
+  await page.getByRole('button', { name: 'Save client' }).click();
+  await expect(page.getByRole('status')).toContainText('saved');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Calculate preview' }).click();
   await expect(page.getByRole('heading', { name: 'Customer invoice preview' })).toBeVisible();
   await expect(page.locator('.invoice-total')).toContainText('₹');
   await page.getByRole('button', { name: 'Save invoice' }).click();
   await expect(page.getByRole('status')).toContainText('saved to history');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('SN-MH-2048/2026-27/0001')).toBeVisible();
 
   await page.goto('/partner/tools/lead-pages');
@@ -228,8 +263,10 @@ test('partner manages leads, learning, invoices, and public lead capture', async
     .fill('Our local team can walk you through the documents and next steps.');
   await page.getByRole('button', { name: 'Create preview' }).click();
   await expect(page.getByRole('status')).toContainText('ready for preview');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await page.getByRole('button', { name: 'Publish page' }).click();
   await expect(page.getByRole('status')).toContainText('published');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   const capturePath = await page
     .getByRole('link', { name: 'Open capture page' })
     .getAttribute('href');
@@ -247,6 +284,27 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await expect(page.getByLabel('Leave this field blank')).toBeEmpty();
   await page.getByRole('button', { name: 'Send enquiry' }).click();
   await expect(page.getByRole('status')).toContainText('enquiry has been sent');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+});
+
+test('partner can invite a lower-tier partner after the async form save', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.goto('/partner/team');
+  const form = page.locator('form').filter({ hasText: 'Partner tier' });
+  await form.getByLabel('Business name').fill('A2 Async Invite Demo');
+  await form.getByLabel('Owner name').fill('Anika Rao');
+  await form.getByLabel('Email').fill('anika.a2@example.demo');
+  await form.getByLabel('Mobile').fill('+91 98765 10002');
+  await form.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(page.getByRole('status')).toContainText('Partner invitation created');
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+  await expect(form.getByLabel('Business name')).toBeEmpty();
 });
 
 test('public service and application actions lead through the demo application flow', async ({

@@ -196,7 +196,12 @@
     "date": "Date"
   },
   "partner": {
-    "welcome": "Partner workspace"
+    "welcome": "Partner workspace",
+    "orders": {
+      "newTitle": "New order",
+      "newDescription": "Choose a service and create an order for your customer.",
+      "viewAll": "View your orders →"
+    }
   },
   "apply": {
     "nav": "Apply",

@@ -7,7 +7,7 @@ Priority is Phase A (frontend on demo data), then Phase B (backend one feature a
 | Task | Screen group and routes (each SPEC §4 route listed once)                                                                                   | State                                                                              |
 | ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
 | A1   | Partner/admin dashboards: `/partner`, `/admin`                                                                                             | [x] Implemented and unit-checked; browser verification pending (`A1` commit below) |
-| A2   | New order and order detail: `/partner/orders/new`, `/partner/orders`, `/partner/orders/[id]`, `/admin/orders`                              | [ ]                                                                                |
+| A2   | New order and order detail: `/partner/orders/new`, `/partner/orders`, `/partner/orders/[id]`, `/admin/orders`                              | [ ] A2a committed; A2b detail and admin queue acceptance remains                   |
 | A3   | Wallet: `/partner/wallet`, `/admin/wallet-requests`, `/admin/ledger`                                                                       | [ ]                                                                                |
 | A4   | Applications and partner admin: `/apply`, `/admin/applications`, `/admin/partners`                                                         | [ ]                                                                                |
 | A5   | Plans: `/plans`, `/admin/plans`                                                                                                            | [ ]                                                                                |
@@ -50,15 +50,16 @@ The frontend demo foundation/public/auth/admin/partner work is present in commit
 
 ## Progress checklist
 
-| New task | Status / evidence                                                                                             |
-| -------- | ------------------------------------------------------------------------------------------------------------- |
-| A1       | [x] dashboard data tests, retry/empty states, actionable admin summary cards; browser unverified; commit `A1` |
-| A2–A14   | [ ] Frontend task acceptance not reverified per route; earlier code commits listed above                      |
-| B1       | [x] code; owner accepted Gate A; commit `15a6987`; staging deferred                                           |
-| B2       | [x] implemented subset; commits `a6c7a35`, `f1aff40`; deferred items above                                    |
-| B3       | [ ] M3-01 only, `fa8ef0b`; DB integration skipped                                                             |
-| B4–B10   | [ ] Not started                                                                                               |
-| C1–C5    | [ ] Not started                                                                                               |
+| New task | Status / evidence                                                                                                                           |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| A1       | [x] dashboard data tests, retry/empty states, actionable admin summary cards; browser unverified; commit `A1`                               |
+| A2a      | [x] new-order route, order-list flow, partner scoping test, async form-handler regression assertions; web checks passed; browser unverified |
+| A2b–A14  | [ ] Frontend task acceptance not reverified per route; earlier code commits listed above                                                    |
+| B1       | [x] code; owner accepted Gate A; commit `15a6987`; staging deferred                                                                         |
+| B2       | [x] implemented subset; commits `a6c7a35`, `f1aff40`; deferred items above                                                                  |
+| B3       | [ ] M3-01 only, `fa8ef0b`; DB integration skipped                                                                                           |
+| B4–B10   | [ ] Not started                                                                                                                             |
+| C1–C5    | [ ] Not started                                                                                                                             |
 
 ## Archive: old IDs to new numbering
 

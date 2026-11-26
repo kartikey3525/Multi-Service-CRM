@@ -28,7 +28,8 @@ export function PublicLeadCapture({ slug }: { slug: string }) {
     setBusy(true);
     setError('');
     setNotice('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       await apiPost(`/v1/public/lead-pages/${encodeURIComponent(slug)}/leads`, {
         name: form.get('name'),
@@ -38,7 +39,7 @@ export function PublicLeadCapture({ slug }: { slug: string }) {
         website: form.get('website'),
       });
       setNotice(messages.partnerGrowth.messages.leadCaptureSuccess);
-      event.currentTarget.reset();
+      formElement.reset();
     } catch (cause) {
       setError(
         cause instanceof Error ? cause.message : messages.partnerGrowth.errors.submitEnquiry,

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { apiGet, apiPatch, apiPost } from '../lib/api-client';
+import messages from '../messages/en.json';
 import {
   Money,
   type OrderRecord,
@@ -25,6 +26,10 @@ const when = (value: unknown) =>
   value ? new Date(String(value)).toLocaleDateString('en-IN') : '—';
 
 const viewConfig: Record<string, { title: string; description: string; endpoint?: string }> = {
+  'new-order': {
+    title: messages.partner.orders.newTitle,
+    description: messages.partner.orders.newDescription,
+  },
   services: {
     title: 'Services',
     description: 'Choose a service and create an order for your customer.',
@@ -103,7 +108,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
             ).length,
           },
         ]);
-      } else if (view === 'services') {
+      } else if (view === 'services' || view === 'new-order') {
         const result = await apiGet<{ items: ServiceRecord[] }>('/v1/services');
         setServices(result.items);
         const balance = await apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet');
@@ -144,7 +149,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setBusy(true);
     setError('');
     setNotice('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const service = services.find((item) => item._id === form.get('serviceId'));
     if (!service) {
       setBusy(false);
@@ -160,7 +166,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setNotice(
         `Order ${result.order.orderNumber} placed. Customer tracking token: ${result.trackingToken}`,
       );
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not place order.');
@@ -174,12 +180,13 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setBusy(true);
     setError('');
     setNotice('');
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       const amountPaise = Money.fromRupeesString(String(form.get('amount') ?? '')).paise;
       await apiPost('/v1/partner/wallet/topups', { amountPaise, reference: form.get('reference') });
       setNotice('Top-up request sent to finance for review.');
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not submit top-up request.');
@@ -190,7 +197,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   async function createCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError('');
     setNotice('');
     try {
@@ -201,7 +209,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
         consent: form.get('consent') === 'on',
       });
       setNotice('Customer added to your book.');
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add customer.');
@@ -210,7 +218,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   async function createTicket(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError('');
     setNotice('');
     try {
@@ -220,7 +229,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
         message: form.get('message'),
       });
       setNotice('Support request created.');
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create support request.');
@@ -229,7 +238,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   async function invitePartner(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError('');
     setNotice('');
     try {
@@ -243,7 +253,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setNotice(
         `Partner invitation created. Application ${result.applicationId} is ready for email verification.`,
       );
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not invite partner.');
@@ -252,7 +262,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   async function inviteStaff(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     setError('');
     setNotice('');
     try {
@@ -264,7 +275,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setNotice(
         `Staff invitation is ready. Demo invitation token: ${result.invitationToken}. Email delivery is simulated.`,
       );
-      event.currentTarget.reset();
+      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not invite team member.');
@@ -374,7 +385,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
           </section>
           <div className="partner-quick-links">
             {[
-              ['/partner/services', 'Place an order'],
+              ['/partner/orders/new', 'Place an order'],
               ['/partner/wallet', 'Request a top-up'],
               ['/partner/customers', 'Add a customer'],
               ['/partner/tickets', 'Contact support'],
@@ -399,7 +410,14 @@ export function PartnerWorkspace({ view }: { view: string }) {
               {error}
             </p>
           ) : null}
-          {view === 'services' ? (
+          {view === 'new-order' ? (
+            <p>
+              <a className="text-button" href="/partner/orders">
+                {messages.partner.orders.viewAll}
+              </a>
+            </p>
+          ) : null}
+          {view === 'services' || view === 'new-order' ? (
             <section className="partner-service-grid">
               {services.map((service) => (
                 <article className="card partner-service-card" key={service._id}>
@@ -482,7 +500,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     {filteredRows.length} of {rows.length} orders
                   </p>
                 </div>
-                <a className="button secondary small" href="/partner/services">
+                <a className="button secondary small" href="/partner/orders/new">
                   New order
                 </a>
               </div>

@@ -15,6 +15,8 @@ Responsive Next.js portal with public, partner, and admin route groups.
 
 ## Partner growth demo flows
 
+- `/partner/orders/new` is the dedicated order-entry route, linked from the partner dashboard and order book. `/partner/orders` lists seeded and newly submitted orders within the signed-in partner's hierarchy; detail and admin work-queue acceptance is tracked separately as A2b.
+
 - `/partner/leads` creates consent-recorded leads, scopes them to the partner subtree, and follows `new → contacted → qualified → won`; `lost` is available from every active stage and `won`/`lost` are terminal.
 - `/p/[slug]` submits through the mock API. The hidden honeypot is silently discarded, consent is required, and the mock returns the standard `{ code, message }` error with `RATE_LIMITED` after the per-IP or per-slug limit. Public leads are assigned to the lead-page owner.
 - `/partner/learn` stores lesson completion and quiz scores for the signed-in demo user. A score of at least 80% is required for each quiz; the printable certificate can be issued once after all lessons and quizzes pass.
