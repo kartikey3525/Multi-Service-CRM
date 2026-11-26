@@ -307,6 +307,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const filteredRows = rows.filter(
     (row) => !search || JSON.stringify(row).toLowerCase().includes(search.toLowerCase()),
   );
+  const invitationTier =
+    user?.partner?.tier === 'master_distributor'
+      ? 'distributor'
+      : user?.partner?.tier === 'distributor'
+        ? 'retailer'
+        : undefined;
   return (
     <main className="portal admin-page">
       {view === 'dashboard' ? (
@@ -628,17 +634,19 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   </label>
                   <label className="field">
                     <span>Partner tier</span>
-                    <select name="tier">
-                      <option
-                        value={
-                          user?.partner?.tier === 'master_distributor' ? 'distributor' : 'retailer'
-                        }
-                      >
-                        {user?.partner?.tier === 'master_distributor' ? 'Distributor' : 'Retailer'}
-                      </option>
+                    <select name="tier" value={invitationTier ?? ''} disabled={!invitationTier}>
+                      {invitationTier ? (
+                        <option value={invitationTier}>
+                          {invitationTier === 'distributor' ? 'Distributor' : 'Retailer'}
+                        </option>
+                      ) : (
+                        <option value="">{messages.partner.invites.loadingTier}</option>
+                      )}
                     </select>
                   </label>
-                  <button className="button">Send invitation</button>
+                  <button className="button" disabled={!invitationTier}>
+                    Send invitation
+                  </button>
                 </form>
               </section>
               <section className="card">

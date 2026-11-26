@@ -159,6 +159,23 @@ test('partner order list includes a newly submitted order and keeps the partner 
   );
 });
 
+test('master distributor invitations are limited to the next tier', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const identity = await call('/auth/me');
+  assert.equal(
+    (identity.body as { user: { partner: { tier: string } } }).user.partner.tier,
+    'master_distributor',
+  );
+  const invited = await call('/partner/invites', 'POST', {
+    businessName: 'A2 Invitation Regression',
+    ownerName: 'Anika Rao',
+    email: 'a2.invite@example.demo',
+    mobile: '+91 98765 10002',
+    tier: 'distributor',
+  });
+  assert.equal(invited.status, 201);
+});
+
 test('order details include the timeline and remain invisible outside the partner subtree', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const ownList = await call('/orders?pageSize=1');

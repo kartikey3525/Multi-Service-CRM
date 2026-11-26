@@ -1636,6 +1636,8 @@ td select {
   color: var(--success);
 }
 .table-scroll {
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
@@ -2147,6 +2149,9 @@ td pre {
   .admin-page {
     width: calc(100% - 32px);
     margin: 30px auto;
+  }
+  .admin-page {
+    overflow-x: clip;
   }
   .card {
     padding: 20px;

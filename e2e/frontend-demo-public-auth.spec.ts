@@ -138,7 +138,7 @@ test('partner opens an order detail and admin inspects an order from the operati
   await expect(page).toHaveURL(/\/partner$/);
   await page.goto('/partner/orders');
   await page
-    .getByRole('link', { name: /view order SN-26-/ })
+    .getByRole('link', { name: /view order SN-26-/i })
     .first()
     .click();
   await expect(page).toHaveURL(/\/partner\/orders\/[a-f0-9]{24}$/);
@@ -167,6 +167,7 @@ test('partner can answer an open operations query from the order detail', async 
   });
   await page.goto('/login');
   await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
   await page.goto('/partner/orders/650000000000000000000004');
   await expect(page.getByRole('heading', { name: /order details/i })).toBeVisible();
   await page.getByLabel('Your response').fill('The updated document is attached for review.');
@@ -305,7 +306,7 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByRole('button', { name: 'Save invoice' }).click();
   await expect(page.getByRole('status')).toContainText('saved to history');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-  await expect(page.getByText('SN-MH-2048/2026-27/0001')).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'SN-MH-2048/2026-27/0001' })).toBeVisible();
 
   await page.goto('/partner/tools/lead-pages');
   await page.getByLabel('Page name').fill('GST enquiry');
@@ -353,7 +354,10 @@ test('partner can invite a lower-tier partner after the async form save', async 
   await form.getByLabel('Owner name').fill('Anika Rao');
   await form.getByLabel('Email').fill('anika.a2@example.demo');
   await form.getByLabel('Mobile').fill('+91 98765 10002');
-  await form.getByRole('button', { name: 'Send invitation' }).click();
+  await expect(form.getByLabel('Partner tier')).toHaveValue('distributor');
+  const sendInvitation = form.getByRole('button', { name: 'Send invitation' });
+  await expect(sendInvitation).toBeEnabled();
+  await sendInvitation.click();
   await expect(page.getByRole('status')).toContainText('Partner invitation created');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(form.getByLabel('Business name')).toBeEmpty();

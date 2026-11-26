@@ -197,6 +197,9 @@
   },
   "partner": {
     "welcome": "Partner workspace",
+    "invites": {
+      "loadingTier": "Loading eligible partner tier…"
+    },
     "orders": {
       "newTitle": "New order",
       "newDescription": "Choose a service and create an order for your customer.",
