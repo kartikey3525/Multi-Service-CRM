@@ -126,6 +126,58 @@ test('partner can create an order from the dedicated route and find it in the or
   await expect(page.getByText('A2 New Order Customer')).toBeVisible();
 });
 
+test('partner opens an order detail and admin inspects an order from the operations queue', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+  await page.goto('/partner/orders');
+  await page
+    .getByRole('link', { name: /view order SN-26-/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/\/partner\/orders\/[a-f0-9]{24}$/);
+  await expect(page.getByRole('heading', { name: /order details/i })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Order timeline' })).toBeVisible();
+
+  await page.goto('/admin/login');
+  await page.getByRole('button', { name: /Super administrator/ }).click();
+  await page.getByLabel('Authenticator code').fill('123456');
+  await page.getByRole('button', { name: 'Verify code' }).click();
+  await expect(page.getByRole('heading', { name: 'Save your recovery codes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.goto('/admin/orders');
+  await page
+    .getByRole('button', { name: /View details for order SN-26-/ })
+    .first()
+    .click();
+  await expect(page.getByRole('heading', { name: /order details/i })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Order timeline' })).toBeVisible();
+});
+
+test('partner can answer an open operations query from the order detail', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await page.goto('/partner/orders/650000000000000000000004');
+  await expect(page.getByRole('heading', { name: /order details/i })).toBeVisible();
+  await page.getByLabel('Your response').fill('The updated document is attached for review.');
+  await page.getByRole('button', { name: 'Send response' }).click();
+  await expect(page.getByRole('status')).toContainText('added to the order timeline');
+  await expect(
+    page.getByText('Partner response: The updated document is attached for review.'),
+  ).toBeVisible();
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
+});
+
 test('partner places an order, requests funds, records customers and support, and manages their team', async ({
   page,
 }) => {

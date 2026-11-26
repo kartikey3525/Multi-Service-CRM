@@ -769,6 +769,7 @@ export async function mockApiFetch(
     return json({
       order,
       events: readMockData().orderEvents.filter((event) => event.orderId === order._id),
+      documents: readMockData().orderDocuments.filter((document) => document.orderId === order._id),
     });
   }
   if (path === '/v1/orders' && method === 'POST') {

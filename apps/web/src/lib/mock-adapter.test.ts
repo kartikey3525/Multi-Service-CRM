@@ -159,6 +159,24 @@ test('partner order list includes a newly submitted order and keeps the partner 
   );
 });
 
+test('order details include the timeline and remain invisible outside the partner subtree', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const ownList = await call('/orders?pageSize=1');
+  const orderId = (ownList.body as { items: Array<{ _id: string }> }).items[0]!._id;
+  const ownDetail = await call(`/orders/${orderId}`);
+  assert.equal(ownDetail.status, 200);
+  assert.ok((ownDetail.body as { events: unknown[] }).events.length > 0);
+  assert.ok(Array.isArray((ownDetail.body as { documents: unknown[] }).documents));
+
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  assert.equal((await call(`/orders/${orderId}`)).status, 404);
+  localStorage.removeItem('franchise-crm-demo-user');
+  assert.equal((await call(`/orders/${orderId}`)).status, 401);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  assert.equal((await call(`/orders/${orderId}`)).status, 200);
+});
+
 test('admin transitions an order only through the roadmap lifecycle and audits the action', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const services = await call('/services');
@@ -362,6 +380,12 @@ test('admin catalogue, commission, support, payout, and private order document a
   };
   assert.equal(attachment.attachment.visibility, 'private');
   assert.equal(attachment.attachment.name, 'decision.pdf');
+  const detail = await call(`/orders/${unassigned._id}`);
+  const documents = (detail.body as { documents: Array<Record<string, unknown>> }).documents;
+  assert.equal(detail.status, 200);
+  assert.equal(documents[0]?.visibility, 'private');
+  assert.equal(documents[0]?.name, 'decision.pdf');
+  assert.equal('url' in (documents[0] ?? {}), false);
   const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
   for (const action of [
     'service.pricing_updated',

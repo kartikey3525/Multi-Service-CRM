@@ -295,19 +295,6 @@ export function PartnerWorkspace({ view }: { view: string }) {
     }
   }
 
-  async function transitionOrder(row: Row) {
-    if (row.status !== 'query') return;
-    const answer = window.prompt('Add your response to the operations query');
-    if (!answer?.trim()) return;
-    try {
-      await apiPost(`/v1/orders/${String(row._id)}/query`, { response: answer.trim() });
-      setNotice('Your response was sent to operations.');
-      await refresh();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not send response.');
-    }
-  }
-
   if (!config && view !== 'dashboard')
     return (
       <main className="portal">
@@ -522,20 +509,25 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   'totalPaise',
                   'updatedAt',
                 ]}
-                renderAction={(row) =>
-                  row.status === 'query' ? (
-                    <button className="text-button" onClick={() => void transitionOrder(row)}>
-                      Respond to query
-                    </button>
-                  ) : (
-                    <a
-                      className="text-button"
-                      href={`/order-status?token=demo-order-${String(row._id)}`}
-                    >
-                      Track
+                renderAction={(row) => (
+                  <div className="actions">
+                    <a className="text-button" href={`/partner/orders/${String(row._id)}`}>
+                      View order {String(row.orderNumber)}
                     </a>
-                  )
-                }
+                    {row.status === 'query' ? (
+                      <a className="text-button" href={`/partner/orders/${String(row._id)}`}>
+                        Respond to query
+                      </a>
+                    ) : (
+                      <a
+                        className="text-button"
+                        href={`/order-status?token=demo-order-${String(row._id)}`}
+                      >
+                        Track
+                      </a>
+                    )}
+                  </div>
+                )}
               />
             </section>
           ) : null}

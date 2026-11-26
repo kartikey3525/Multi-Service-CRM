@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
+import { OrderDetailPanel } from './order-detail';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type PageData = { items: Row[]; total?: number };
@@ -749,6 +750,7 @@ function WorkspaceTable({
   onPayoutPaid: (row: Row) => void;
   permissions: string[];
 }) {
+  const [selectedOrderId, setSelectedOrderId] = useState('');
   if (view === 'services')
     return (
       <div className="table-scroll">
@@ -979,69 +981,96 @@ function WorkspaceTable({
     );
   if (view === 'orders')
     return (
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Order</th>
-              <th>Customer</th>
-              <th>Service</th>
-              <th>Partner</th>
-              <th>Amount</th>
-              <th>Status</th>
-              <th>Operations</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={String(row._id)}>
-                <td>{String(row.orderNumber)}</td>
-                <td>{String(row.customerName)}</td>
-                <td>{String(row.serviceName ?? row.serviceId)}</td>
-                <td>{String(row.partnerName ?? row.partnerId)}</td>
-                <td>{money(row.totalPaise)}</td>
-                <td>
-                  <span className={`status-badge ${String(row.status)}`}>{label(row.status)}</span>
-                </td>
-                <td>
-                  <div className="actions">
-                    {row.status === 'submitted' && permissions.includes('orders.process') ? (
-                      <button
-                        className="text-button"
-                        disabled={busyId === row._id}
-                        onClick={() => onAssign(row)}
-                      >
-                        Assign to me
-                      </button>
-                    ) : null}
-                    {['assigned', 'in_process'].includes(String(row.status)) &&
-                    permissions.includes('orders.process') ? (
-                      <button
-                        className="text-button"
-                        disabled={busyId === row._id}
-                        onClick={() => onAdvance(row)}
-                      >
-                        Advance →
-                      </button>
-                    ) : null}
-                    {permissions.includes('orders.process') ? (
-                      <label className="file-action">
-                        Attach doc
-                        <input
-                          type="file"
-                          accept="application/pdf,image/jpeg,image/png"
-                          disabled={busyId === row._id}
-                          onChange={(event) => onAttach(String(row._id), event.target.files?.[0])}
-                        />
-                      </label>
-                    ) : null}
-                  </div>
-                </td>
+      <>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Order</th>
+                <th>Customer</th>
+                <th>Service</th>
+                <th>Partner</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Operations</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={String(row._id)}>
+                  <td>
+                    <button
+                      className="text-button"
+                      aria-label={`View details for order ${String(row.orderNumber)}`}
+                      onClick={() => setSelectedOrderId(String(row._id))}
+                    >
+                      {String(row.orderNumber)}
+                    </button>
+                  </td>
+                  <td>{String(row.customerName)}</td>
+                  <td>{String(row.serviceName ?? row.serviceId)}</td>
+                  <td>{String(row.partnerName ?? row.partnerId)}</td>
+                  <td>{money(row.totalPaise)}</td>
+                  <td>
+                    <span className={`status-badge ${String(row.status)}`}>
+                      {label(row.status)}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="actions">
+                      {row.status === 'submitted' && permissions.includes('orders.process') ? (
+                        <button
+                          className="text-button"
+                          disabled={busyId === row._id}
+                          onClick={() => onAssign(row)}
+                        >
+                          Assign to me
+                        </button>
+                      ) : null}
+                      {['assigned', 'in_process'].includes(String(row.status)) &&
+                      permissions.includes('orders.process') ? (
+                        <button
+                          className="text-button"
+                          disabled={busyId === row._id}
+                          onClick={() => onAdvance(row)}
+                        >
+                          Advance →
+                        </button>
+                      ) : null}
+                      {permissions.includes('orders.process') ? (
+                        <label className="file-action">
+                          Attach doc
+                          <input
+                            type="file"
+                            accept="application/pdf,image/jpeg,image/png"
+                            disabled={busyId === row._id}
+                            onChange={(event) => onAttach(String(row._id), event.target.files?.[0])}
+                          />
+                        </label>
+                      ) : null}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+              {!rows.length ? (
+                <tr>
+                  <td colSpan={7}>
+                    <div className="empty-state">
+                      <strong>No orders in the queue</strong>
+                      <span>New partner requests will appear here.</span>
+                    </div>
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+        {selectedOrderId ? (
+          <section id="order-detail" className="admin-order-detail">
+            <OrderDetailPanel orderId={selectedOrderId} role="admin" backHref="/admin/orders" />
+          </section>
+        ) : null}
+      </>
     );
   return <Table rows={rows} />;
 }
