@@ -1,8 +1,14 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import type { ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
-import { InvoiceModel, NumberSequenceModel, PaymentModel, type InvoiceRecord } from './models';
+import {
+  InvoiceModel,
+  NumberSequenceModel,
+  PaymentModel,
+  type InvoiceRecord,
+  type PaymentRecord,
+} from './models';
 
 type Filter = Record<string, unknown>;
 
@@ -50,13 +56,57 @@ export class InvoiceRepository {
     );
   }
 
+  findInvoice(actor: Actor, invoiceId: string, session?: import('mongoose').ClientSession) {
+    this.requirePermission(actor, Permission.invoicesRead);
+    const filter = { _id: invoiceId };
+    return InvoiceModel.findOne(
+      actor.kind === 'admin'
+        ? SCOPE_BYPASS(actor, Permission.invoicesRead, filter)
+        : scopeToActor(actor, filter, 'partnerId'),
+    )
+      .session(session ?? null)
+      .lean();
+  }
+
   listPayments(actor: Actor, filter: Filter = {}) {
     this.requirePermission(actor, Permission.paymentsRead);
     return PaymentModel.find(
       actor.kind === 'admin'
         ? SCOPE_BYPASS(actor, Permission.paymentsRead, filter)
         : scopeToActor(actor, filter, 'partnerId'),
-    );
+    ).select('-referenceKey');
+  }
+
+  async createPayment(
+    actor: Actor,
+    payment: PaymentRecord,
+    session: import('mongoose').ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.paymentsRecord);
+    const partnerId = String(payment.partnerId);
+    if (actor.kind === 'partner' && !actor.partnerPath?.includes(partnerId))
+      throw new ForbiddenException('Payment partner is outside the actor hierarchy.');
+    const [created] = await PaymentModel.create([payment], { session });
+    if (!created) throw new Error('Payment insert returned no document.');
+    return created;
+  }
+
+  async markPlanInvoicePaid(
+    actor: Actor,
+    invoiceId: string,
+    session: import('mongoose').ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.paymentsRecord);
+    const filter = { _id: invoiceId, kind: 'plan', status: 'issued' };
+    const invoice = await InvoiceModel.findOneAndUpdate(
+      actor.kind === 'admin'
+        ? SCOPE_BYPASS(actor, Permission.paymentsRecord, filter)
+        : scopeToActor(actor, filter, 'partnerId'),
+      { $set: { status: 'paid' } },
+      { session, returnDocument: 'after' },
+    ).lean();
+    if (!invoice) throw new ConflictException('Invoice is no longer eligible for payment.');
+    return invoice;
   }
 
   private requirePermission(actor: Actor, permission: string) {

@@ -50,6 +50,7 @@ export interface PaymentRecord {
   amountPaise: number;
   method: string;
   reference: string;
+  referenceKey: string;
   proofFileKey?: string;
   recordedBy: Types.ObjectId;
   paidAt: Date;
@@ -153,16 +154,14 @@ const paymentSchema = new Schema<PaymentRecord>(
     amountPaise: { type: Number, required: true, min: 1, validate: integerPaise },
     method: { type: String, required: true, trim: true },
     reference: { type: String, required: true, trim: true },
+    referenceKey: { type: String, required: true, trim: true, uppercase: true },
     proofFileKey: String,
     recordedBy: { type: Schema.Types.ObjectId, required: true },
     paidAt: { type: Date, required: true },
   },
   { timestamps: true, collection: 'payments' },
 );
-paymentSchema.index(
-  { method: 1, reference: 1 },
-  { unique: true, name: 'payments_method_reference_unique' },
-);
+paymentSchema.index({ referenceKey: 1 }, { unique: true, name: 'payments_reference_key_unique' });
 paymentSchema.index({ partnerId: 1, paidAt: -1 }, { name: 'payments_partner_paid' });
 paymentSchema.index({ invoiceId: 1, paidAt: -1 }, { name: 'payments_invoice_paid' });
 

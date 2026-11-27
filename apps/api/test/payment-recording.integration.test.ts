@@ -1,0 +1,309 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { Module } from '@nestjs/common';
+import { APP_GUARD, Reflector } from '@nestjs/core';
+import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import mongoose from 'mongoose';
+import request from 'supertest';
+
+const testUri = process.env.MONGODB_TEST_URI;
+
+test(
+  'payment recording is atomic, globally reference-unique, permission guarded and partner scoped',
+  { skip: testUri ? false : 'Set MONGODB_TEST_URI to a test-only MongoDB replica set.' },
+  async () => {
+    if (!testUri) throw new Error('MONGODB_TEST_URI is required.');
+    const parsedUri = new URL(testUri);
+    assert.match(parsedUri.pathname, /(?:^|_)test(?:_|$)/i);
+    const databaseName = `crm_test_payment_${randomUUID().replaceAll('-', '')}`;
+    process.env.MONGODB_IMMUTABLE_DATABASE = `${databaseName}_immutable`;
+    parsedUri.pathname = `/${databaseName}`;
+
+    const [
+      { BillingController, AdminBillingController },
+      { InvoiceRepository },
+      { PaymentService },
+      { AuditService },
+      { PermissionGuard },
+      { SessionService },
+      { PartnersRepository },
+      { AuditModel, RoleModel, UserModel },
+      { InvoiceModel, PaymentModel },
+    ] = await Promise.all([
+      import('../src/modules/billing/billing.controller'),
+      import('../src/modules/billing/invoice.repository'),
+      import('../src/modules/billing/payment.service'),
+      import('../src/modules/identity/audit.service'),
+      import('../src/modules/identity/permission.guard'),
+      import('../src/modules/identity/session.service'),
+      import('../src/modules/partners/partners.repository'),
+      import('../src/modules/identity/models'),
+      import('../src/modules/billing/models'),
+    ]);
+
+    const now = new Date('2026-11-27T12:00:00.000Z');
+    const ownPartnerId = new mongoose.Types.ObjectId();
+    const childPartnerId = new mongoose.Types.ObjectId();
+    const outsidePartnerId = new mongoose.Types.ObjectId();
+    const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
+    const partnerByUser = new Map<string, mongoose.Types.ObjectId>();
+    let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+
+    try {
+      await mongoose.connect(parsedUri.toString());
+      await Promise.all([
+        AuditModel.init(),
+        RoleModel.init(),
+        UserModel.init(),
+        InvoiceModel.init(),
+        PaymentModel.init(),
+      ]);
+
+      const financeRole = await RoleModel.create({
+        key: `payment-finance-${randomUUID()}`,
+        name: 'Integration Finance',
+        kind: 'admin',
+        permissions: ['invoices.read', 'invoices.issue', 'payments.read', 'payments.record'],
+        system: false,
+      });
+      const limitedRole = await RoleModel.create({
+        key: `payment-limited-${randomUUID()}`,
+        name: 'Integration Limited',
+        kind: 'admin',
+        permissions: ['invoices.read', 'payments.read'],
+        system: false,
+      });
+      const partnerRole = await RoleModel.create({
+        key: `payment-partner-${randomUUID()}`,
+        name: 'Integration Partner',
+        kind: 'partner',
+        permissions: ['invoices.read', 'payments.read'],
+        system: false,
+      });
+      const financeUser = await UserModel.create({
+        email: `finance-${randomUUID()}@example.test`,
+        name: 'Integration Finance',
+        passwordHash: 'not-used-by-test-session',
+        kind: 'admin',
+        status: 'active',
+        roleIds: [financeRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
+      const limitedUser = await UserModel.create({
+        email: `limited-${randomUUID()}@example.test`,
+        name: 'Integration Limited',
+        passwordHash: 'not-used-by-test-session',
+        kind: 'admin',
+        status: 'active',
+        roleIds: [limitedRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
+      const partnerUser = await UserModel.create({
+        email: `partner-${randomUUID()}@example.test`,
+        name: 'Integration Partner',
+        passwordHash: 'not-used-by-test-session',
+        kind: 'partner',
+        status: 'active',
+        roleIds: [partnerRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
+      const financeSession = 'finance-session';
+      const limitedSession = 'limited-session';
+      const partnerSession = 'partner-session';
+      sessions.set(financeSession, { userId: String(financeUser._id), kind: 'admin' });
+      sessions.set(limitedSession, { userId: String(limitedUser._id), kind: 'admin' });
+      sessions.set(partnerSession, { userId: String(partnerUser._id), kind: 'partner' });
+      partnerByUser.set(String(partnerUser._id), ownPartnerId);
+
+      class PaymentTestModule {}
+      Module({
+        controllers: [BillingController, AdminBillingController],
+        providers: [
+          InvoiceRepository,
+          PaymentService,
+          AuditService,
+          PermissionGuard,
+          Reflector,
+          { provide: APP_GUARD, useExisting: PermissionGuard },
+          {
+            provide: SessionService,
+            useValue: {
+              getRequestSession: async (req: ExpressRequest) => {
+                const value = sessions.get(req.header('x-test-session') ?? '');
+                return value ? { value: { ...value, stage: 'authenticated' } } : null;
+              },
+              assertCsrf: async () => undefined,
+            },
+          },
+          {
+            provide: PartnersRepository,
+            useValue: {
+              membershipForAuthenticatedUser: async (actor: { userId: string }) => {
+                const partnerId = partnerByUser.get(actor.userId);
+                return partnerId ? { partnerId } : null;
+              },
+              partnerForAuthenticatedMembership: async (
+                _actor: unknown,
+                partnerId: mongoose.Types.ObjectId,
+              ) => ({
+                _id: partnerId,
+                path: [partnerId],
+              }),
+              expandPartnerPath: async () => [ownPartnerId, childPartnerId],
+            },
+          },
+        ],
+      })(PaymentTestModule);
+
+      app = await NestFactory.create(PaymentTestModule, { logger: false });
+      app.use((req: ExpressRequest, _res: ExpressResponse, next: NextFunction) => {
+        (req as ExpressRequest & { ip: string }).ip = '198.51.100.17';
+        next();
+      });
+      app.setGlobalPrefix('api');
+      await app.init();
+      const http = app.getHttpServer();
+
+      const issuedInvoice = (partnerId: mongoose.Types.ObjectId, suffix: string) =>
+        InvoiceModel.create({
+          number: `2026-27/${suffix}`,
+          financialYear: '2026-27',
+          kind: 'plan',
+          partnerId,
+          lines: [
+            { description: `Plan ${suffix}`, quantity: 1, unitPaise: 10_000, gstRateBp: 1_800 },
+          ],
+          subtotalPaise: 10_000,
+          taxPaise: 1_800,
+          totalPaise: 11_800,
+          status: 'issued',
+          issuedAt: now,
+        });
+      const ownInvoice = await issuedInvoice(ownPartnerId, '900001');
+      const childInvoice = await issuedInvoice(childPartnerId, '900002');
+      const outsideInvoice = await issuedInvoice(outsidePartnerId, '900003');
+
+      const successfulPayment = await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'bank transfer',
+          reference: ' UTR-UNIQUE-001 ',
+          paidAt: now.toISOString(),
+          proofFileKey: 'private/payment-proof/receipt-001.pdf',
+        })
+        .expect(201);
+      assert.equal(successfulPayment.body.reference, 'UTR-UNIQUE-001');
+      assert.equal('referenceKey' in successfulPayment.body, false);
+      assert.equal((await InvoiceModel.findById(ownInvoice._id).lean())?.status, 'paid');
+      assert.equal(
+        await AuditModel.countDocuments({
+          entity: 'payments',
+          entityId: successfulPayment.body._id,
+        }),
+        1,
+      );
+
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(childInvoice._id)}/payments`)
+        .set('x-test-session', limitedSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'UPI',
+          reference: 'LIMITED-ROLE-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(403);
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(childInvoice._id)}/payments`)
+        .set('x-test-session', partnerSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'UPI',
+          reference: 'PARTNER-ROLE-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(403);
+
+      const partnerInvoices = await request(http)
+        .get('/api/v1/billing/invoices')
+        .set('x-test-session', partnerSession)
+        .expect(200);
+      assert.deepEqual(
+        partnerInvoices.body.map((invoice: { _id: string }) => invoice._id).sort(),
+        [String(ownInvoice._id), String(childInvoice._id)].sort(),
+      );
+      const partnerPayments = await request(http)
+        .get('/api/v1/billing/payments')
+        .set('x-test-session', partnerSession)
+        .expect(200);
+      assert.equal(partnerPayments.body.length, 1);
+      assert.equal(partnerPayments.body[0].partnerId, String(ownPartnerId));
+      await request(http)
+        .get(`/api/v1/billing/invoices/${String(outsideInvoice._id)}`)
+        .set('x-test-session', partnerSession)
+        .expect(404);
+
+      const wrongAmountInvoice = await issuedInvoice(ownPartnerId, '900004');
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(wrongAmountInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_799,
+          method: 'UPI',
+          reference: 'WRONG-AMOUNT',
+          paidAt: now.toISOString(),
+        })
+        .expect(400);
+      assert.equal((await InvoiceModel.findById(wrongAmountInvoice._id).lean())?.status, 'issued');
+
+      const duplicateInvoice = await issuedInvoice(childPartnerId, '900005');
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(duplicateInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'UPI',
+          reference: 'utr-unique-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(409);
+      assert.equal((await InvoiceModel.findById(duplicateInvoice._id).lean())?.status, 'issued');
+
+      const concurrentInvoices = await Promise.all([
+        issuedInvoice(ownPartnerId, '900006'),
+        issuedInvoice(childPartnerId, '900007'),
+      ]);
+      const concurrentResults = await Promise.allSettled(
+        concurrentInvoices.map((invoice) =>
+          request(http)
+            .post(`/api/v1/admin/billing/invoices/${String(invoice._id)}/payments`)
+            .set('x-test-session', financeSession)
+            .send({
+              amountPaise: 11_800,
+              method: 'bank transfer',
+              reference: 'CONCURRENT-UTR-001',
+              paidAt: now.toISOString(),
+            })
+            .expect(201),
+        ),
+      );
+      assert.equal(concurrentResults.filter((result) => result.status === 'fulfilled').length, 1);
+      const rejected = concurrentResults.find((result) => result.status === 'rejected');
+      assert.ok(rejected && rejected.status === 'rejected');
+      assert.match(String(rejected.reason.message), /got 409 "Conflict"/);
+      assert.equal(await PaymentModel.countDocuments({ referenceKey: 'CONCURRENT-UTR-001' }), 1);
+    } finally {
+      await app?.close();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  },
+);

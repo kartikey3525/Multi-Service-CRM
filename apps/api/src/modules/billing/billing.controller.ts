@@ -1,0 +1,72 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  NotFoundException,
+  Param,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import { Permission } from '@franchise-crm/shared';
+import type { Request } from 'express';
+import { Types } from 'mongoose';
+import type { Actor } from '../../common/actor';
+import { RequirePermission } from '../identity/identity.decorator';
+import { InvoiceRepository } from './invoice.repository';
+import { PaymentService } from './payment.service';
+
+type BillingRequest = Request & { actor?: Actor };
+
+@Controller('v1/billing')
+export class BillingController {
+  constructor(@Inject(InvoiceRepository) private readonly invoices: InvoiceRepository) {}
+
+  @Get('invoices')
+  @RequirePermission(Permission.invoicesRead)
+  async listInvoices(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.invoices.listInvoices(request.actor).sort({ issuedAt: -1 }).limit(100).lean();
+  }
+
+  @Get('invoices/:invoiceId')
+  @RequirePermission(Permission.invoicesRead)
+  async getInvoice(@Param('invoiceId') invoiceId: string, @Req() request: BillingRequest) {
+    if (!Types.ObjectId.isValid(invoiceId)) throw new BadRequestException('Invoice ID is invalid.');
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    const invoice = await this.invoices.findInvoice(request.actor, invoiceId);
+    if (!invoice) throw new NotFoundException('Invoice not found.');
+    return invoice;
+  }
+
+  @Get('payments')
+  @RequirePermission(Permission.paymentsRead)
+  async listPayments(
+    @Query('invoiceId') invoiceId: string | undefined,
+    @Req() request: BillingRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    if (invoiceId && !Types.ObjectId.isValid(invoiceId))
+      throw new BadRequestException('Invoice ID is invalid.');
+    const filter = invoiceId ? { invoiceId: new Types.ObjectId(invoiceId) } : {};
+    return this.invoices.listPayments(request.actor, filter).sort({ paidAt: -1 }).limit(100).lean();
+  }
+}
+
+@Controller('v1/admin/billing/invoices')
+export class AdminBillingController {
+  constructor(@Inject(PaymentService) private readonly payments: PaymentService) {}
+
+  @Post(':invoiceId/payments')
+  @RequirePermission(Permission.paymentsRecord, 'admin')
+  async recordPayment(
+    @Param('invoiceId') invoiceId: string,
+    @Body() body: unknown,
+    @Req() request: BillingRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.payments.recordPlanInvoicePayment(request.actor, request, invoiceId, body);
+  }
+}

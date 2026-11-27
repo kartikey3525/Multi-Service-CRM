@@ -46,6 +46,7 @@ const roleDefinitions: SeedRole[] = [
       Permission.invoicesRead,
       Permission.invoicesIssue,
       Permission.paymentsRead,
+      Permission.paymentsRecord,
       Permission.walletRead,
       Permission.walletTopupApprove,
       Permission.walletAdjust,
@@ -105,6 +106,7 @@ const roleDefinitions: SeedRole[] = [
     permissions: [
       ...ownPartner,
       Permission.invoicesRead,
+      Permission.paymentsRead,
       Permission.walletRead,
       Permission.walletTopupRequest,
       Permission.ordersRead,
@@ -127,6 +129,7 @@ const roleDefinitions: SeedRole[] = [
     permissions: [
       ...ownPartner,
       Permission.invoicesRead,
+      Permission.paymentsRead,
       Permission.walletRead,
       Permission.walletTopupRequest,
       Permission.ordersRead,
@@ -148,6 +151,7 @@ const roleDefinitions: SeedRole[] = [
     permissions: [
       ...ownPartner,
       Permission.invoicesRead,
+      Permission.paymentsRead,
       Permission.walletRead,
       Permission.walletTopupRequest,
       Permission.ordersRead,

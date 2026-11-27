@@ -12,6 +12,9 @@ import { scopeToActor } from '../src/common/actor';
 import { requestIdMiddleware } from '../src/common/request-id.middleware';
 import { decryptField, hashPassword } from '../src/modules/identity/security';
 import { PartnersRepository } from '../src/modules/partners/partners.repository';
+import { InvoiceNumberService } from '../src/modules/billing/invoice-number.service';
+import { InvoiceModel, PaymentModel } from '../src/modules/billing/models';
+import type { Actor } from '../src/common/actor';
 import { makePartnerFixture } from './factories/partner.factory';
 
 const testUri = process.env.MONGODB_TEST_URI;
@@ -36,10 +39,12 @@ test(
       { AppModule },
       { AuditModel, EmailOutboxModel, PasswordResetModel, RoleModel, UserModel },
       { ApplicationModel, KycDocumentModel, PartnerModel, PartnerUserModel, TerritoryModel },
+      { PaymentService },
     ] = await Promise.all([
       import('../src/app.module'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
+      import('../src/modules/billing/payment.service'),
     ]);
     parsedUri.pathname = `/${databaseName}`;
 
@@ -51,6 +56,7 @@ test(
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
     try {
       await mongoose.connect(parsedUri.toString());
+      await Promise.all([InvoiceModel.init(), PaymentModel.init()]);
       app = await NestFactory.create(AppModule, { logger: false });
       const integrationIp = `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
       app.use((request: ExpressRequest, _response: ExpressResponse, next: NextFunction) => {
@@ -229,6 +235,145 @@ test(
       assert.equal(createdPartner.tier, 'master_distributor');
       assert.deepEqual(createdPartner.path.map(String), [String(createdPartner._id)]);
       assert.ok(await PartnerUserModel.exists({ partnerId: createdPartner._id, role: 'owner' }));
+
+      const billingActor: Actor = {
+        userId: String(admin._id),
+        kind: 'admin',
+        roleKeys: ['super_admin'],
+        permissions: new Set(superAdmin.permissions),
+      };
+      const invoiceNumbers = app.get(InvoiceNumberService);
+      const issuedPlanInvoice = await invoiceNumbers.issueInvoice(billingActor, {
+        kind: 'plan',
+        partnerId: String(createdPartner._id),
+        subtotalPaise: 100_000,
+        taxPaise: 18_000,
+        totalPaise: 118_000,
+        lines: [
+          {
+            description: 'Integration partner plan',
+            quantity: 1,
+            unitPaise: 100_000,
+            gstRateBp: 1_800,
+          },
+        ],
+      });
+      const recordedPayment = await request(app.getHttpServer())
+        .post(`/api/v1/admin/billing/invoices/${String(issuedPlanInvoice._id)}/payments`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          amountPaise: 118_000,
+          method: 'bank transfer',
+          reference: '  M3-02-UTR-001  ',
+          paidAt: '2026-11-27T10:00:00.000Z',
+          proofFileKey: 'private/billing-proof/integration-001.pdf',
+        })
+        .expect(201);
+      assert.equal(recordedPayment.body.amountPaise, 118_000);
+      assert.equal('referenceKey' in recordedPayment.body, false);
+      assert.equal((await InvoiceModel.findById(issuedPlanInvoice._id).lean())?.status, 'paid');
+      assert.equal(
+        await AuditModel.countDocuments({ entity: 'payments', entityId: recordedPayment.body._id }),
+        1,
+      );
+
+      const unpaidInvoice = await invoiceNumbers.issueInvoice(billingActor, {
+        kind: 'plan',
+        partnerId: String(createdPartner._id),
+        subtotalPaise: 50_000,
+        taxPaise: 9_000,
+        totalPaise: 59_000,
+        lines: [
+          {
+            description: 'Second integration plan',
+            quantity: 1,
+            unitPaise: 50_000,
+            gstRateBp: 1_800,
+          },
+        ],
+      });
+      await request(app.getHttpServer())
+        .post(`/api/v1/admin/billing/invoices/${String(unpaidInvoice._id)}/payments`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          amountPaise: 58_999,
+          method: 'bank transfer',
+          reference: 'M3-02-WRONG-AMOUNT',
+          paidAt: '2026-11-27T10:00:00.000Z',
+        })
+        .expect(400);
+      assert.equal((await InvoiceModel.findById(unpaidInvoice._id).lean())?.status, 'issued');
+
+      await request(app.getHttpServer())
+        .post(`/api/v1/admin/billing/invoices/${String(unpaidInvoice._id)}/payments`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          amountPaise: 59_000,
+          method: 'UPI',
+          reference: 'm3-02-utr-001',
+          paidAt: '2026-11-27T10:00:00.000Z',
+        })
+        .expect(409);
+      assert.equal((await InvoiceModel.findById(unpaidInvoice._id).lean())?.status, 'issued');
+
+      const concurrentInvoices = await Promise.all(
+        [1, 2].map((index) =>
+          invoiceNumbers.issueInvoice(billingActor, {
+            kind: 'plan',
+            partnerId: String(createdPartner._id),
+            subtotalPaise: 10_000,
+            taxPaise: 1_800,
+            totalPaise: 11_800,
+            lines: [
+              {
+                description: `Concurrent plan ${index}`,
+                quantity: 1,
+                unitPaise: 10_000,
+                gstRateBp: 1_800,
+              },
+            ],
+          }),
+        ),
+      );
+      const concurrentPaymentResults = await Promise.allSettled(
+        concurrentInvoices.map((invoice, index) =>
+          request(app!.getHttpServer())
+            .post(`/api/v1/admin/billing/invoices/${String(invoice._id)}/payments`)
+            .set('Cookie', adminCookies)
+            .set('X-CSRF-Token', adminCsrf)
+            .send({
+              amountPaise: 11_800,
+              method: index === 0 ? 'bank transfer' : 'UPI',
+              reference: ' M3-02-CONCURRENT-UTR ',
+              paidAt: '2026-11-27T10:00:00.000Z',
+            })
+            .expect(201),
+        ),
+      );
+      assert.equal(
+        concurrentPaymentResults.filter((result) => result.status === 'fulfilled').length,
+        1,
+      );
+      assert.equal(
+        concurrentPaymentResults.filter((result) => result.status === 'rejected').length,
+        1,
+      );
+      assert.equal(await PaymentModel.countDocuments({ referenceKey: 'M3-02-CONCURRENT-UTR' }), 1);
+      const concurrentStatuses = await Promise.all(
+        concurrentInvoices.map(
+          async (invoice) => (await InvoiceModel.findById(invoice._id).lean())?.status,
+        ),
+      );
+      assert.deepEqual(concurrentStatuses.sort(), ['issued', 'paid']);
+      const invoicePaymentHistory = await request(app.getHttpServer())
+        .get(`/api/v1/billing/payments?invoiceId=${String(issuedPlanInvoice._id)}`)
+        .set('Cookie', adminCookies)
+        .expect(200);
+      assert.equal(invoicePaymentHistory.body.length, 1);
+
       const inviteEmail = await EmailOutboxModel.findOne({
         to: applicationEmail,
         template: 'password_reset',
@@ -442,6 +587,89 @@ test(
         state: 'Delhi',
         pin: '110001',
       });
+      const paymentService = app.get(PaymentService);
+      const paymentAuditRequest = {
+        ip: integrationIp,
+        actor: { userId: String(admin._id) },
+        header: () => undefined,
+      } as unknown as ExpressRequest;
+      const scopedInvoiceIds: string[] = [];
+      for (const [partnerId, suffix] of [
+        [partnerRecordId, 'OWN'],
+        [downlineRecordId, 'DOWNLINE'],
+        [createdPartner._id, 'OUTSIDE'],
+      ] as const) {
+        const invoice = await invoiceNumbers.issueInvoice(billingActor, {
+          kind: 'plan',
+          partnerId: String(partnerId),
+          subtotalPaise: 20_000,
+          taxPaise: 3_600,
+          totalPaise: 23_600,
+          lines: [
+            {
+              description: `Scoped plan ${suffix}`,
+              quantity: 1,
+              unitPaise: 20_000,
+              gstRateBp: 1_800,
+            },
+          ],
+        });
+        scopedInvoiceIds.push(String(invoice._id));
+        await paymentService.recordPlanInvoicePayment(
+          billingActor,
+          paymentAuditRequest,
+          String(invoice._id),
+          {
+            amountPaise: 23_600,
+            method: 'bank transfer',
+            reference: `M3-02-SCOPE-${suffix}`,
+            paidAt: '2026-11-27T11:00:00.000Z',
+          },
+        );
+      }
+      const partnerInvoices = await request(app.getHttpServer())
+        .get('/api/v1/billing/invoices')
+        .set('Cookie', partnerCookies)
+        .expect(200);
+      assert.equal(partnerInvoices.body.length, 2);
+      assert.deepEqual(
+        partnerInvoices.body.map((invoice: { _id: string }) => invoice._id).sort(),
+        scopedInvoiceIds.slice(0, 2).sort(),
+      );
+      const partnerPayments = await request(app.getHttpServer())
+        .get('/api/v1/billing/payments')
+        .set('Cookie', partnerCookies)
+        .expect(200);
+      assert.equal(partnerPayments.body.length, 2);
+      assert.equal(
+        partnerPayments.body.some(
+          (payment: { partnerId: string }) => payment.partnerId === String(createdPartner._id),
+        ),
+        false,
+      );
+
+      const partnerUnpaidInvoice = await invoiceNumbers.issueInvoice(billingActor, {
+        kind: 'plan',
+        partnerId: String(partnerRecordId),
+        subtotalPaise: 30_000,
+        taxPaise: 5_400,
+        totalPaise: 35_400,
+        lines: [
+          { description: 'Partner unpaid plan', quantity: 1, unitPaise: 30_000, gstRateBp: 1_800 },
+        ],
+      });
+      await request(app.getHttpServer())
+        .post(`/api/v1/admin/billing/invoices/${String(partnerUnpaidInvoice._id)}/payments`)
+        .set('Cookie', partnerCookies)
+        .set('X-CSRF-Token', 'partner-csrf')
+        .send({
+          amountPaise: 35_400,
+          method: 'bank transfer',
+          reference: 'M3-02-PARTNER-FORBIDDEN',
+          paidAt: '2026-11-27T11:00:00.000Z',
+        })
+        .expect(403);
+
       const repository = app.get(PartnersRepository);
       const scopedPartners = await repository
         .listPartners(

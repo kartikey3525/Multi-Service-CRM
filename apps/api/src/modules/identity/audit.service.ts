@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Request } from 'express';
-import { Types } from 'mongoose';
+import { Types, type ClientSession } from 'mongoose';
 import { AuditModel } from './models';
 
 function redact(value: unknown): unknown {
@@ -20,11 +20,12 @@ export class AuditService {
   async record(
     request: Request,
     entry: { action: string; entity: string; entityId?: string; before?: unknown; after?: unknown },
+    session?: ClientSession,
   ): Promise<void> {
     const actor = (request as Request & { actor?: { userId: string } }).actor;
     const ip = request.ip;
     const userAgent = request.header('user-agent')?.slice(0, 512);
-    await AuditModel.create({
+    const record = {
       ...(actor ? { actorUserId: new Types.ObjectId(actor.userId) } : {}),
       action: entry.action,
       entity: entry.entity,
@@ -38,6 +39,8 @@ export class AuditService {
       ...(ip ? { ip } : {}),
       ...(userAgent ? { userAgent } : {}),
       createdAt: new Date(),
-    });
+    };
+    if (session) await AuditModel.create([record], { session });
+    else await AuditModel.create(record);
   }
 }

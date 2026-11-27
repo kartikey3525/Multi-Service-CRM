@@ -18,6 +18,7 @@ export const Permission = {
   invoicesRead: 'invoices.read',
   invoicesIssue: 'invoices.issue',
   paymentsRead: 'payments.read',
+  paymentsRecord: 'payments.record',
   servicesRead: 'services.read',
   servicesManage: 'services.manage',
   walletRead: 'wallet.read',

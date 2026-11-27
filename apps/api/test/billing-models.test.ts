@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { InvoiceModel, PlanModel } from '../src/modules/billing/models';
+import { InvoiceModel, PaymentModel, PlanModel } from '../src/modules/billing/models';
 
 test('plans and invoices reject fractional paise and invalid invoice totals', async () => {
   const plan = new PlanModel({
@@ -36,4 +36,16 @@ test('plans and invoices reject fractional paise and invalid invoice totals', as
     (error: { errors: Record<string, { message: string }> }) => error,
   );
   assert.match(invoiceError?.errors.totalPaise?.message ?? '', /subtotal plus tax/);
+});
+
+test('payments persist a globally unique normalized reference key', () => {
+  assert.ok(PaymentModel.schema.path('referenceKey'));
+  assert.ok(
+    PaymentModel.schema
+      .indexes()
+      .some(
+        ([keys, options]) =>
+          JSON.stringify(keys) === JSON.stringify({ referenceKey: 1 }) && options.unique === true,
+      ),
+  );
 });
