@@ -12,7 +12,7 @@ import request from 'supertest';
 const testUri = process.env.MONGODB_TEST_URI;
 
 test(
-  'payment recording is atomic, globally reference-unique, permission guarded and partner scoped',
+  'invoice lifecycle and payment recording are transactional, permission guarded and partner scoped',
   { skip: testUri ? false : 'Set MONGODB_TEST_URI to a test-only MongoDB replica set.' },
   async () => {
     if (!testUri) throw new Error('MONGODB_TEST_URI is required.');
@@ -26,16 +26,18 @@ test(
       { BillingController, AdminBillingController },
       { InvoiceRepository },
       { PaymentService },
+      { InvoiceLifecycleService },
       { AuditService },
       { PermissionGuard },
       { SessionService },
       { PartnersRepository },
       { AuditModel, RoleModel, UserModel },
-      { InvoiceModel, PaymentModel },
+      { InvoiceModel, PaymentModel, NumberSequenceModel },
     ] = await Promise.all([
       import('../src/modules/billing/billing.controller'),
       import('../src/modules/billing/invoice.repository'),
       import('../src/modules/billing/payment.service'),
+      import('../src/modules/billing/invoice-lifecycle.service'),
       import('../src/modules/identity/audit.service'),
       import('../src/modules/identity/permission.guard'),
       import('../src/modules/identity/session.service'),
@@ -60,6 +62,7 @@ test(
         UserModel.init(),
         InvoiceModel.init(),
         PaymentModel.init(),
+        NumberSequenceModel.init(),
       ]);
 
       const financeRole = await RoleModel.create({
@@ -127,6 +130,7 @@ test(
         providers: [
           InvoiceRepository,
           PaymentService,
+          InvoiceLifecycleService,
           AuditService,
           PermissionGuard,
           Reflector,
@@ -188,6 +192,147 @@ test(
       const ownInvoice = await issuedInvoice(ownPartnerId, '900001');
       const childInvoice = await issuedInvoice(childPartnerId, '900002');
       const outsideInvoice = await issuedInvoice(outsidePartnerId, '900003');
+      const draftInvoice = await InvoiceModel.create({
+        number: `DRAFT-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'plan',
+        partnerId: ownPartnerId,
+        lines: [{ description: 'Plan draft', quantity: 1, unitPaise: 10_000, gstRateBp: 1_800 }],
+        subtotalPaise: 10_000,
+        taxPaise: 1_800,
+        totalPaise: 11_800,
+        status: 'draft',
+        issuedAt: now,
+      });
+
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
+        .set('x-test-session', limitedSession)
+        .expect(403);
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
+        .set('x-test-session', partnerSession)
+        .expect(403);
+      const issueResponse = await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
+        .set('x-test-session', financeSession)
+        .expect(201);
+      assert.equal(issueResponse.body.status, 'issued');
+      assert.match(issueResponse.body.number, /^2026-27\/\d{6}$/);
+      assert.notEqual(issueResponse.body.number, draftInvoice.number);
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
+        .set('x-test-session', financeSession)
+        .expect(409);
+      assert.equal(
+        await AuditModel.countDocuments({
+          entity: 'invoices',
+          entityId: String(draftInvoice._id),
+        }),
+        1,
+      );
+      assert.equal(
+        await NumberSequenceModel.countDocuments({ key: 'invoice', financialYear: '2026-27' }),
+        1,
+      );
+
+      const voidResponse = await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/void`)
+        .set('x-test-session', financeSession)
+        .expect(201);
+      assert.equal(voidResponse.body.status, 'void');
+      assert.equal(voidResponse.body.number, issueResponse.body.number);
+      assert.equal(
+        await AuditModel.countDocuments({
+          entity: 'invoices',
+          entityId: String(draftInvoice._id),
+        }),
+        2,
+      );
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
+        .set('x-test-session', financeSession)
+        .expect(409);
+      assert.equal(
+        await AuditModel.countDocuments({ entity: 'invoices', entityId: String(draftInvoice._id) }),
+        2,
+      );
+
+      const draftVoidedDirectly = await InvoiceModel.create({
+        number: `DRAFT-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'plan',
+        partnerId: ownPartnerId,
+        lines: [{ description: 'Voided draft', quantity: 1, unitPaise: 10_000, gstRateBp: 1_800 }],
+        subtotalPaise: 10_000,
+        taxPaise: 1_800,
+        totalPaise: 11_800,
+        status: 'draft',
+        issuedAt: now,
+      });
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftVoidedDirectly._id)}/void`)
+        .set('x-test-session', limitedSession)
+        .expect(403);
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftVoidedDirectly._id)}/void`)
+        .set('x-test-session', partnerSession)
+        .expect(403);
+      const directVoid = await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(draftVoidedDirectly._id)}/void`)
+        .set('x-test-session', financeSession)
+        .expect(201);
+      assert.equal(directVoid.body.status, 'void');
+      assert.equal(directVoid.body.number, draftVoidedDirectly.number);
+      assert.equal(
+        await AuditModel.countDocuments({
+          entity: 'invoices',
+          entityId: String(draftVoidedDirectly._id),
+        }),
+        1,
+      );
+
+      const draftsToIssue = await Promise.all(
+        [1, 2].map((index) =>
+          InvoiceModel.create({
+            number: `DRAFT-${randomUUID()}`,
+            financialYear: '2026-27',
+            kind: 'plan',
+            partnerId: ownPartnerId,
+            lines: [
+              {
+                description: `Concurrent draft ${index}`,
+                quantity: 1,
+                unitPaise: 10_000,
+                gstRateBp: 1_800,
+              },
+            ],
+            subtotalPaise: 10_000,
+            taxPaise: 1_800,
+            totalPaise: 11_800,
+            status: 'draft',
+            issuedAt: now,
+          }),
+        ),
+      );
+      const concurrentIssued = await Promise.all(
+        draftsToIssue.map((draft) =>
+          request(http)
+            .post(`/api/v1/admin/billing/invoices/${String(draft._id)}/issue`)
+            .set('x-test-session', financeSession)
+            .expect(201),
+        ),
+      );
+      const concurrentNumbers = concurrentIssued
+        .map((response) => Number(response.body.number.split('/')[1]))
+        .sort((left, right) => left - right);
+      const [firstConcurrentNumber, secondConcurrentNumber] = concurrentNumbers;
+      assert.ok(firstConcurrentNumber !== undefined && secondConcurrentNumber !== undefined);
+      assert.equal(secondConcurrentNumber - firstConcurrentNumber, 1);
+      assert.deepEqual(
+        [Number(issueResponse.body.number.split('/')[1]), ...concurrentNumbers],
+        [1, 2, 3],
+      );
 
       const successfulPayment = await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/payments`)
@@ -210,6 +355,33 @@ test(
         }),
         1,
       );
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/void`)
+        .set('x-test-session', financeSession)
+        .expect(409);
+      assert.equal((await InvoiceModel.findById(ownInvoice._id).lean())?.status, 'paid');
+      assert.equal(
+        await AuditModel.countDocuments({ entity: 'invoices', entityId: String(ownInvoice._id) }),
+        0,
+      );
+
+      const orderInvoice = await InvoiceModel.create({
+        number: `ORDER-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'order',
+        partnerId: ownPartnerId,
+        lines: [{ description: 'Order service', quantity: 1, unitPaise: 10_000, gstRateBp: 1_800 }],
+        subtotalPaise: 10_000,
+        taxPaise: 1_800,
+        totalPaise: 11_800,
+        status: 'issued',
+        issuedAt: now,
+      });
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(orderInvoice._id)}/void`)
+        .set('x-test-session', financeSession)
+        .expect(400);
+      assert.equal((await InvoiceModel.findById(orderInvoice._id).lean())?.status, 'issued');
 
       await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(childInvoice._id)}/payments`)
@@ -236,10 +408,10 @@ test(
         .get('/api/v1/billing/invoices')
         .set('x-test-session', partnerSession)
         .expect(200);
-      assert.deepEqual(
-        partnerInvoices.body.map((invoice: { _id: string }) => invoice._id).sort(),
-        [String(ownInvoice._id), String(childInvoice._id)].sort(),
-      );
+      const visibleInvoiceIds = partnerInvoices.body.map((invoice: { _id: string }) => invoice._id);
+      assert.ok(visibleInvoiceIds.includes(String(ownInvoice._id)));
+      assert.ok(visibleInvoiceIds.includes(String(childInvoice._id)));
+      assert.ok(!visibleInvoiceIds.includes(String(outsideInvoice._id)));
       const partnerPayments = await request(http)
         .get('/api/v1/billing/payments')
         .set('x-test-session', partnerSession)

@@ -91,6 +91,33 @@ export class InvoiceRepository {
     return created;
   }
 
+  async issueDraftInvoice(
+    actor: Actor,
+    invoiceId: string,
+    number: string,
+    financialYear: string,
+    issuedAt: Date,
+    session: ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.invoicesIssue);
+    const filter = { _id: invoiceId, status: 'draft' };
+    return InvoiceModel.findOneAndUpdate(
+      SCOPE_BYPASS(actor, Permission.invoicesIssue, filter),
+      { $set: { number, financialYear, issuedAt, status: 'issued' } },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean();
+  }
+
+  async voidInvoice(actor: Actor, invoiceId: string, session: ClientSession) {
+    this.requirePermission(actor, Permission.invoicesIssue);
+    const filter = { _id: invoiceId, status: { $in: ['draft', 'issued'] } };
+    return InvoiceModel.findOneAndUpdate(
+      SCOPE_BYPASS(actor, Permission.invoicesIssue, filter),
+      { $set: { status: 'void' } },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean();
+  }
+
   async markPlanInvoicePaid(
     actor: Actor,
     invoiceId: string,

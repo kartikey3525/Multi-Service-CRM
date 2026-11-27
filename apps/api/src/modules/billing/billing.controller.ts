@@ -17,6 +17,7 @@ import type { Actor } from '../../common/actor';
 import { RequirePermission } from '../identity/identity.decorator';
 import { InvoiceRepository } from './invoice.repository';
 import { PaymentService } from './payment.service';
+import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 
 type BillingRequest = Request & { actor?: Actor };
 
@@ -57,7 +58,24 @@ export class BillingController {
 
 @Controller('v1/admin/billing/invoices')
 export class AdminBillingController {
-  constructor(@Inject(PaymentService) private readonly payments: PaymentService) {}
+  constructor(
+    @Inject(PaymentService) private readonly payments: PaymentService,
+    @Inject(InvoiceLifecycleService) private readonly lifecycle: InvoiceLifecycleService,
+  ) {}
+
+  @Post(':invoiceId/issue')
+  @RequirePermission(Permission.invoicesIssue, 'admin')
+  async issueInvoice(@Param('invoiceId') invoiceId: string, @Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.lifecycle.issueDraft(request.actor, request, invoiceId);
+  }
+
+  @Post(':invoiceId/void')
+  @RequirePermission(Permission.invoicesIssue, 'admin')
+  async voidInvoice(@Param('invoiceId') invoiceId: string, @Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.lifecycle.voidInvoice(request.actor, request, invoiceId);
+  }
 
   @Post(':invoiceId/payments')
   @RequirePermission(Permission.paymentsRecord, 'admin')
