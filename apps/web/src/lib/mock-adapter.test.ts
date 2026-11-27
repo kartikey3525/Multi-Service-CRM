@@ -910,7 +910,11 @@ test('admin catalogue, commission, support, payout, and private order document a
     items: Array<{ _id: string; status: string }>;
   };
   const batched = payouts.items.find((item) => item.status === 'batched')!;
-  assert.equal((await call(`/admin/payouts/${batched._id}/paid`, 'POST', {})).status, 201);
+  assert.equal(
+    (await call(`/admin/payouts/${batched._id}/paid`, 'POST', { reference: 'UTR-ADMIN-0001' }))
+      .status,
+    201,
+  );
   const orders = (await call('/admin/orders')).body as {
     items: Array<{ _id: string; status: string }>;
   };
@@ -946,6 +950,218 @@ test('admin catalogue, commission, support, payout, and private order document a
     'order.assigned',
     'order.document_attached',
   ])
+    assert.ok(
+      audit.items.some((item) => item.action === action),
+      `${action} should be audited`,
+    );
+});
+
+test('A8 commission statement and payout requests are scoped, permission checked, and bounded by payable commission', async () => {
+  assert.equal((await call('/partner/commissions')).status, 401);
+  assert.equal((await call('/partner/payouts')).status, 401);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const commissionResponse = await call('/partner/commissions');
+  assert.equal(commissionResponse.status, 200);
+  const commissions = (commissionResponse.body as { items: Array<{ partnerId: string }> }).items;
+  assert.ok(commissions.length > 0);
+  assert.ok(commissions.every((item) => item.partnerId === '64a100000000000000000003'));
+  const payoutResponse = await call('/partner/payouts');
+  assert.equal(payoutResponse.status, 200);
+  const originalCount = (payoutResponse.body as { items: unknown[] }).items.length;
+
+  assert.equal(
+    (await call('/partner/payouts', 'POST', { amountPaise: 1.5 })).status,
+    400,
+    'payout amount must be integer paise',
+  );
+  assert.equal(
+    (await call('/partner/payouts', 'POST', { amountPaise: 1_000 })).status,
+    400,
+    'payout amount must meet the configured minimum',
+  );
+  assert.equal(
+    (await call('/partner/payouts', 'POST', { amountPaise: 13_000 })).status,
+    409,
+    'request must not exceed the available commission balance',
+  );
+  const request = await call('/partner/payouts', 'POST', { amountPaise: 5_000 });
+  assert.equal(request.status, 201);
+  assert.equal(
+    (request.body as { payout: { partnerId: string; status: string } }).payout.partnerId,
+    '64a100000000000000000003',
+  );
+  assert.equal((request.body as { payout: { status: string } }).payout.status, 'requested');
+  assert.equal(
+    ((await call('/partner/payouts')).body as { items: unknown[] }).items.length,
+    originalCount + 1,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  assert.equal((await call('/partner/payouts')).status, 200);
+  assert.equal(
+    ((await call('/partner/payouts')).body as { items: Array<{ partnerId: string }> }).items.some(
+      (item) => item.partnerId === '64a100000000000000000003',
+    ),
+    false,
+  );
+  const staffId = demoLoginUsers.find((user) => !user.permissions.includes('payouts.read'))?.id;
+  assert.ok(staffId);
+  localStorage.setItem('franchise-crm-demo-user', staffId);
+  assert.equal((await call('/partner/payouts', 'POST', { amountPaise: 25_000 })).status, 403);
+});
+
+test('A8 admin previews commission and batches requested payouts before bank-reference settlement', async () => {
+  assert.equal((await call('/admin/commissions')).status, 401);
+  assert.equal((await call('/admin/payouts/batch', 'POST', { payoutIds: [] })).status, 401);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/commissions')).status, 403);
+  assert.equal((await call('/admin/commissions/rules')).status, 403);
+  assert.equal((await call('/admin/payouts/settings')).status, 403);
+  assert.equal((await call('/admin/payouts/batch', 'POST', { payoutIds: [] })).status, 403);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  assert.equal(
+    ((await call('/admin/payouts/settings')).body as { minimumPayoutPaise: number })
+      .minimumPayoutPaise,
+    5_000,
+  );
+  assert.equal(
+    (await call('/admin/payouts/settings', 'PUT', { minimumPayoutPaise: 0 })).status,
+    400,
+  );
+  assert.equal(
+    (await call('/admin/payouts/settings', 'PUT', { minimumPayoutPaise: 7_500 })).status,
+    200,
+  );
+  const seededRules = (await call('/admin/commissions/rules')).body as {
+    items: Array<Record<string, unknown>>;
+  };
+  assert.equal(
+    (await call('/admin/commissions/rules', 'PUT', { items: seededRules.items })).status,
+    200,
+  );
+  const preview = await call('/admin/commissions/preview', 'POST', {
+    tier: 'master_distributor',
+    servicePricePaise: 500_000,
+  });
+  assert.equal(preview.status, 200);
+  assert.equal(
+    (preview.body as { amountPaise: number }).amountPaise,
+    30_000,
+    'preview uses integer-paise calculation from the seeded tier rate',
+  );
+  const defaultFallbackPreview = await call('/admin/commissions/preview', 'POST', {
+    tier: 'master_distributor',
+    serviceId: 'unmatched-service',
+    planId: 'unmatched-plan',
+    servicePricePaise: 500_000,
+  });
+  assert.equal((defaultFallbackPreview.body as { amountPaise: number }).amountPaise, 30_000);
+
+  const service = ((await call('/services')).body as { items: Array<{ _id: string }> }).items[0]!;
+  const plan = (
+    (await call('/admin/plans')).body as { items: Array<{ id?: string; _id?: string }> }
+  ).items[0]!;
+  const planId = String(plan.id ?? plan._id);
+  assert.equal(
+    (
+      await call('/admin/commissions/rules', 'PUT', {
+        items: [
+          { tier: 'master_distributor', basisPoints: 600 },
+          { tier: 'master_distributor', serviceId: service._id, basisPoints: 700 },
+          { tier: 'master_distributor', planId, basisPoints: 800 },
+          {
+            tier: 'master_distributor',
+            serviceId: service._id,
+            planId,
+            basisPoints: 900,
+            updatedAt: '2026-11-20T00:00:00.000Z',
+          },
+          {
+            tier: 'master_distributor',
+            serviceId: service._id,
+            planId,
+            basisPoints: 1200,
+            updatedAt: '2026-11-27T00:00:00.000Z',
+          },
+          {
+            tier: 'master_distributor',
+            serviceId: service._id,
+            planId,
+            uplineLevel: 1,
+            basisPoints: 1000,
+            updatedAt: '2026-11-26T00:00:00.000Z',
+          },
+        ],
+      })
+    ).status,
+    200,
+  );
+  const specificPreview = await call('/admin/commissions/preview', 'POST', {
+    tier: 'master_distributor',
+    serviceId: service._id,
+    planId,
+    uplineLevel: 1,
+    servicePricePaise: 500_000,
+  });
+  assert.equal((specificPreview.body as { basisPoints: number }).basisPoints, 1000);
+  assert.equal((specificPreview.body as { amountPaise: number }).amountPaise, 50_000);
+  assert.equal(
+    (
+      await call('/admin/commissions/rules', 'PUT', {
+        items: [
+          {
+            tier: 'retailer',
+            serviceId: service._id,
+            planId,
+            calculationType: 'flat',
+            flatAmountPaise: 12_000,
+            basisPoints: 0,
+          },
+        ],
+      })
+    ).status,
+    200,
+  );
+  const flatPreview = await call('/admin/commissions/preview', 'POST', {
+    tier: 'retailer',
+    serviceId: service._id,
+    planId,
+    servicePricePaise: 500_000,
+  });
+  assert.equal((flatPreview.body as { amountPaise: number }).amountPaise, 12_000);
+
+  const requested = demoPayouts.find((item) => item.status === 'requested');
+  assert.ok(requested);
+  const invalidBatch = await call('/admin/payouts/batch', 'POST', { payoutIds: [] });
+  assert.equal(invalidBatch.status, 400);
+  const batch = await call('/admin/payouts/batch', 'POST', { payoutIds: [requested._id] });
+  assert.equal(batch.status, 201);
+  const payoutId = (batch.body as { payouts: Array<{ _id: string; status: string }> }).payouts[0]!
+    ._id;
+  assert.equal(
+    (batch.body as { payouts: Array<{ status: string }> }).payouts[0]!.status,
+    'batched',
+  );
+  const exportResponse = await mockApiFetch(
+    `http://demo.local/api/v1/admin/payouts/batches/${String((batch.body as { batchId: string }).batchId)}/export`,
+  );
+  assert.equal(exportResponse.status, 200);
+  assert.match(exportResponse.headers.get('content-type') ?? '', /text\/csv/);
+  assert.match(
+    await exportResponse.text(),
+    /"partnerId","partnerName","amountPaise","status","reference"/,
+  );
+  assert.equal((await call(`/admin/payouts/${payoutId}/paid`, 'POST', {})).status, 400);
+  const paid = await call(`/admin/payouts/${payoutId}/paid`, 'POST', { reference: 'UTR-A8-0001' });
+  assert.equal(paid.status, 201);
+  assert.equal(
+    (await call(`/admin/payouts/${payoutId}/paid`, 'POST', { reference: 'UTR-A8-0001' })).status,
+    409,
+  );
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  for (const action of ['payout.batch_created', 'payout.marked_paid'])
     assert.ok(
       audit.items.some((item) => item.action === action),
       `${action} should be audited`,

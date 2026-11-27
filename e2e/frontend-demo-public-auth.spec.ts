@@ -515,7 +515,9 @@ test('admin can review an application and manage a partner from seeded demo data
     localStorage.setItem('franchise-crm-mock-error-rate', '0');
     localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
   });
-  page.on('dialog', (dialog) => dialog.accept());
+  page.on('dialog', (dialog) =>
+    dialog.type() === 'prompt' ? dialog.accept('UTR-A8-PLAYWRIGHT') : dialog.accept(),
+  );
 
   await page.goto('/admin/applications');
   await expect(page.getByRole('row').filter({ hasText: 'Neha Desai' })).toBeVisible();
@@ -760,6 +762,121 @@ test('A7 customer and lead screens fit the supported viewports', async ({ browse
       expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
     }
     await page.close();
+  }
+});
+
+test('A8 partner requests an affordable commission withdrawal; admin previews rules and settles a payout batch', async ({
+  browser,
+}) => {
+  const partnerContext = await browser.newContext();
+  const page = await partnerContext.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.goto('/partner/commissions');
+  await expect(page.getByRole('heading', { name: 'Per-order commission statement' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Payout history' })).toBeVisible();
+  await page.getByLabel('Amount (₹)').fill('50.00');
+  await page.getByRole('button', { name: 'Request payout' }).click();
+  await expect(
+    page.getByText('Payout request submitted for finance review.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole('table').last()).toContainText('requested');
+
+  const adminContext = await browser.newContext();
+  const adminPage = await adminContext.newPage();
+  await adminPage.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  });
+  await adminPage.goto('/admin/commissions');
+  await expect(adminPage.getByRole('heading', { name: 'Default commission rates' })).toBeVisible();
+  await adminPage.getByRole('button', { name: 'Save commission rates' }).click();
+  await expect(
+    adminPage.getByText('Commission rates saved and audited.', { exact: true }),
+  ).toBeVisible();
+  await adminPage.getByLabel('Service price (₹)').fill('5000.00');
+  await adminPage.getByRole('button', { name: 'Calculate preview' }).click();
+  await expect(adminPage.getByText(/Estimated commission: ₹300\.00/)).toBeVisible();
+
+  const scopedRuleForm = adminPage
+    .locator('form')
+    .filter({ has: adminPage.getByRole('heading', { name: 'Add a scoped commission rule' }) });
+  await scopedRuleForm.getByLabel('Partner tier').selectOption('retailer');
+  await scopedRuleForm.getByLabel('Service override').selectOption({ index: 1 });
+  await scopedRuleForm.getByLabel('Plan override').selectOption({ index: 1 });
+  await scopedRuleForm.getByLabel('Upline level').fill('1');
+  await scopedRuleForm.getByLabel('Calculation').selectOption('flat');
+  await scopedRuleForm.getByLabel('Rate (%) / amount (₹)').fill('125.00');
+  await scopedRuleForm.getByRole('button', { name: 'Add rule to draft' }).click();
+  await adminPage.getByRole('button', { name: 'Save commission rates' }).click();
+  const previewForm = adminPage
+    .locator('form')
+    .filter({ has: adminPage.getByRole('button', { name: 'Calculate preview' }) });
+  await previewForm.getByLabel('Partner tier').selectOption('retailer');
+  await previewForm.getByLabel('Service override').selectOption({ index: 1 });
+  await previewForm.getByLabel('Plan override').selectOption({ index: 1 });
+  await previewForm.getByLabel('Upline level').fill('1');
+  await adminPage.getByRole('button', { name: 'Calculate preview' }).click();
+  await expect(adminPage.getByText(/Estimated commission: ₹125\.00/)).toBeVisible();
+
+  await adminPage.goto('/admin/payouts');
+  await expect(adminPage.locator('h1').first()).toHaveText('Payout runs');
+  adminPage.on('dialog', (dialog) =>
+    dialog.type() === 'prompt' ? dialog.accept('UTR-A8-PLAYWRIGHT') : dialog.accept(),
+  );
+  await adminPage.getByLabel('Minimum payout (₹)').fill('75.00');
+  await adminPage.getByRole('button', { name: 'Save minimum' }).click();
+  await expect(
+    adminPage.getByText('Minimum payout saved and audited.', { exact: true }),
+  ).toBeVisible();
+  await adminPage.getByRole('button', { name: 'Build payout batch' }).click();
+  await expect(adminPage.getByText(/Payout batch created with \d+ requests\./)).toBeVisible();
+  const downloadPromise = adminPage.waitForEvent('download');
+  await adminPage.getByRole('button', { name: 'Export bank-transfer CSV' }).click();
+  const download = await downloadPromise;
+  expect(download.suggestedFilename()).toContain('payout-batch-');
+  await adminPage.getByRole('button', { name: 'Mark paid' }).first().click();
+  await expect(adminPage.getByText('UTR-A8-PLAYWRIGHT', { exact: true })).toBeVisible();
+  await partnerContext.close();
+  await adminContext.close();
+});
+
+test('A8 commission and payout screens fit the supported viewports', async ({ browser }) => {
+  for (const width of [375, 768, 1280]) {
+    for (const [path, userId] of [
+      ['/partner/commissions', '64a100000000000000000002'],
+      ['/admin/commissions', '64a100000000000000000001'],
+      ['/admin/payouts', '64a100000000000000000001'],
+    ]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.addInitScript((user) => {
+        localStorage.setItem('franchise-crm-api-mode', 'mock');
+        localStorage.setItem('franchise-crm-mock-error-rate', '0');
+        localStorage.setItem('franchise-crm-demo-user', user);
+      }, userId);
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        `${width}px ${path} horizontal overflow`,
+      ).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+      await page.close();
+    }
   }
 });
 

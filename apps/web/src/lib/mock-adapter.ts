@@ -214,6 +214,12 @@ export async function mockApiFetch(
     (path.startsWith('/v1/files/kyc/applications/') && method === 'POST')
       ? null
       : requiredPermission(path, method);
+  if (
+    (path.startsWith('/v1/admin/commissions') || path.startsWith('/v1/admin/payouts')) &&
+    actor &&
+    actor.kind !== 'admin'
+  )
+    return json({ message: 'Administrator access is required for finance operations.' }, 403);
   if (permission) {
     const denied = authorizeMockAction(currentDemoUser(), permission);
     if (denied)
@@ -781,8 +787,22 @@ export async function mockApiFetch(
       pageSize: data.orders.length,
     });
   }
-  if (path === '/v1/admin/commissions' && method === 'GET')
-    return json({ items: demoCommissions, total: demoCommissions.length });
+  if (path === '/v1/admin/commissions' && method === 'GET') {
+    const data = readMockData();
+    const items = data.commissions.map((commission) => {
+      const order = data.orders.find((item) => item._id === commission.orderId);
+      return {
+        ...commission,
+        orderNumber: order?.orderNumber ?? '—',
+        serviceName:
+          demoServices.find((service) => service._id === order?.serviceId)?.name ?? 'Service',
+        partnerName:
+          data.partners.find((partner) => partner.id === commission.partnerId)?.businessName ??
+          commission.partnerId,
+      };
+    });
+    return json({ items, total: items.length });
+  }
   if (path === '/v1/admin/commissions/rules' && method === 'GET')
     return json({ items: readMockData().commissionRules });
   if (path === '/v1/admin/commissions/rules' && method === 'PUT') {
@@ -792,6 +812,17 @@ export async function mockApiFetch(
         (rule) =>
           !rule ||
           typeof rule.tier !== 'string' ||
+          (rule.serviceId !== undefined && typeof rule.serviceId !== 'string') ||
+          (rule.planId !== undefined && typeof rule.planId !== 'string') ||
+          (rule.uplineLevel !== undefined &&
+            (!Number.isInteger(rule.uplineLevel) ||
+              rule.uplineLevel < 1 ||
+              rule.uplineLevel > 10)) ||
+          (rule.calculationType !== undefined &&
+            !['percentage', 'flat'].includes(rule.calculationType)) ||
+          (rule.flatAmountPaise !== undefined &&
+            (!Number.isSafeInteger(rule.flatAmountPaise) || rule.flatAmountPaise < 0)) ||
+          (rule.updatedAt !== undefined && typeof rule.updatedAt !== 'string') ||
           !Number.isInteger(rule.basisPoints) ||
           rule.basisPoints < 0 ||
           rule.basisPoints > 10000,
@@ -801,9 +832,78 @@ export async function mockApiFetch(
         { message: 'Commission rates must be whole basis points from 0 to 10,000.' },
         400,
       );
-    updateMockData((data) => ({ ...data, commissionRules: rules }));
+    const savedRules = rules.map((rule) => ({
+      ...rule,
+      calculationType: rule.calculationType ?? 'percentage',
+      updatedAt: rule.updatedAt ?? new Date().toISOString(),
+    }));
+    updateMockData((data) => ({ ...data, commissionRules: savedRules }));
     writeAudit('commission.rules_updated', 'commission_rules', 'default');
     return json({ items: rules });
+  }
+  if (path === '/v1/admin/commissions/preview' && method === 'POST') {
+    const tier = String(body.tier ?? '');
+    const servicePricePaise = Number(body.servicePricePaise);
+    const serviceId = String(body.serviceId ?? '');
+    const planId = String(body.planId ?? '');
+    const uplineLevel =
+      body.uplineLevel === '' || body.uplineLevel === undefined
+        ? undefined
+        : Number(body.uplineLevel);
+    if (
+      !tier ||
+      !Number.isSafeInteger(servicePricePaise) ||
+      servicePricePaise <= 0 ||
+      servicePricePaise > Math.floor(Number.MAX_SAFE_INTEGER / 10_000)
+    )
+      return json(
+        { message: 'Choose a partner tier and enter a positive service price in paise.' },
+        400,
+      );
+    const rules = readMockData().commissionRules;
+    const matchingRules = rules
+      .map((rule, index) => ({ rule, index }))
+      .filter(
+        ({ rule }) =>
+          rule.tier === tier &&
+          (!rule.serviceId || rule.serviceId === serviceId) &&
+          (!rule.planId || rule.planId === planId) &&
+          (rule.uplineLevel === undefined || rule.uplineLevel === uplineLevel),
+      )
+      .sort((a, b) => {
+        const specificity =
+          Number(Boolean(b.rule.serviceId)) +
+          Number(Boolean(b.rule.planId)) +
+          Number(b.rule.uplineLevel !== undefined) -
+          (Number(Boolean(a.rule.serviceId)) +
+            Number(Boolean(a.rule.planId)) +
+            Number(a.rule.uplineLevel !== undefined));
+        if (specificity) return specificity;
+        const newest =
+          Date.parse(String(b.rule.updatedAt ?? '')) - Date.parse(String(a.rule.updatedAt ?? ''));
+        return newest || b.index - a.index;
+      });
+    const selectedRule =
+      matchingRules[0]?.rule ??
+      rules
+        .filter(
+          (rule) =>
+            rule.tier === tier && !rule.serviceId && !rule.planId && rule.uplineLevel === undefined,
+        )
+        .sort(
+          (a, b) => Date.parse(String(b.updatedAt ?? '')) - Date.parse(String(a.updatedAt ?? '')),
+        )[0];
+    if (!selectedRule)
+      return json({ message: 'No commission rule is configured for this partner tier.' }, 409);
+    const basisPoints = selectedRule?.basisPoints ?? 0;
+    const calculationType = selectedRule?.calculationType ?? 'percentage';
+    const amountPaise =
+      calculationType === 'flat'
+        ? Number(selectedRule?.flatAmountPaise ?? 0)
+        : Math.floor((servicePricePaise * basisPoints + 5_000) / 10_000);
+    if (!Number.isSafeInteger(amountPaise))
+      return json({ message: 'The commission preview exceeds the supported amount.' }, 400);
+    return json({ tier, basisPoints, calculationType, amountPaise });
   }
   if (path === '/v1/admin/ledger' && method === 'GET') {
     let items = readMockData().ledger;
@@ -877,13 +977,90 @@ export async function mockApiFetch(
     writeAudit('wallet.adjusted', 'wallet', partnerId, { reason, amountPaise });
     return json({ entry, balancePaise: balanceAfterPaise }, 201);
   }
-  if (path === '/v1/admin/payouts' && method === 'GET')
-    return json({ items: readMockData().payouts, total: readMockData().payouts.length });
+  if (path === '/v1/admin/payouts/settings' && method === 'GET')
+    return json({ minimumPayoutPaise: readMockData().settings.minimumPayoutPaise ?? 5_000 });
+  if (path === '/v1/admin/payouts/settings' && method === 'PUT') {
+    const minimumPayoutPaise = Number(body.minimumPayoutPaise);
+    if (!Number.isSafeInteger(minimumPayoutPaise) || minimumPayoutPaise <= 0)
+      return json({ message: 'Set a positive minimum payout amount in whole paise.' }, 400);
+    updateMockData((data) => ({
+      ...data,
+      settings: { ...data.settings, minimumPayoutPaise },
+    }));
+    writeAudit('payout.minimum_updated', 'payout_settings', 'minimum', { minimumPayoutPaise });
+    return json({ minimumPayoutPaise });
+  }
+  if (path === '/v1/admin/payouts' && method === 'GET') {
+    const data = readMockData();
+    const items = data.payouts.map((payout) => ({
+      ...payout,
+      partnerName:
+        data.partners.find((partner) => partner.id === payout.partnerId)?.businessName ??
+        payout.partnerId,
+    }));
+    return json({ items, total: items.length });
+  }
+  if (path === '/v1/admin/payouts/batch' && method === 'POST') {
+    const sourceIds = Array.isArray(body.payoutIds) ? body.payoutIds.map(String) : [];
+    const payoutIds = [...new Set(sourceIds.filter(Boolean))];
+    if (!payoutIds.length || payoutIds.length !== sourceIds.length)
+      return json({ message: 'Select one or more unique payout requests for this batch.' }, 400);
+    const data = readMockData();
+    const selected = data.payouts.filter((payout) => payoutIds.includes(payout._id));
+    if (
+      selected.length !== payoutIds.length ||
+      selected.some((payout) => payout.status !== 'requested')
+    )
+      return json({ message: 'Only existing requested payouts can be batched.' }, 409);
+    const batchId = mockId();
+    const batchedAt = new Date().toISOString();
+    const payouts = data.payouts.map((payout) =>
+      payoutIds.includes(payout._id)
+        ? { ...payout, status: 'batched' as const, batchId, batchedAt }
+        : payout,
+    );
+    updateMockData((current) => ({ ...current, payouts }));
+    const batch = payouts.filter((payout) => payout.batchId === batchId);
+    writeAudit('payout.batch_created', 'payout_batch', batchId, { payoutIds, count: batch.length });
+    return json({ batchId, payouts: batch }, 201);
+  }
+  const payoutExportMatch = path.match(/^\/v1\/admin\/payouts\/batches\/([^/]+)\/export$/);
+  if (payoutExportMatch && method === 'GET') {
+    const batchId = payoutExportMatch[1]!;
+    const data = readMockData();
+    const batch = data.payouts.filter((payout) => payout.batchId === batchId);
+    if (!batch.length) return json({ message: 'Payout batch not found.' }, 404);
+    const quote = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
+    const lines = [
+      ['partnerId', 'partnerName', 'amountPaise', 'status', 'reference'].map(quote).join(','),
+      ...batch.map((payout) =>
+        [
+          payout.partnerId,
+          data.partners.find((partner) => partner.id === payout.partnerId)?.businessName ?? '',
+          payout.amountPaise,
+          payout.status,
+          payout.reference ?? '',
+        ]
+          .map(quote)
+          .join(','),
+      ),
+    ];
+    return new Response(`${lines.join('\r\n')}\r\n`, {
+      status: 200,
+      headers: {
+        'content-type': 'text/csv; charset=utf-8',
+        'content-disposition': `attachment; filename="payout-batch-${batchId}.csv"`,
+      },
+    });
+  }
   if (path.startsWith('/v1/admin/payouts/') && path.endsWith('/paid') && method === 'POST') {
     const id = path.split('/').at(-2) ?? '';
     const payout = readMockData().payouts.find((item) => item._id === id);
     if (!payout || payout.status !== 'batched')
       return json({ message: 'Batched payout not found.' }, 409);
+    const reference = String(body.reference ?? '').trim();
+    if (reference.length < 4 || reference.length > 80)
+      return json({ message: 'Enter a bank transfer reference between 4 and 80 characters.' }, 400);
     updateMockData((data) => ({
       ...data,
       payouts: data.payouts.map((item) =>
@@ -892,7 +1069,7 @@ export async function mockApiFetch(
               ...item,
               status: 'paid' as const,
               processedAt: new Date().toISOString(),
-              reference: String(body.reference ?? `DEMO${Date.now()}`),
+              reference,
             }
           : item,
       ),
@@ -953,6 +1130,7 @@ export async function mockApiFetch(
       gstRateBps: Number(body.gstRateBps),
       intraState: Boolean(body.intraState),
       invoicePrefix: String(body.invoicePrefix ?? 'SN').slice(0, 8),
+      minimumPayoutPaise: readMockData().settings.minimumPayoutPaise ?? 5_000,
     };
     updateMockData((data) => ({ ...data, settings }));
     writeAudit('settings.updated', 'settings', 'portal');
@@ -1572,6 +1750,45 @@ export async function mockApiFetch(
     writeAudit('wallet.topup_requested', 'wallet_topup', topup.id);
     return json({ accepted: true, topup }, 201);
   }
+  if (path === '/v1/partner/payouts' && method === 'POST') {
+    const actor = currentDemoUser();
+    if (!actor?.partner) return json({ message: 'Partner access is required.' }, 403);
+    const amountPaise = Number(body.amountPaise);
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
+      return json({ message: 'Enter a positive payout amount in whole paise.' }, 400);
+    const data = readMockData();
+    const minimumPayoutPaise = Number(data.settings.minimumPayoutPaise ?? 5_000);
+    if (amountPaise < minimumPayoutPaise)
+      return json({ message: `The minimum payout request is ${minimumPayoutPaise} paise.` }, 400);
+    const payablePaise = data.commissions
+      .filter(
+        (commission) =>
+          commission.partnerId === actor.partner!.id && commission.status === 'payable',
+      )
+      .reduce((sum, commission) => sum + commission.amountPaise, 0);
+    const committedPayoutPaise = data.payouts
+      .filter(
+        (payout) =>
+          payout.partnerId === actor.partner!.id &&
+          ['requested', 'batched', 'paid'].includes(payout.status),
+      )
+      .reduce((sum, payout) => sum + payout.amountPaise, 0);
+    const availablePaise = Math.max(0, payablePaise - committedPayoutPaise);
+    if (amountPaise > availablePaise)
+      return json({ message: `Available commission balance is ${availablePaise} paise.` }, 409);
+    const payout = {
+      _id: mockId(),
+      partnerId: actor.partner.id,
+      amountPaise,
+      status: 'requested' as const,
+      requestedAt: new Date().toISOString(),
+      processedAt: null,
+      reference: null,
+    };
+    updateMockData((current) => ({ ...current, payouts: [payout, ...current.payouts] }));
+    writeAudit('payout.requested', 'payout', payout._id, { amountPaise });
+    return json({ payout, availablePaise: availablePaise - amountPaise }, 201);
+  }
   if (path === '/v1/partner/payouts' && method === 'GET') {
     const partnerId = currentDemoUser()?.partner?.id;
     const items = readMockData().payouts.filter((item) => item.partnerId === partnerId);
@@ -1579,8 +1796,38 @@ export async function mockApiFetch(
   }
   if (path === '/v1/partner/commissions' && method === 'GET') {
     const partnerId = currentDemoUser()?.partner?.id;
-    const items = readMockData().commissions.filter((item) => item.partnerId === partnerId);
-    return json({ items, total: items.length, page: 1, pageSize: 20 });
+    const data = readMockData();
+    const items = data.commissions
+      .filter((item) => item.partnerId === partnerId)
+      .map((commission) => {
+        const order = data.orders.find((item) => item._id === commission.orderId);
+        return {
+          ...commission,
+          orderNumber: order?.orderNumber ?? '—',
+          serviceName:
+            demoServices.find((service) => service._id === order?.serviceId)?.name ?? 'Service',
+        };
+      });
+    const payablePaise = items
+      .filter((item) => item.status === 'payable')
+      .reduce((sum, item) => sum + item.amountPaise, 0);
+    const committedPayoutPaise = data.payouts
+      .filter(
+        (payout) =>
+          payout.partnerId === partnerId &&
+          ['requested', 'batched', 'paid'].includes(payout.status),
+      )
+      .reduce((sum, payout) => sum + payout.amountPaise, 0);
+    return json({
+      items,
+      total: items.length,
+      summary: {
+        earnedPaise: items.reduce((sum, item) => sum + item.amountPaise, 0),
+        payablePaise: Math.max(0, payablePaise - committedPayoutPaise),
+        committedPayoutPaise,
+        minimumPayoutPaise: Number(data.settings.minimumPayoutPaise ?? 5_000),
+      },
+    });
   }
   if (path === '/v1/partner/tickets' && method === 'GET') {
     const partnerId = currentDemoUser()?.partner?.id;
@@ -2609,6 +2856,27 @@ type MockCustomerReminder = {
   status: 'open' | 'completed';
   createdAt: string;
 };
+type MockCommissionRule = {
+  tier: string;
+  basisPoints: number;
+  calculationType?: 'percentage' | 'flat';
+  flatAmountPaise?: number;
+  serviceId?: string;
+  planId?: string;
+  uplineLevel?: number;
+  updatedAt?: string;
+};
+type MockPayout = {
+  _id: string;
+  partnerId: string;
+  amountPaise: number;
+  status: string;
+  requestedAt: string;
+  processedAt: string | null;
+  reference: string | null;
+  batchId?: string;
+  batchedAt?: string;
+};
 type ServiceFormField = {
   key: string;
   label: string;
@@ -2781,7 +3049,7 @@ function initialMockData() {
     orderEvents: demoOrderEvents,
     services: demoServices,
     serviceForms: demoServices.map((service) => createServiceForm(service)),
-    payouts: demoPayouts,
+    payouts: demoPayouts as MockPayout[],
     commissions: demoCommissions,
     tickets: demoTickets,
     notifications: demoNotifications,
@@ -2875,13 +3143,19 @@ function initialMockData() {
         createdAt: '2026-11-18T10:00:00.000Z',
       },
     ],
-    settings: { gstin: '27AABCS1234F1Z5', gstRateBps: 1800, intraState: true, invoicePrefix: 'SN' },
+    settings: {
+      gstin: '27AABCS1234F1Z5',
+      gstRateBps: 1800,
+      intraState: true,
+      invoicePrefix: 'SN',
+      minimumPayoutPaise: 5_000,
+    },
     partnerKycMasks: {} as Record<string, Record<string, string>>,
     commissionRules: [
       { tier: 'master_distributor', basisPoints: 600 },
       { tier: 'distributor', basisPoints: 350 },
       { tier: 'retailer', basisPoints: 200 },
-    ],
+    ] as MockCommissionRule[],
     orderDocuments: [] as Array<{
       id: string;
       orderId: string;

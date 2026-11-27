@@ -2,13 +2,23 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
-import { apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
+import { apiDownload, apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
 import { OrderDetailPanel } from './order-detail';
 import messages from '../messages/en.json';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type PageData = { items: Row[]; total?: number };
+type CommissionRuleRow = {
+  tier: string;
+  basisPoints: number;
+  calculationType?: 'percentage' | 'flat';
+  flatAmountPaise?: number;
+  serviceId?: string;
+  planId?: string;
+  uplineLevel?: number;
+  updatedAt?: string;
+};
 
 const views: Record<string, { title: string; description: string; endpoint: string }> = {
   orders: {
@@ -24,7 +34,7 @@ const views: Record<string, { title: string; description: string; endpoint: stri
   commissions: {
     title: 'Commission rules',
     description: 'Review accrued and payable partner commissions.',
-    endpoint: '/v1/admin/commissions/rules',
+    endpoint: '/v1/admin/commissions',
   },
   topups: {
     title: messages.admin.wallet.requestsTitle,
@@ -87,6 +97,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [notice, setNotice] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
   const [busyId, setBusyId] = useState('');
+  const [financeLoading, setFinanceLoading] = useState(false);
   const [reportRows, setReportRows] = useState<Row[]>([]);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
@@ -96,9 +107,30 @@ export function AdminWorkspace({ view }: { view: string }) {
     intraState: true,
     invoicePrefix: 'SN',
   });
-  const [commissionRules, setCommissionRules] = useState<
-    Array<{ tier: string; basisPoints: number }>
-  >([]);
+  const [commissionRules, setCommissionRules] = useState<CommissionRuleRow[]>([]);
+  const [previewTier, setPreviewTier] = useState('master_distributor');
+  const [previewPrice, setPreviewPrice] = useState('10000');
+  const [previewServiceId, setPreviewServiceId] = useState('');
+  const [previewPlanId, setPreviewPlanId] = useState('');
+  const [previewUplineLevel, setPreviewUplineLevel] = useState('');
+  const [financeServices, setFinanceServices] = useState<Row[]>([]);
+  const [financePlans, setFinancePlans] = useState<Row[]>([]);
+  const [newRule, setNewRule] = useState({
+    tier: 'retailer',
+    serviceId: '',
+    planId: '',
+    uplineLevel: '',
+    calculationType: 'percentage' as 'percentage' | 'flat',
+    rate: '2.00',
+  });
+  const [commissionPreview, setCommissionPreview] = useState<{
+    tier: string;
+    basisPoints: number;
+    calculationType: 'percentage' | 'flat';
+    amountPaise: number;
+  }>();
+  const [activePayoutBatchId, setActivePayoutBatchId] = useState('');
+  const [minimumPayoutAmount, setMinimumPayoutAmount] = useState('50.00');
   const [ledgerPartners, setLedgerPartners] = useState<Row[]>([]);
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerType, setLedgerType] = useState('');
@@ -106,6 +138,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
     setError('');
+    if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     try {
       if (view === 'home') {
         const [partners, applications, orders, topups, tickets] = await Promise.all([
@@ -162,8 +195,23 @@ export function AdminWorkspace({ view }: { view: string }) {
         const result = await apiGet<{ settings: typeof settings }>(config!.endpoint);
         setSettings(result.settings);
       } else if (view === 'commissions') {
-        const result = await apiGet<{ items: typeof commissionRules }>(config!.endpoint);
-        setCommissionRules(result.items);
+        const [commissions, rules, services, plans] = await Promise.all([
+          apiGet<PageData>(config!.endpoint),
+          apiGet<{ items: CommissionRuleRow[] }>('/v1/admin/commissions/rules'),
+          apiGet<{ items: Row[] }>('/v1/services'),
+          apiGet<{ items: Row[] }>('/v1/admin/plans'),
+        ]);
+        setRows(commissions.items);
+        setCommissionRules(rules.items);
+        setFinanceServices(services.items);
+        setFinancePlans(plans.items);
+      } else if (view === 'payouts') {
+        const [payouts, settings] = await Promise.all([
+          apiGet<PageData>(config!.endpoint),
+          apiGet<{ minimumPayoutPaise: number }>('/v1/admin/payouts/settings'),
+        ]);
+        setRows(payouts.items);
+        setMinimumPayoutAmount((settings.minimumPayoutPaise / 100).toFixed(2));
       } else if (view === 'ledger') {
         const [result, partners] = await Promise.all([
           apiGet<PageData>(config!.endpoint),
@@ -177,6 +225,8 @@ export function AdminWorkspace({ view }: { view: string }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load this workspace.');
+    } finally {
+      if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
     }
   }, [config, view]);
 
@@ -308,6 +358,74 @@ export function AdminWorkspace({ view }: { view: string }) {
     }
   }
 
+  async function previewCommission(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setCommissionPreview(undefined);
+    let servicePricePaise: number;
+    try {
+      servicePricePaise = Money.fromRupeesString(previewPrice).paise;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enter a valid service price.');
+      return;
+    }
+    try {
+      const result = await apiPost<{
+        tier: string;
+        basisPoints: number;
+        calculationType: 'percentage' | 'flat';
+        amountPaise: number;
+      }>('/v1/admin/commissions/preview', {
+        tier: previewTier,
+        servicePricePaise,
+        serviceId: previewServiceId,
+        planId: previewPlanId,
+        uplineLevel: previewUplineLevel,
+      });
+      setCommissionPreview(result);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not preview commission.');
+    }
+  }
+
+  function addCommissionRule(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    let basisPoints = 0;
+    let flatAmountPaise = 0;
+    if (newRule.calculationType === 'percentage') {
+      basisPoints = Math.round(Number(newRule.rate) * 100);
+      if (!Number.isInteger(basisPoints) || basisPoints < 0 || basisPoints > 10_000) {
+        setError(messages.admin.commissions.rateInvalid);
+        return;
+      }
+    } else {
+      try {
+        flatAmountPaise = Money.fromRupeesString(newRule.rate).paise;
+      } catch {
+        setError(messages.admin.commissions.flatAmountInvalid);
+        return;
+      }
+      if (flatAmountPaise <= 0) {
+        setError(messages.admin.commissions.flatAmountInvalid);
+        return;
+      }
+    }
+    setCommissionRules([
+      ...commissionRules,
+      {
+        tier: newRule.tier,
+        basisPoints,
+        calculationType: newRule.calculationType,
+        ...(newRule.calculationType === 'flat' ? { flatAmountPaise } : {}),
+        ...(newRule.serviceId ? { serviceId: newRule.serviceId } : {}),
+        ...(newRule.planId ? { planId: newRule.planId } : {}),
+        ...(newRule.uplineLevel ? { uplineLevel: Number(newRule.uplineLevel) } : {}),
+        updatedAt: new Date().toISOString(),
+      },
+    ]);
+    setNotice(messages.admin.commissions.ruleAdded);
+  }
+
   async function updateTicket(row: Row, status: string) {
     try {
       await apiPatch(`/v1/admin/tickets/${String(row._id)}`, { status });
@@ -320,14 +438,95 @@ export function AdminWorkspace({ view }: { view: string }) {
 
   async function markPayoutPaid(row: Row) {
     const amount = money(row.amountPaise);
-    if (!window.confirm(`Mark the ${amount} payout as paid? This will be added to the audit log.`))
+    const reference = window.prompt(
+      messages.admin.payouts.bankReferencePrompt.replace('{amount}', amount),
+    );
+    if (!reference?.trim()) return;
+    if (
+      !window.confirm(
+        messages.admin.payouts.markPaidConfirm
+          .replace('{amount}', amount)
+          .replace('{reference}', reference.trim()),
+      )
+    )
       return;
+    setError('');
+    setNotice('');
+    setBusyId(String(row._id ?? ''));
     try {
-      await apiPost(`/v1/admin/payouts/${String(row._id)}/paid`, {});
+      await apiPost(`/v1/admin/payouts/${String(row._id)}/paid`, { reference: reference.trim() });
       setNotice(`Payout ${String(row._id)} marked paid.`);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update payout.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function buildPayoutBatch() {
+    const payoutIds = rows
+      .filter((row) => row.status === 'requested')
+      .map((row) => String(row._id ?? ''))
+      .filter(Boolean);
+    if (!payoutIds.length) return;
+    if (
+      !window.confirm(
+        messages.admin.payouts.buildConfirm.replace('{count}', String(payoutIds.length)),
+      )
+    )
+      return;
+    setError('');
+    setNotice('');
+    setBusyId('payout-batch');
+    try {
+      const result = await apiPost<{ batchId: string; payouts: Row[] }>('/v1/admin/payouts/batch', {
+        payoutIds,
+      });
+      setActivePayoutBatchId(result.batchId);
+      setNotice(
+        messages.admin.payouts.batchCreated.replace('{count}', String(result.payouts.length)),
+      );
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not build the payout batch.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function saveMinimumPayout(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setNotice('');
+    let minimumPayoutPaise: number;
+    try {
+      minimumPayoutPaise = Money.fromRupeesString(minimumPayoutAmount).paise;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enter a valid minimum payout.');
+      return;
+    }
+    try {
+      await apiPut('/v1/admin/payouts/settings', { minimumPayoutPaise });
+      setNotice(messages.admin.payouts.minimumSaved);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not save the minimum payout.');
+    }
+  }
+
+  async function exportPayoutBatch() {
+    if (!activePayoutBatchId) return;
+    try {
+      const blob = await apiDownload(`/v1/admin/payouts/batches/${activePayoutBatchId}/export`);
+      const url = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = url;
+      anchor.download = `payout-batch-${activePayoutBatchId}.csv`;
+      anchor.click();
+      URL.revokeObjectURL(url);
+      setNotice(messages.admin.payouts.csvExported);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not export the bank-transfer file.');
     }
   }
 
@@ -565,6 +764,13 @@ export function AdminWorkspace({ view }: { view: string }) {
       {error ? (
         <p className="error" role="alert">
           {error}
+          {(view === 'commissions' || view === 'payouts') && (
+            <button className="text-button" onClick={() => void refresh()}>
+              {view === 'commissions'
+                ? messages.admin.commissions.retry
+                : messages.admin.payouts.retry}
+            </button>
+          )}
         </p>
       ) : null}
       {view === 'content' ? (
@@ -676,63 +882,316 @@ export function AdminWorkspace({ view }: { view: string }) {
         </section>
       ) : null}
       {view === 'commissions' ? (
-        <section className="card">
-          <h2>Default commission rates</h2>
-          <p className="muted">
-            Rates are stored in basis points and applied to eligible order value.
-          </p>
-          {permissions.includes('commissions.manage') ? (
-            <form className="form" onSubmit={saveCommissionRules}>
-              <div className="table-scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>Partner tier</th>
-                      <th>Rate (%)</th>
-                      <th>Basis points</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {commissionRules.map((rule, index) => (
-                      <tr key={rule.tier}>
-                        <td>{label(rule.tier)}</td>
-                        <td>
-                          <label className="sr-only" htmlFor={`commission-${rule.tier}`}>
-                            Rate for {label(rule.tier)}
-                          </label>
-                          <input
-                            id={`commission-${rule.tier}`}
-                            type="number"
-                            min={0}
-                            max={100}
-                            step="0.01"
-                            value={rule.basisPoints / 100}
-                            onChange={(event) =>
-                              setCommissionRules(
-                                commissionRules.map((item, position) =>
-                                  position === index
-                                    ? {
-                                        ...item,
-                                        basisPoints: Math.round(Number(event.target.value) * 100),
-                                      }
-                                    : item,
-                                ),
-                              )
-                            }
-                          />
-                        </td>
-                        <td>{rule.basisPoints.toLocaleString('en-IN')} bps</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <button className="button">Save commission rates</button>
+        <>
+          {financeLoading ? <p role="status">{messages.admin.commissions.loading}</p> : null}
+          <section className="card">
+            <h2>{messages.admin.commissions.rulesTitle}</h2>
+            <p className="muted">{messages.admin.commissions.rulesDescription}</p>
+            {permissions.includes('commissions.manage') ? (
+              <>
+                <form className="form" onSubmit={saveCommissionRules}>
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{messages.admin.commissions.tier}</th>
+                          <th>{messages.admin.commissions.service}</th>
+                          <th>{messages.admin.commissions.plan}</th>
+                          <th>{messages.admin.commissions.uplineLevel}</th>
+                          <th>{messages.admin.commissions.calculation}</th>
+                          <th>{messages.admin.commissions.commissionValue}</th>
+                          <th>{messages.admin.commissions.basisPoints}</th>
+                          <th>{messages.admin.commissions.priority}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {commissionRules.map((rule, index) => (
+                          <tr
+                            key={`${rule.tier}-${rule.serviceId ?? 'all'}-${rule.planId ?? 'all'}-${index}`}
+                          >
+                            <td>{label(rule.tier)}</td>
+                            <td>
+                              {String(
+                                financeServices.find((service) => service._id === rule.serviceId)
+                                  ?.name ?? messages.admin.commissions.anyService,
+                              )}
+                            </td>
+                            <td>
+                              {String(
+                                financePlans.find(
+                                  (plan) => String(plan.id ?? plan._id) === rule.planId,
+                                )?.name ?? messages.admin.commissions.anyPlan,
+                              )}
+                            </td>
+                            <td>{rule.uplineLevel ?? '—'}</td>
+                            <td>
+                              {rule.calculationType === 'flat'
+                                ? messages.admin.commissions.flat
+                                : messages.admin.commissions.percentage}
+                            </td>
+                            <td>
+                              <label
+                                className="sr-only"
+                                htmlFor={`commission-${rule.tier}-${index}`}
+                              >
+                                {messages.admin.commissions.commissionValue} · {label(rule.tier)}
+                              </label>
+                              <input
+                                id={`commission-${rule.tier}-${index}`}
+                                type="number"
+                                min={0}
+                                max={rule.calculationType === 'flat' ? undefined : 100}
+                                step="0.01"
+                                value={
+                                  rule.calculationType === 'flat'
+                                    ? Number(rule.flatAmountPaise ?? 0) / 100
+                                    : rule.basisPoints / 100
+                                }
+                                onChange={(event) =>
+                                  setCommissionRules(
+                                    commissionRules.map((item, position) =>
+                                      position === index
+                                        ? item.calculationType === 'flat'
+                                          ? {
+                                              ...item,
+                                              flatAmountPaise: Math.round(
+                                                Number(event.target.value) * 100,
+                                              ),
+                                              updatedAt: new Date().toISOString(),
+                                            }
+                                          : {
+                                              ...item,
+                                              basisPoints: Math.round(
+                                                Number(event.target.value) * 100,
+                                              ),
+                                              updatedAt: new Date().toISOString(),
+                                            }
+                                        : item,
+                                    ),
+                                  )
+                                }
+                              />
+                            </td>
+                            <td>
+                              {rule.calculationType === 'flat'
+                                ? '—'
+                                : `${rule.basisPoints.toLocaleString('en-IN')} bps`}
+                            </td>
+                            <td>
+                              {[
+                                rule.serviceId && rule.planId
+                                  ? messages.admin.commissions.scopeLabels.servicePlan
+                                  : rule.serviceId
+                                    ? messages.admin.commissions.scopeLabels.service
+                                    : rule.planId
+                                      ? messages.admin.commissions.scopeLabels.plan
+                                      : '',
+                                rule.uplineLevel
+                                  ? messages.admin.commissions.scopeLabels.upline.replace(
+                                      '{level}',
+                                      String(rule.uplineLevel),
+                                    )
+                                  : '',
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || messages.admin.commissions.scopeLabels.tier}
+                            </td>
+                          </tr>
+                        ))}
+                        {!commissionRules.length ? (
+                          <tr>
+                            <td colSpan={8}>{messages.admin.commissions.empty}</td>
+                          </tr>
+                        ) : null}
+                      </tbody>
+                    </table>
+                  </div>
+                  <button className="button">{messages.admin.commissions.saveRules}</button>
+                </form>
+                <form className="form inline-form card-subsection" onSubmit={addCommissionRule}>
+                  <h3>{messages.admin.commissions.addTitle}</h3>
+                  <label className="field">
+                    <span>{messages.admin.commissions.tier}</span>
+                    <select
+                      value={newRule.tier}
+                      onChange={(event) => setNewRule({ ...newRule, tier: event.target.value })}
+                    >
+                      {['retailer', 'distributor', 'master_distributor'].map((tier) => (
+                        <option key={tier} value={tier}>
+                          {label(tier)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.commissions.service}</span>
+                    <select
+                      value={newRule.serviceId}
+                      onChange={(event) =>
+                        setNewRule({ ...newRule, serviceId: event.target.value })
+                      }
+                    >
+                      <option value="">{messages.admin.commissions.anyService}</option>
+                      {financeServices.map((service) => (
+                        <option key={String(service._id)} value={String(service._id)}>
+                          {String(service.name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.commissions.plan}</span>
+                    <select
+                      value={newRule.planId}
+                      onChange={(event) => setNewRule({ ...newRule, planId: event.target.value })}
+                    >
+                      <option value="">{messages.admin.commissions.anyPlan}</option>
+                      {financePlans.map((plan) => (
+                        <option
+                          key={String(plan.id ?? plan._id)}
+                          value={String(plan.id ?? plan._id)}
+                        >
+                          {String(plan.name)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.commissions.uplineLevel}</span>
+                    <input
+                      type="number"
+                      min="1"
+                      max="10"
+                      value={newRule.uplineLevel}
+                      onChange={(event) =>
+                        setNewRule({ ...newRule, uplineLevel: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.commissions.calculation}</span>
+                    <select
+                      value={newRule.calculationType}
+                      onChange={(event) =>
+                        setNewRule({
+                          ...newRule,
+                          calculationType: event.target.value as 'percentage' | 'flat',
+                        })
+                      }
+                    >
+                      <option value="percentage">{messages.admin.commissions.percentage}</option>
+                      <option value="flat">{messages.admin.commissions.flat}</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.commissions.commissionValue}</span>
+                    <input
+                      type="number"
+                      min="0"
+                      max={newRule.calculationType === 'percentage' ? '100' : undefined}
+                      step="0.01"
+                      value={newRule.rate}
+                      onChange={(event) => setNewRule({ ...newRule, rate: event.target.value })}
+                      required
+                    />
+                  </label>
+                  <button className="button secondary">{messages.admin.commissions.addRule}</button>
+                </form>
+              </>
+            ) : (
+              <p className="muted">{messages.admin.commissions.readOnly}</p>
+            )}
+          </section>
+          <section className="card">
+            <h2>{messages.admin.commissions.previewTitle}</h2>
+            <p className="muted">{messages.admin.commissions.previewDescription}</p>
+            <form className="form inline-form" onSubmit={previewCommission}>
+              <label className="field">
+                <span>{messages.admin.commissions.tier}</span>
+                <select
+                  value={previewTier}
+                  onChange={(event) => setPreviewTier(event.target.value)}
+                >
+                  {['retailer', 'distributor', 'master_distributor'].map((tier) => (
+                    <option key={tier} value={tier}>
+                      {label(tier)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{messages.admin.commissions.servicePrice}</span>
+                <input
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  value={previewPrice}
+                  onChange={(event) => setPreviewPrice(event.target.value)}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.commissions.service}</span>
+                <select
+                  value={previewServiceId}
+                  onChange={(event) => setPreviewServiceId(event.target.value)}
+                >
+                  <option value="">{messages.admin.commissions.anyService}</option>
+                  {financeServices.map((service) => (
+                    <option key={String(service._id)} value={String(service._id)}>
+                      {String(service.name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{messages.admin.commissions.plan}</span>
+                <select
+                  value={previewPlanId}
+                  onChange={(event) => setPreviewPlanId(event.target.value)}
+                >
+                  <option value="">{messages.admin.commissions.anyPlan}</option>
+                  {financePlans.map((plan) => (
+                    <option key={String(plan.id ?? plan._id)} value={String(plan.id ?? plan._id)}>
+                      {String(plan.name)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>{messages.admin.commissions.uplineLevel}</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="10"
+                  value={previewUplineLevel}
+                  onChange={(event) => setPreviewUplineLevel(event.target.value)}
+                />
+              </label>
+              <button className="button">{messages.admin.commissions.calculate}</button>
             </form>
-          ) : (
-            <p className="muted">Your role has read-only access to commission settings.</p>
-          )}
-        </section>
+            {commissionPreview ? (
+              <p role="status">
+                {messages.admin.commissions.estimated}: {money(commissionPreview.amountPaise)} ·{' '}
+                {label(commissionPreview.tier)} · {commissionPreview.basisPoints} bps
+              </p>
+            ) : null}
+          </section>
+          <section className="card">
+            <h2>{messages.admin.commissions.statementTitle}</h2>
+            <Table
+              rows={rows}
+              columns={[
+                'orderNumber',
+                'serviceName',
+                'partnerName',
+                'amountPaise',
+                'status',
+                'createdAt',
+              ]}
+            />
+          </section>
+        </>
       ) : null}
       {view === 'ledger' ? (
         <section className="card">
@@ -834,6 +1293,51 @@ export function AdminWorkspace({ view }: { view: string }) {
               <p>{rows.length} records in this view</p>
             </div>
           </div>
+          {view === 'payouts' ? (
+            <div className="card-subsection">
+              <h2>{messages.admin.payouts.batchTitle}</h2>
+              <p className="muted">{messages.admin.payouts.batchDescription}</p>
+              {permissions.includes('payouts.manage') ? (
+                <form className="form inline-form" onSubmit={saveMinimumPayout}>
+                  <h3>{messages.admin.payouts.minimumTitle}</h3>
+                  <label className="field">
+                    <span>{messages.admin.payouts.minimumAmount}</span>
+                    <input
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={minimumPayoutAmount}
+                      onChange={(event) => setMinimumPayoutAmount(event.target.value)}
+                      required
+                    />
+                  </label>
+                  <button className="button secondary">{messages.admin.payouts.saveMinimum}</button>
+                </form>
+              ) : null}
+              <button
+                className="button"
+                onClick={() => void buildPayoutBatch()}
+                disabled={
+                  busyId === 'payout-batch' || !rows.some((row) => row.status === 'requested')
+                }
+              >
+                {busyId === 'payout-batch'
+                  ? messages.admin.payouts.building
+                  : messages.admin.payouts.buildBatch}
+              </button>
+              {activePayoutBatchId ? (
+                <button className="button secondary" onClick={() => void exportPayoutBatch()}>
+                  {messages.admin.payouts.exportBatch}
+                </button>
+              ) : null}
+              {!rows.some((row) => row.status === 'requested') ? (
+                <p className="empty-state">{messages.admin.payouts.noRequests}</p>
+              ) : null}
+            </div>
+          ) : null}
+          {view === 'payouts' && financeLoading ? (
+            <p role="status">{messages.admin.payouts.loading}</p>
+          ) : null}
           <WorkspaceTable
             view={view}
             rows={rows}
@@ -1018,8 +1522,12 @@ function WorkspaceTable({
                 </td>
                 <td>
                   {row.status === 'batched' && permissions.includes('payouts.manage') ? (
-                    <button className="button secondary small" onClick={() => onPayoutPaid(row)}>
-                      Mark paid
+                    <button
+                      className="button secondary small"
+                      onClick={() => onPayoutPaid(row)}
+                      disabled={busyId === String(row._id)}
+                    >
+                      {messages.admin.payouts.markPaid}
                     </button>
                   ) : (
                     '—'
@@ -1027,6 +1535,11 @@ function WorkspaceTable({
                 </td>
               </tr>
             ))}
+            {!rows.length ? (
+              <tr>
+                <td colSpan={6}>{messages.admin.payouts.empty}</td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
       </div>

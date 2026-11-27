@@ -13,6 +13,12 @@ import {
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type Rows = { items: Row[]; total: number };
+type CommissionSummary = {
+  earnedPaise: number;
+  payablePaise: number;
+  committedPayoutPaise: number;
+  minimumPayoutPaise: number;
+};
 type User = {
   name: string;
   partner?: { id: string; tier: string; status: string; businessName: string };
@@ -82,6 +88,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [wallet, setWallet] = useState<WalletRecord>();
   const [ledger, setLedger] = useState<Row[]>([]);
   const [topups, setTopups] = useState<Row[]>([]);
+  const [payoutRows, setPayoutRows] = useState<Row[]>([]);
+  const [commissionSummary, setCommissionSummary] = useState<CommissionSummary>();
+  const [financeLoading, setFinanceLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
@@ -99,6 +108,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const refresh = useCallback(async () => {
     setError('');
     if (view === 'customers') setCustomerLoading(true);
+    if (view === 'commissions') setFinanceLoading(true);
     try {
       const identity = await apiGet<{ user: User }>('/v1/auth/me');
       setUser(identity.user);
@@ -144,6 +154,14 @@ export function PartnerWorkspace({ view }: { view: string }) {
       } else if (view === 'notices') {
         const result = await apiGet<{ items: Row[] }>('/v1/partner/notices');
         setRows(result.items);
+      } else if (view === 'commissions') {
+        const [commissionResult, payoutResult] = await Promise.all([
+          apiGet<Rows & { summary: CommissionSummary }>('/v1/partner/commissions'),
+          apiGet<Rows>('/v1/partner/payouts'),
+        ]);
+        setRows(commissionResult.items);
+        setPayoutRows(payoutResult.items);
+        setCommissionSummary(commissionResult.summary);
       } else if (config?.endpoint) {
         const result = await apiGet<Rows | Row[]>(config.endpoint);
         setRows(Array.isArray(result) ? result : result.items);
@@ -152,6 +170,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
     } finally {
       if (view === 'customers') setCustomerLoading(false);
+      if (view === 'commissions') setFinanceLoading(false);
     }
   }, [config, view]);
 
@@ -281,6 +300,38 @@ export function PartnerWorkspace({ view }: { view: string }) {
       await openCustomer({ _id: selectedCustomerId });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : messages.partner.customers.reminderError);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requestCommissionPayout(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setError('');
+    setNotice('');
+    let amountPaise: number;
+    try {
+      amountPaise = Money.fromRupeesString(String(form.get('amount') ?? '')).paise;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enter a valid withdrawal amount.');
+      return;
+    }
+    if (
+      !window.confirm(
+        messages.partner.commissions.requestConfirm.replace('{amount}', money(amountPaise)),
+      )
+    )
+      return;
+    setBusy(true);
+    try {
+      await apiPost('/v1/partner/payouts', { amountPaise });
+      setNotice(messages.partner.commissions.requestSent);
+      formElement.reset();
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit the payout request.');
     } finally {
       setBusy(false);
     }
@@ -470,7 +521,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
           {notice ? <p role="status">{notice}</p> : null}
           {error ? (
             <p className="error" role="alert">
-              {error}
+              {error}{' '}
+              {(view === 'commissions' || view === 'payouts') && (
+                <button className="text-button" onClick={() => void refresh()}>
+                  Try again
+                </button>
+              )}
             </p>
           ) : null}
           {view === 'new-order' ? (
@@ -949,7 +1005,106 @@ export function PartnerWorkspace({ view }: { view: string }) {
               ) : null}
             </section>
           ) : null}
-          {view === 'commissions' || view === 'payouts' ? (
+          {view === 'commissions' ? (
+            <>
+              {financeLoading ? <p role="status">{messages.partner.commissions.loading}</p> : null}
+              {commissionSummary ? (
+                <section className="partner-summary-grid" aria-label="Commission summary">
+                  <article className="card">
+                    <span>{messages.partner.commissions.earned}</span>
+                    <strong>{money(commissionSummary.earnedPaise)}</strong>
+                    <small>{messages.partner.commissions.earnedHint}</small>
+                  </article>
+                  <article className="card">
+                    <span>{messages.partner.commissions.available}</span>
+                    <strong>{money(commissionSummary.payablePaise)}</strong>
+                    <small>{messages.partner.commissions.availableHint}</small>
+                  </article>
+                </section>
+              ) : null}
+              <section className="card">
+                <div className="section-heading">
+                  <div>
+                    <h2>{messages.partner.commissions.statementTitle}</h2>
+                    <p>
+                      {messages.partner.commissions.records.replace('{count}', String(rows.length))}
+                    </p>
+                  </div>
+                </div>
+                <GenericTable
+                  rows={rows}
+                  columns={['orderNumber', 'serviceName', 'amountPaise', 'status', 'createdAt']}
+                />
+                {!rows.length && !financeLoading && !error ? (
+                  <div className="empty-state">
+                    <strong>{messages.partner.commissions.empty}</strong>
+                    <span>{messages.partner.commissions.emptyHint}</span>
+                  </div>
+                ) : null}
+              </section>
+              <section className="card">
+                <h2>{messages.partner.commissions.requestTitle}</h2>
+                <p className="muted">
+                  {messages.partner.commissions.minimum.replace(
+                    '{amount}',
+                    money(commissionSummary?.minimumPayoutPaise),
+                  )}
+                </p>
+                <form className="form inline-form" onSubmit={requestCommissionPayout}>
+                  <label className="field">
+                    <span>{messages.partner.commissions.amount}</span>
+                    <input
+                      name="amount"
+                      type="number"
+                      min={
+                        commissionSummary
+                          ? (commissionSummary.minimumPayoutPaise / 100).toFixed(2)
+                          : '0.01'
+                      }
+                      max={
+                        commissionSummary
+                          ? (commissionSummary.payablePaise / 100).toFixed(2)
+                          : undefined
+                      }
+                      step="0.01"
+                      required
+                      disabled={financeLoading || !commissionSummary?.payablePaise}
+                    />
+                  </label>
+                  <button
+                    className="button"
+                    disabled={busy || financeLoading || !commissionSummary?.payablePaise}
+                  >
+                    {busy
+                      ? messages.partner.commissions.submitting
+                      : messages.partner.commissions.request}
+                  </button>
+                </form>
+                {!financeLoading && commissionSummary?.payablePaise === 0 ? (
+                  <p className="empty-state">{messages.partner.commissions.emptyBalance}</p>
+                ) : null}
+              </section>
+              <section className="card">
+                <div className="section-heading">
+                  <h2>{messages.partner.commissions.history}</h2>
+                  <a className="text-button" href="/partner/payouts">
+                    {messages.partner.commissions.historyLink}
+                  </a>
+                </div>
+                <GenericTable
+                  rows={payoutRows}
+                  columns={['amountPaise', 'status', 'requestedAt', 'processedAt', 'reference']}
+                />
+                {!payoutRows.length && !financeLoading ? (
+                  <div className="empty-state">
+                    <strong>{messages.partner.commissions.historyEmpty}</strong>
+                    <span>{messages.partner.commissions.historyHint}</span>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          ) : null}
+          {view === 'payouts' ? (
             <section className="card">
               <div className="section-heading">
                 <div>
@@ -958,6 +1113,15 @@ export function PartnerWorkspace({ view }: { view: string }) {
                 </div>
               </div>
               <GenericTable rows={rows} />
+              {!rows.length ? (
+                <div className="empty-state">
+                  <strong>{messages.partner.commissions.historyEmpty}</strong>
+                  <span>{messages.partner.commissions.payoutsEmptyHint}</span>
+                  <a className="text-button" href="/partner/commissions">
+                    View commissions →
+                  </a>
+                </div>
+              ) : null}
             </section>
           ) : null}
         </>

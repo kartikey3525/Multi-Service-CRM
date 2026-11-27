@@ -167,7 +167,7 @@ export const demoCommissions: CommissionRecord[] = demoOrders.slice(0, 70).map((
 export const demoPayouts: PayoutRecord[] = demoPartners.slice(0, 8).map((partner, i) => ({
   _id: objectId(0x6c0000000000000000000001n + BigInt(i)),
   partnerId: partner.id,
-  amountPaise: 250_000 + i * 72_500,
+  amountPaise: i === 0 ? 5_000 : 250_000 + i * 72_500,
   status: (['requested', 'batched', 'paid', 'rejected'] as const)[i % 4]!,
   requestedAt: d(5 + i),
   processedAt: i % 4 === 0 ? null : d(10 + i),
