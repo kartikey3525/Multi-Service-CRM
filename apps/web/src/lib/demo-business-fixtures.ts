@@ -83,16 +83,16 @@ const orderStatuses = [
   OrderStatus.refunded,
 ] as const;
 const customers = [
+  'Asha Kulkarni',
+  'Rahul Desai',
+  'Farah Khan',
+  'Omkar Patil',
+  'Meera Joshi',
   'Aarav Kulkarni',
   'Mira Shah',
   'Kabir Desai',
   'Anaya Patil',
   'Ishaan Iyer',
-  'Sana Rao',
-  'Vihaan Joshi',
-  'Diya Mehta',
-  'Arjun Nair',
-  'Tara Gupta',
 ];
 export const demoOrders: OrderRecord[] = Array.from({ length: 150 }, (_, i) => {
   const partner = demoPartners[i % 4]!;

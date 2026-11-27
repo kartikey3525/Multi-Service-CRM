@@ -254,7 +254,9 @@ test('partner places an order, requests funds, records customers and support, an
   await page.getByLabel('Mobile').fill('+919876543219');
   await page.getByLabel('Customer consent recorded').check();
   await page.getByRole('button', { name: 'Add customer' }).click();
-  await expect(page.getByRole('status')).toContainText('Customer added');
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Customer added to your book\.$/ }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/tickets');
@@ -346,7 +348,9 @@ test('partner login is complete before saving a lead', async ({ page }) => {
   await page.getByLabel('Mobile').fill('+919811223345');
   await page.getByLabel('I have permission to contact this prospect').check();
   await page.getByRole('button', { name: 'Save lead' }).click();
-  await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Lead saved to your pipeline\.$/ }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('Isolated Lead')).toBeVisible();
 });
@@ -367,7 +371,9 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByLabel('Mobile').fill('+919811223344');
   await page.getByLabel('I have permission to contact this prospect').check();
   await page.getByRole('button', { name: 'Save lead' }).click();
-  await expect(page.getByRole('status')).toContainText('Lead saved');
+  await expect(
+    page.getByRole('status').filter({ hasText: /^Lead saved to your pipeline\.$/ }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('Leela Menon')).toBeVisible();
 
@@ -671,6 +677,72 @@ test('A6 service and form screens fit the supported viewports', async ({ browser
       localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
     });
     for (const path of ['/services', '/admin/services', '/admin/forms']) {
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        `${width}px ${path} horizontal overflow`,
+      ).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+    }
+    await page.close();
+  }
+});
+
+test('A7 partner reviews customer service history, schedules reminders, follows up leads, and converts prospects', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  });
+
+  await page.goto('/partner/customers');
+  const customerRow = page.getByRole('row').filter({ hasText: 'Asha Kulkarni' }).first();
+  await customerRow.getByRole('button', { name: 'View customer Asha Kulkarni' }).click();
+  await expect(page.getByRole('heading', { name: 'Customer details' })).toBeVisible();
+  await expect(page.getByText('Service history', { exact: true })).toBeVisible();
+  await expect(page.locator('.customer-history tbody tr').first()).toBeVisible();
+  await page.getByLabel('Reminder title').fill('Check document status');
+  await page.getByLabel('Due date').fill('2027-01-10T10:00');
+  await page.getByRole('button', { name: 'Schedule reminder' }).click();
+  await expect(page.getByText('Reminder scheduled.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Check document status')).toBeVisible();
+
+  await page.goto('/partner/leads');
+  const leadRow = page.getByRole('row').filter({ hasText: 'Karan Shah' });
+  await leadRow.getByText('Schedule follow-up').click();
+  await leadRow.getByLabel('Follow-up note').fill('Send updated service checklist');
+  await leadRow.getByLabel('Follow-up due date').fill('2027-01-11T10:00');
+  await leadRow.getByRole('button', { name: 'Save follow-up' }).click();
+  await expect(page.getByText('Follow-up scheduled.', { exact: true })).toBeVisible();
+  await expect(leadRow).toContainText('Send updated service checklist');
+
+  const qualifiedLead = page.getByRole('row').filter({ hasText: 'Priya Menon' });
+  await qualifiedLead.getByRole('button', { name: 'Convert to customer' }).click();
+  await expect(page.getByText('Lead converted to customer.', { exact: true })).toBeVisible();
+  await page.goto('/partner/customers');
+  await expect(page.getByRole('row').filter({ hasText: 'Priya Menon' })).toBeVisible();
+});
+
+test('A7 customer and lead screens fit the supported viewports', async ({ browser }) => {
+  for (const width of [375, 768, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(() => {
+      localStorage.setItem('franchise-crm-api-mode', 'mock');
+      localStorage.setItem('franchise-crm-mock-error-rate', '0');
+      localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+    });
+    for (const path of ['/partner/customers', '/partner/leads']) {
       const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();

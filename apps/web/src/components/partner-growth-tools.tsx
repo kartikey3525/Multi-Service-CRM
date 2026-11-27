@@ -32,6 +32,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
   const [quizAnswers, setQuizAnswers] = useState<Record<string, Record<string, string>>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(false);
   const [subtotal, setSubtotal] = useState(copy.invoice.defaultSubtotal);
   const [rate, setRate] = useState(copy.invoice.defaultRate);
   const [description, setDescription] = useState(copy.invoice.defaultDescription);
@@ -45,6 +46,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
   const refresh = useCallback(async () => {
     setError('');
+    if (view === 'leads') setLoading(true);
     try {
       if (view === 'leads' || view === 'lead-pages') {
         const result = await apiGet<{ items: Row[] }>(`/v1/partner/${view}`);
@@ -75,6 +77,8 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.messages.loadError);
+    } finally {
+      if (view === 'leads') setLoading(false);
     }
   }, [selectedClientId, view]);
 
@@ -123,6 +127,38 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.errors.updateLead);
+    }
+  }
+
+  async function scheduleLeadFollowUp(event: React.FormEvent<HTMLFormElement>, row: Row) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setError('');
+    setNotice('');
+    try {
+      const dueAt = new Date(String(form.get('dueAt') ?? '')).toISOString();
+      await apiPost(`/v1/partner/leads/${String(row._id)}/follow-ups`, {
+        note: form.get('note'),
+        dueAt,
+      });
+      formElement.reset();
+      setNotice(copy.messages.followUpScheduled);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.errors.saveFollowUp);
+    }
+  }
+
+  async function convertLead(row: Row) {
+    setError('');
+    setNotice('');
+    try {
+      await apiPost(`/v1/partner/leads/${String(row._id)}/convert`, {});
+      setNotice(copy.messages.leadConverted);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.errors.convertLead);
     }
   }
 
@@ -311,9 +347,14 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       />
       {notice ? <p role="status">{notice}</p> : null}
       {error ? (
-        <p className="error" role="alert">
-          {error}
-        </p>
+        <div className="error" role="alert">
+          <span>{error}</span>{' '}
+          {view === 'leads' ? (
+            <button className="text-button" onClick={() => void refresh()}>
+              {copy.labels.retry}
+            </button>
+          ) : null}
+        </div>
       ) : null}
 
       {view === 'leads' ? (
@@ -355,53 +396,100 @@ export function PartnerGrowthTools({ view }: { view: View }) {
                 <p>{copy.leads.prospectCount.replace('{count}', String(rows.length))}</p>
               </div>
             </div>
-            <div className="table-scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>{copy.leads.contact}</th>
-                    <th>{copy.publicLead.business}</th>
-                    <th>{copy.publicLead.mobile}</th>
-                    <th>{copy.labels.source}</th>
-                    <th>{copy.labels.currentStatus}</th>
-                    <th>{copy.labels.followUp}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((row) => (
-                    <tr key={String(row._id)}>
-                      <td>{String(row.name)}</td>
-                      <td>{String(row.businessName)}</td>
-                      <td>{String(row.mobile)}</td>
-                      <td>{String(row.source)}</td>
-                      <td>
-                        <span className={`status-badge ${String(row.stage)}`}>
-                          {stageLabel(String(row.stage))}
-                        </span>
-                      </td>
-                      <td>
-                        {row.stage !== 'won' && row.stage !== 'lost' ? (
-                          <div className="actions">
-                            <button className="text-button" onClick={() => void advanceLead(row)}>
-                              {copy.labels.nextStage}
-                            </button>
-                            <button className="text-button" onClick={() => void markLeadLost(row)}>
-                              {copy.labels.markLost}
-                            </button>
-                          </div>
-                        ) : null}
-                      </td>
+            {loading ? <p role="status">{copy.labels.loadingLeads}</p> : null}
+            {!loading && !rows.length ? (
+              <div className="empty-state">
+                <strong>{copy.labels.noLeads}</strong>
+                <span>{copy.labels.noLeadsHint}</span>
+              </div>
+            ) : null}
+            {!loading && rows.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{copy.leads.contact}</th>
+                      <th>{copy.publicLead.business}</th>
+                      <th>{copy.publicLead.mobile}</th>
+                      <th>{copy.labels.source}</th>
+                      <th>{copy.labels.currentStatus}</th>
+                      <th>{copy.labels.followUp}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {rows.length === 0 ? (
-                <div className="empty-state">
-                  <strong>{copy.labels.noLeads}</strong>
-                  <span>{copy.labels.noLeadsHint}</span>
-                </div>
-              ) : null}
-            </div>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={String(row._id)}>
+                        <td>{String(row.name)}</td>
+                        <td>{String(row.businessName)}</td>
+                        <td>{String(row.mobile)}</td>
+                        <td>{String(row.source)}</td>
+                        <td>
+                          <span className={`status-badge ${String(row.stage)}`}>
+                            {stageLabel(String(row.stage))}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="lead-follow-up-list">
+                            {Array.isArray(row.followUps) && row.followUps.length ? (
+                              (row.followUps as Array<Record<string, unknown>>).map((item) => (
+                                <p key={String(item.id)}>
+                                  <strong>{String(item.note)}</strong>
+                                  <small>
+                                    {new Date(String(item.dueAt)).toLocaleDateString('en-IN')}
+                                  </small>
+                                </p>
+                              ))
+                            ) : (
+                              <small>{copy.labels.noFollowUps}</small>
+                            )}
+                            <details className="lead-follow-up-editor">
+                              <summary>{copy.actions.scheduleFollowUp}</summary>
+                              <form
+                                className="form"
+                                onSubmit={(event) => void scheduleLeadFollowUp(event, row)}
+                              >
+                                <label className="field">
+                                  <span>{copy.labels.followUpNote}</span>
+                                  <input name="note" minLength={3} maxLength={500} required />
+                                </label>
+                                <label className="field">
+                                  <span>{copy.labels.followUpDue}</span>
+                                  <input name="dueAt" type="datetime-local" required />
+                                </label>
+                                <button className="button secondary small">
+                                  {copy.actions.saveFollowUp}
+                                </button>
+                              </form>
+                            </details>
+                          </div>
+                          {row.stage !== 'won' && row.stage !== 'lost' ? (
+                            <div className="actions">
+                              <button className="text-button" onClick={() => void advanceLead(row)}>
+                                {copy.labels.nextStage}
+                              </button>
+                              <button
+                                className="text-button"
+                                onClick={() => void markLeadLost(row)}
+                              >
+                                {copy.labels.markLost}
+                              </button>
+                              {row.stage === 'qualified' ? (
+                                <button
+                                  className="text-button"
+                                  onClick={() => void convertLead(row)}
+                                >
+                                  {copy.actions.convertLead}
+                                </button>
+                              ) : null}
+                            </div>
+                          ) : null}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
           </section>
         </>
       ) : null}

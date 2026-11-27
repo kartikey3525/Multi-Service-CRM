@@ -1131,6 +1131,137 @@ test('partner leads, learning progress, and lead pages persist with permission, 
   assert.equal(((await call('/partner/lead-pages')).body as { total: number }).total, 0);
 });
 
+test('customer details show scoped service history and reminders; consented leads can be followed up and converted once', async () => {
+  assert.equal((await call('/partner/customers/64b100000000000000000001')).status, 401);
+  assert.equal((await call('/partner/leads/seed/convert', 'POST', {})).status, 401);
+  localStorage.setItem('franchise-crm-demo-user', '64a900000000000000000001');
+  assert.equal((await call('/partner/customers/64b100000000000000000001')).status, 403);
+  assert.equal(
+    (
+      await call('/partner/customers/64b100000000000000000001/reminders', 'POST', {
+        title: 'Call',
+        dueAt: '2027-01-01T10:00:00.000Z',
+      })
+    ).status,
+    403,
+  );
+  assert.equal(
+    (await call('/partner/leads/seed/follow-ups', 'POST', { note: 'Call', dueAt: '2027-01-01' }))
+      .status,
+    403,
+  );
+  assert.equal((await call('/partner/leads/seed/convert', 'POST', {})).status, 403);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const customers = (await call('/partner/customers')).body as {
+    items: Array<{ _id: string; fullName: string }>;
+  };
+  const seeded = customers.items.find((customer) => customer.fullName === 'Asha Kulkarni');
+  assert.ok(seeded);
+  const customerDetail = await call(`/partner/customers/${seeded._id}`);
+  assert.equal(customerDetail.status, 200);
+  const detailBody = customerDetail.body as {
+    customer: { _id: string };
+    serviceHistory: Array<{ serviceName: string }>;
+    reminders: unknown[];
+  };
+  assert.equal(detailBody.customer._id, seeded._id);
+  assert.ok(detailBody.serviceHistory.some((entry) => entry.serviceName));
+  const badReminder = await call(`/partner/customers/${seeded._id}/reminders`, 'POST', {
+    title: 'Call customer',
+    dueAt: 'not-a-date',
+  });
+  assert.equal(badReminder.status, 400);
+  const reminder = await call(`/partner/customers/${seeded._id}/reminders`, 'POST', {
+    title: 'Confirm documents',
+    dueAt: '2027-01-05T10:00:00.000Z',
+  });
+  assert.equal(reminder.status, 201);
+  assert.equal(
+    (
+      (await call(`/partner/customers/${seeded._id}`)).body as {
+        reminders: Array<{ title: string }>;
+      }
+    ).reminders.some((item) => item.title === 'Confirm documents'),
+    true,
+  );
+
+  const leadResponse = await call('/partner/leads', 'POST', {
+    name: 'Asha Prospect',
+    businessName: 'Prospect Studio',
+    mobile: '+919800223355',
+    source: 'Referral',
+    consent: true,
+  });
+  assert.equal(leadResponse.status, 201);
+  const leadId = (leadResponse.body as { lead: { _id: string } }).lead._id;
+  assert.equal(
+    (
+      await call(`/partner/leads/${leadId}/follow-ups`, 'POST', {
+        note: 'Call about documents',
+        dueAt: 'not-a-date',
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await call(`/partner/leads/${leadId}/follow-ups`, 'POST', {
+        note: 'Call about documents',
+        dueAt: '2027-01-06T10:00:00.000Z',
+      })
+    ).status,
+    201,
+  );
+  assert.equal(
+    (await call(`/partner/leads/${leadId}`, 'PATCH', { stage: 'contacted' })).status,
+    200,
+  );
+  assert.equal(
+    (await call(`/partner/leads/${leadId}`, 'PATCH', { stage: 'qualified' })).status,
+    200,
+  );
+  const conversion = await call(`/partner/leads/${leadId}/convert`, 'POST', {});
+  assert.equal(conversion.status, 201);
+  const customer = (conversion.body as { customer: unknown }).customer;
+  CustomerSchema.parse(customer);
+  const secondConversion = await call(`/partner/leads/${leadId}/convert`, 'POST', {});
+  assert.equal(secondConversion.status, 200);
+  assert.equal(
+    (secondConversion.body as { customer: { _id: string } }).customer._id,
+    (customer as { _id: string })._id,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  assert.equal((await call(`/partner/customers/${seeded._id}`)).status, 404);
+  assert.equal(
+    (
+      await call(`/partner/customers/${seeded._id}/reminders`, 'POST', {
+        title: 'Call',
+        dueAt: '2027-01-05T10:00:00.000Z',
+      })
+    ).status,
+    404,
+  );
+  assert.equal((await call(`/partner/leads/${leadId}/convert`, 'POST', {})).status, 404);
+  assert.equal(
+    (
+      await call(`/partner/leads/${leadId}/follow-ups`, 'POST', {
+        note: 'Call',
+        dueAt: '2027-01-05T10:00:00.000Z',
+      })
+    ).status,
+    404,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  for (const action of ['customer.reminder_created', 'lead.followup_scheduled', 'lead.converted'])
+    assert.ok(
+      audit.items.some((event) => event.action === action),
+      `${action} should be audited`,
+    );
+});
+
 test('seeded partner can create and advance a lead while unauthenticated sibling lead actions are denied', async () => {
   assert.equal((await call('/partner/leads', 'POST', { name: 'Before login' })).status, 401);
   assert.equal(

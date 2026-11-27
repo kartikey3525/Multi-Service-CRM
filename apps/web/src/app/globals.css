@@ -908,6 +908,61 @@ svg {
   border-radius: 10px;
   color: var(--subtle);
 }
+.customer-detail-panel h3 {
+  margin: 20px 0 10px;
+  font-size: 17px;
+}
+.customer-reminders {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.customer-reminders li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 18px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+}
+.customer-reminders li span,
+.lead-follow-up-list small {
+  color: var(--subtle);
+  font-size: 12px;
+}
+.customer-reminder-form {
+  margin-top: 15px;
+}
+.lead-follow-up-list {
+  display: grid;
+  min-width: 180px;
+  gap: 5px;
+}
+.lead-follow-up-list p {
+  display: grid;
+  margin: 0;
+  gap: 2px;
+}
+.lead-follow-up-editor {
+  margin-top: 4px;
+}
+.lead-follow-up-editor summary {
+  width: fit-content;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+.lead-follow-up-editor form {
+  min-width: 210px;
+  padding: 8px 0;
+}
+.lead-follow-up-editor .field {
+  margin: 7px 0;
+}
 .public-cta {
   display: flex;
   align-items: center;

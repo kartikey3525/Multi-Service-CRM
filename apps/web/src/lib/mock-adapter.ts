@@ -154,6 +154,16 @@ function partnerPath(partnerId: string, partners: typeof allDemoPartners): strin
   return path;
 }
 
+function actorPartnerScope(actor: DemoUser | null, partners: typeof allDemoPartners): Set<string> {
+  if (!actor?.partner) return new Set();
+  return new Set(
+    scopedPartnerIds(
+      actor.partner.id,
+      partners.map((partner) => ({ id: partner.id, path: partnerPath(partner.id, partners) })),
+    ),
+  );
+}
+
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -1577,13 +1587,79 @@ export async function mockApiFetch(
     const items = readMockData().tickets.filter((item) => item.partnerId === partnerId);
     return json({ items, total: items.length, page: 1, pageSize: 20 });
   }
-  if (path === '/v1/partner/customers' && method === 'GET') {
-    const partnerId = currentDemoUser()?.partner?.id;
-    const items = readMockData().customers.filter(
-      (customer) =>
-        customer.partnerId === partnerId ||
-        partnerPath(customer.partnerId, readMockData().partners).includes(partnerId ?? ''),
+  if (
+    path.startsWith('/v1/partner/customers/') &&
+    path.endsWith('/reminders') &&
+    method === 'POST'
+  ) {
+    const data = readMockData();
+    const actor = currentDemoUser();
+    const allowed = actorPartnerScope(actor, data.partners);
+    const customerId = path.split('/').at(-2) ?? '';
+    const customer = data.customers.find(
+      (item) => item._id === customerId && allowed.has(item.partnerId),
     );
+    if (!customer || !actor?.partner) return json({ message: 'Customer not found.' }, 404);
+    const title = String(body.title ?? '').trim();
+    const dueAt = String(body.dueAt ?? '');
+    const dueDate = new Date(dueAt);
+    if (
+      title.length < 3 ||
+      title.length > 120 ||
+      !Number.isFinite(dueDate.getTime()) ||
+      dueDate.getTime() <= Date.now()
+    )
+      return json({ message: 'Add a reminder title and a future due date.' }, 400);
+    const reminder = {
+      id: mockId(),
+      partnerId: actor.partner.id,
+      customerId,
+      title,
+      dueAt: dueDate.toISOString(),
+      status: 'open' as const,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((state) => ({
+      ...state,
+      customerReminders: [reminder, ...state.customerReminders],
+    }));
+    writeAudit('customer.reminder_created', 'customer_reminder', reminder.id, { customerId });
+    return json({ reminder }, 201);
+  }
+  if (/^\/v1\/partner\/customers\/[^/]+$/.test(path) && method === 'GET') {
+    const data = readMockData();
+    const actor = currentDemoUser();
+    const allowed = actorPartnerScope(actor, data.partners);
+    const customerId = path.split('/').at(-1) ?? '';
+    const customer = data.customers.find(
+      (item) => item._id === customerId && allowed.has(item.partnerId),
+    );
+    if (!customer) return json({ message: 'Customer not found.' }, 404);
+    const serviceHistory = data.orders
+      .filter(
+        (order) =>
+          allowed.has(order.partnerId) &&
+          (order.customerId === customer._id ||
+            order.customerName.trim().toLowerCase() === customer.fullName.trim().toLowerCase()),
+      )
+      .map((order) => ({
+        orderId: order._id,
+        orderNumber: order.orderNumber,
+        serviceName:
+          data.services.find((service) => service._id === order.serviceId)?.name ?? 'Service',
+        status: order.status,
+        totalPaise: order.totalPaise,
+        createdAt: order.createdAt,
+      }));
+    const reminders = data.customerReminders.filter(
+      (reminder) => reminder.customerId === customerId && allowed.has(reminder.partnerId),
+    );
+    return json({ customer, serviceHistory, reminders });
+  }
+  if (path === '/v1/partner/customers' && method === 'GET') {
+    const data = readMockData();
+    const allowed = actorPartnerScope(currentDemoUser(), data.partners);
+    const items = data.customers.filter((customer) => allowed.has(customer.partnerId));
     return json({ items, total: items.length, page: 1, pageSize: 50 });
   }
   if (path === '/v1/admin/wallet/topups' && method === 'GET') {
@@ -1904,19 +1980,90 @@ export async function mockApiFetch(
   }
   if (path === '/v1/partner/leads' && method === 'GET') {
     const actor = currentDemoUser();
-    const allowed = actor?.partner
-      ? new Set(
-          scopedPartnerIds(
-            actor.partner.id,
-            readMockData().partners.map((partner) => ({
-              id: partner.id,
-              path: partnerPath(partner.id, readMockData().partners),
-            })),
-          ),
-        )
-      : new Set<string>();
-    const items = readMockData().leads.filter((lead) => allowed.has(lead.partnerId));
+    const data = readMockData();
+    const allowed = actorPartnerScope(actor, data.partners);
+    const items = data.leads.filter((lead) => allowed.has(lead.partnerId));
     return json({ items, total: items.length });
+  }
+  if (path.startsWith('/v1/partner/leads/') && path.endsWith('/follow-ups') && method === 'POST') {
+    const data = readMockData();
+    const actor = currentDemoUser();
+    const allowed = actorPartnerScope(actor, data.partners);
+    const leadId = path.split('/').at(-2) ?? '';
+    const lead = data.leads.find((item) => item._id === leadId && allowed.has(item.partnerId));
+    if (!lead) return json({ message: messages.partnerGrowth.errors.leadNotFound }, 404);
+    const note = String(body.note ?? '').trim();
+    const dueAt = String(body.dueAt ?? '');
+    const dueDate = new Date(dueAt);
+    if (
+      note.length < 3 ||
+      note.length > 500 ||
+      !Number.isFinite(dueDate.getTime()) ||
+      dueDate.getTime() <= Date.now()
+    )
+      return json({ message: 'Add a follow-up note and a future due date.' }, 400);
+    const followUp = {
+      id: mockId(),
+      note,
+      dueAt: dueDate.toISOString(),
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((state) => ({
+      ...state,
+      leads: state.leads.map((item) =>
+        item._id === leadId
+          ? {
+              ...item,
+              followUps: [...(item.followUps ?? []), followUp],
+              updatedAt: new Date().toISOString(),
+            }
+          : item,
+      ),
+    }));
+    writeAudit('lead.followup_scheduled', 'lead', leadId, { followUpId: followUp.id });
+    return json({ followUp }, 201);
+  }
+  if (path.startsWith('/v1/partner/leads/') && path.endsWith('/convert') && method === 'POST') {
+    const data = readMockData();
+    const actor = currentDemoUser();
+    const allowed = actorPartnerScope(actor, data.partners);
+    const leadId = path.split('/').at(-2) ?? '';
+    const lead = data.leads.find((item) => item._id === leadId && allowed.has(item.partnerId));
+    if (!lead) return json({ message: messages.partnerGrowth.errors.leadNotFound }, 404);
+    if (lead.convertedCustomerId) {
+      const existing = data.customers.find((customer) => customer._id === lead.convertedCustomerId);
+      if (existing) return json({ customer: existing, idempotent: true });
+    }
+    if (!['qualified', 'won'].includes(lead.stage) || !lead.consentAt)
+      return json(
+        { message: 'Qualify the prospect and confirm contact consent before conversion.' },
+        400,
+      );
+    const existingCustomer = data.customers.find(
+      (customer) => customer.partnerId === lead.partnerId && customer.mobile === lead.mobile,
+    );
+    const now = new Date().toISOString();
+    const customer = existingCustomer ?? {
+      _id: mockId(),
+      partnerId: lead.partnerId,
+      fullName: lead.name,
+      mobile: lead.mobile,
+      email: lead.email ?? null,
+      consentAt: lead.consentAt,
+      createdAt: now,
+      updatedAt: now,
+    };
+    updateMockData((state) => ({
+      ...state,
+      customers: existingCustomer ? state.customers : [customer, ...state.customers],
+      leads: state.leads.map((item) =>
+        item._id === leadId
+          ? { ...item, stage: 'won', convertedCustomerId: customer._id, updatedAt: now }
+          : item,
+      ),
+    }));
+    writeAudit('lead.converted', 'lead', leadId, { customerId: customer._id });
+    return json({ customer }, 201);
   }
   if (path === '/v1/partner/leads' && method === 'POST') {
     const actor = currentDemoUser();
@@ -1937,6 +2084,8 @@ export async function mockApiFetch(
       mobile,
       source: String(body.source ?? 'Walk-in').slice(0, 60),
       stage: 'new' as const,
+      consentAt: new Date().toISOString(),
+      followUps: [] as MockLeadFollowUp[],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
     };
@@ -2196,6 +2345,8 @@ export async function mockApiFetch(
       mobile,
       source: `lead_page:${page.slug}`,
       stage: 'new' as const,
+      consentAt: new Date().toISOString(),
+      followUps: [] as MockLeadFollowUp[],
       createdAt: now,
       updatedAt: now,
     };
@@ -2329,15 +2480,20 @@ export async function mockApiFetch(
     if (!actor?.partner) return json({ message: 'Partner profile not found.' }, 403);
     const fullName = String(body.fullName ?? '').trim();
     const mobile = String(body.mobile ?? '').replaceAll(' ', '');
+    const email = String(body.email ?? '')
+      .trim()
+      .toLowerCase();
     if (fullName.length < 2 || !/^\+?[0-9]{10,15}$/.test(mobile))
       return json({ message: 'Enter a valid customer name and mobile number.' }, 400);
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
+      return json({ message: 'Enter a valid customer email address.' }, 400);
     const now = new Date().toISOString();
     const customer = {
       _id: BigInt(Date.now()).toString(16).padStart(24, '0'),
       partnerId: actor.partner.id,
       fullName,
       mobile,
-      email: String(body.email ?? ''),
+      email: email || null,
       consentAt: now,
       createdAt: now,
       updatedAt: now,
@@ -2437,6 +2593,22 @@ export function resetMockSession(): void {
 }
 
 type MockData = ReturnType<typeof initialMockData>;
+type MockLeadFollowUp = { id: string; note: string; dueAt: string; createdAt: string };
+type MockLead = PartnerLeadRecord & {
+  email?: string | null;
+  consentAt?: string;
+  followUps?: MockLeadFollowUp[];
+  convertedCustomerId?: string;
+};
+type MockCustomerReminder = {
+  id: string;
+  partnerId: string;
+  customerId: string;
+  title: string;
+  dueAt: string;
+  status: 'open' | 'completed';
+  createdAt: string;
+};
 type ServiceFormField = {
   key: string;
   label: string;
@@ -2616,6 +2788,7 @@ function initialMockData() {
     topups: demoTopups as MockTopup[],
     plans: demoPlans(),
     customers: demoCustomers,
+    customerReminders: [] as MockCustomerReminder[],
     leads: [
       {
         _id: '64ac00000000000000000001',
@@ -2625,6 +2798,8 @@ function initialMockData() {
         mobile: '+919821234567',
         source: 'Referral',
         stage: 'qualified',
+        consentAt: '2026-11-19T10:00:00.000Z',
+        followUps: [] as MockLeadFollowUp[],
         createdAt: '2026-11-19T10:00:00.000Z',
         updatedAt: '2026-11-22T10:00:00.000Z',
       },
@@ -2636,6 +2811,8 @@ function initialMockData() {
         mobile: '+919876543210',
         source: 'Walk-in',
         stage: 'contacted',
+        consentAt: '2026-11-21T10:00:00.000Z',
+        followUps: [] as MockLeadFollowUp[],
         createdAt: '2026-11-21T10:00:00.000Z',
         updatedAt: '2026-11-23T10:00:00.000Z',
       },
@@ -2647,10 +2824,12 @@ function initialMockData() {
         mobile: '+919812345678',
         source: 'Local campaign',
         stage: 'new',
+        consentAt: '2026-11-24T10:00:00.000Z',
+        followUps: [] as MockLeadFollowUp[],
         createdAt: '2026-11-24T10:00:00.000Z',
         updatedAt: '2026-11-24T10:00:00.000Z',
       },
-    ] as PartnerLeadRecord[],
+    ] as MockLead[],
     leadPages: [] as PartnerLeadPageRecord[],
     invoiceClients: [
       {

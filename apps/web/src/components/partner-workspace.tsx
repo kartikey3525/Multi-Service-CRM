@@ -54,8 +54,8 @@ const viewConfig: Record<string, { title: string; description: string; endpoint?
     endpoint: '/v1/partner/payouts',
   },
   customers: {
-    title: 'Customers',
-    description: 'Keep a consent-based book of customers you serve.',
+    title: messages.partner.customers.title,
+    description: messages.partner.customers.description,
     endpoint: '/v1/partner/customers',
   },
   tickets: {
@@ -85,10 +85,20 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [customerLoading, setCustomerLoading] = useState(false);
+  const [customerDetailLoading, setCustomerDetailLoading] = useState(false);
+  const [customerDetailError, setCustomerDetailError] = useState('');
+  const [selectedCustomer, setSelectedCustomer] = useState<{
+    customer: Row;
+    serviceHistory: Row[];
+    reminders: Row[];
+  }>();
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [search, setSearch] = useState('');
 
   const refresh = useCallback(async () => {
     setError('');
+    if (view === 'customers') setCustomerLoading(true);
     try {
       const identity = await apiGet<{ user: User }>('/v1/auth/me');
       setUser(identity.user);
@@ -140,6 +150,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
+    } finally {
+      if (view === 'customers') setCustomerLoading(false);
     }
   }, [config, view]);
 
@@ -206,6 +218,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   async function createCustomer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setBusy(true);
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
     setError('');
@@ -217,11 +230,59 @@ export function PartnerWorkspace({ view }: { view: string }) {
         email: form.get('email'),
         consent: form.get('consent') === 'on',
       });
-      setNotice('Customer added to your book.');
+      setNotice(messages.partner.customers.added);
       formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add customer.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openCustomer(customer: Row) {
+    const id = String(customer._id ?? '');
+    if (!id) return;
+    setSelectedCustomerId(id);
+    setSelectedCustomer(undefined);
+    setCustomerDetailError('');
+    setCustomerDetailLoading(true);
+    try {
+      setSelectedCustomer(
+        await apiGet<{ customer: Row; serviceHistory: Row[]; reminders: Row[] }>(
+          `/v1/partner/customers/${id}`,
+        ),
+      );
+    } catch (cause) {
+      setCustomerDetailError(
+        cause instanceof Error ? cause.message : messages.partner.customers.error,
+      );
+    } finally {
+      setCustomerDetailLoading(false);
+    }
+  }
+
+  async function scheduleCustomerReminder(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selectedCustomerId) return;
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const dueAt = new Date(String(form.get('dueAt') ?? '')).toISOString();
+      await apiPost(`/v1/partner/customers/${selectedCustomerId}/reminders`, {
+        title: form.get('title'),
+        dueAt,
+      });
+      formElement.reset();
+      setNotice(messages.partner.customers.reminderScheduled);
+      await openCustomer({ _id: selectedCustomerId });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.partner.customers.reminderError);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -582,37 +643,162 @@ export function PartnerWorkspace({ view }: { view: string }) {
           {view === 'customers' ? (
             <>
               <section className="card">
-                <h2>Add a customer</h2>
+                <h2>{messages.partner.customers.addCustomer}</h2>
                 <form className="form inline-form" onSubmit={createCustomer}>
                   <label className="field">
-                    <span>Full name</span>
+                    <span>{messages.partner.customers.fullName}</span>
                     <input name="fullName" minLength={2} required />
                   </label>
                   <label className="field">
-                    <span>Mobile</span>
+                    <span>{messages.partner.customers.mobile}</span>
                     <input name="mobile" type="tel" pattern="\+?[0-9 ]{10,16}" required />
                   </label>
                   <label className="field">
-                    <span>Email (optional)</span>
+                    <span>{messages.partner.customers.email}</span>
                     <input name="email" type="email" />
                   </label>
                   <label className="check-field">
-                    <input name="consent" type="checkbox" required /> Customer consent recorded
+                    <input name="consent" type="checkbox" required />{' '}
+                    {messages.partner.customers.consent}
                   </label>
-                  <button className="button">Add customer</button>
+                  <button className="button" disabled={busy}>
+                    {busy ? messages.partner.customers.saving : messages.partner.customers.add}
+                  </button>
                 </form>
               </section>
               <section className="card">
-                <h2>Customer book</h2>
+                <h2>{messages.partner.customers.book}</h2>
                 <label className="field search-field">
-                  <span>Search customers</span>
+                  <span>{messages.partner.customers.search}</span>
                   <input value={search} onChange={(event) => setSearch(event.target.value)} />
                 </label>
-                <GenericTable
-                  rows={filteredRows}
-                  columns={['fullName', 'mobile', 'email', 'createdAt']}
-                />
+                {customerLoading ? (
+                  <p role="status">{messages.partner.customers.loading}</p>
+                ) : error ? (
+                  <button className="button button-secondary" onClick={() => void refresh()}>
+                    {messages.partner.customers.retry}
+                  </button>
+                ) : filteredRows.length ? (
+                  <GenericTable
+                    rows={filteredRows}
+                    columns={['fullName', 'mobile', 'email', 'createdAt']}
+                    renderAction={(customer) => (
+                      <button className="text-button" onClick={() => void openCustomer(customer)}>
+                        {messages.partner.customers.view.replace(
+                          '{name}',
+                          String(customer.fullName),
+                        )}
+                      </button>
+                    )}
+                  />
+                ) : (
+                  <div className="empty-state">
+                    <strong>{messages.partner.customers.noCustomers}</strong>
+                    <span>{messages.partner.customers.noCustomersHint}</span>
+                  </div>
+                )}
               </section>
+              {customerDetailLoading ? (
+                <p role="status">{messages.partner.customers.loading}</p>
+              ) : null}
+              {customerDetailError ? (
+                <div className="error" role="alert">
+                  <span>{customerDetailError}</span>{' '}
+                  <button
+                    className="text-button"
+                    onClick={() => void openCustomer({ _id: selectedCustomerId })}
+                  >
+                    {messages.partner.customers.retry}
+                  </button>
+                </div>
+              ) : null}
+              {selectedCustomer ? (
+                <section
+                  className="card customer-detail-panel"
+                  aria-labelledby="customer-detail-title"
+                >
+                  <div className="section-heading">
+                    <div>
+                      <h2 id="customer-detail-title">{messages.partner.customers.details}</h2>
+                      <p>
+                        {String(selectedCustomer.customer.fullName)} ·{' '}
+                        {String(selectedCustomer.customer.mobile)}
+                      </p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => {
+                        setSelectedCustomer(undefined);
+                        setSelectedCustomerId('');
+                      }}
+                    >
+                      {messages.partner.customers.close}
+                    </button>
+                  </div>
+                  <h3>{messages.partner.customers.serviceHistory}</h3>
+                  {selectedCustomer.serviceHistory.length ? (
+                    <div className="table-scroll customer-history">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>{messages.partner.customers.order}</th>
+                            <th>{messages.partner.customers.service}</th>
+                            <th>{messages.partner.customers.status}</th>
+                            <th>{messages.partner.customers.date}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selectedCustomer.serviceHistory.map((item) => (
+                            <tr key={String(item.orderId)}>
+                              <td>{String(item.orderNumber)}</td>
+                              <td>{String(item.serviceName)}</td>
+                              <td>
+                                <span className={`status-badge ${String(item.status)}`}>
+                                  {label(item.status)}
+                                </span>
+                              </td>
+                              <td>{when(item.createdAt)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <p className="empty-state">{messages.partner.customers.noHistory}</p>
+                  )}
+                  <h3>{messages.partner.customers.reminders}</h3>
+                  {selectedCustomer.reminders.length ? (
+                    <ul className="customer-reminders">
+                      {selectedCustomer.reminders.map((item) => (
+                        <li key={String(item.id)}>
+                          <strong>{String(item.title)}</strong>
+                          <span>
+                            {when(item.dueAt)} · {label(item.status)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="muted">{messages.partner.customers.noReminders}</p>
+                  )}
+                  <form
+                    className="form inline-form customer-reminder-form"
+                    onSubmit={(event) => void scheduleCustomerReminder(event)}
+                  >
+                    <label className="field">
+                      <span>{messages.partner.customers.reminderTitle}</span>
+                      <input name="title" minLength={3} maxLength={120} required />
+                    </label>
+                    <label className="field">
+                      <span>{messages.partner.customers.dueDate}</span>
+                      <input name="dueAt" type="datetime-local" required />
+                    </label>
+                    <button className="button" disabled={busy}>
+                      {messages.partner.customers.scheduleReminder}
+                    </button>
+                  </form>
+                </section>
+              ) : null}
             </>
           ) : null}
           {view === 'tickets' ? (
