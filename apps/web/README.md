@@ -11,7 +11,7 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - Fixtures for roles, partners, orders, services, wallet requests, immutable ledger entries, payouts, customers, tickets, KYC, notifications, and audit events live in `src/lib/demo-fixtures.ts` and `src/lib/demo-business-fixtures.ts`. Mutations persist in browser localStorage; use **Reset demo data** to restore the initial state.
 - Mock requests simulate 200–500 ms latency and a 1% error rate; set `franchise-crm-mock-error-rate` in localStorage to `0` for deterministic checks. Demo credentials and codes stay local to the mock transport.
 - Brand defaults live in `src/lib/brand.ts`. Shared route-group shells live in `src/components/app-shell.tsx`; the light theme and responsive base styles live in `src/app/globals.css`.
-- Partner and admin navigation is grouped into permission-filtered native disclosure menus in `src/components/portal-navigation.tsx`; the active section is highlighted and menus remain keyboard operable.
+- Partner and admin navigation is grouped into permission-filtered native disclosure menus in `src/components/portal-navigation.tsx`; the active section is highlighted and menus remain keyboard operable. On desktop, the navigation occupies its own full-width header row beneath the brand and utility actions to prevent overlap at wide viewport sizes; at tablet and mobile widths, the header wraps into stacked rows.
 - Switch from the mock transport with **Use live API** in the header.
 
 ## Partner growth demo flows

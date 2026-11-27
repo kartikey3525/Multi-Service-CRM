@@ -143,6 +143,25 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await expect(partnerNav.getByRole('link', { name: 'Wallet' })).toBeVisible();
     await expect(partnerNav.getByRole('link', { name: 'Commissions' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(
+      await page.locator('.portal-header').evaluate((header) => {
+        const actions = header.querySelector('.header-actions')?.getBoundingClientRect();
+        const summaries = [...header.querySelectorAll('.portal-nav-group summary')].map((node) =>
+          node.getBoundingClientRect(),
+        );
+        return Boolean(
+          actions &&
+          summaries.some(
+            (summary) =>
+              summary.right > actions.left &&
+              summary.left < actions.right &&
+              summary.bottom > actions.top &&
+              summary.top < actions.bottom,
+          ),
+        );
+      }),
+      `partner navigation overlaps header actions at ${width}px`,
+    ).toBe(false);
     if (width === 1280)
       expect(
         await page
@@ -152,7 +171,7 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
   }
 
   await page.goto('/admin');
-  for (const width of [375, 768, 1280]) {
+  for (const width of [375, 768, 1280, 1728]) {
     await page.setViewportSize({ width, height: 900 });
     const adminNav = page.getByRole('navigation', { name: 'Admin navigation' });
     await expect(adminNav).toBeVisible();
@@ -165,6 +184,25 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await expect(adminNav.getByRole('link', { name: 'Users' })).toBeVisible();
     await expect(adminNav.getByRole('link', { name: 'Audit log' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+    expect(
+      await page.locator('.portal-header').evaluate((header) => {
+        const actions = header.querySelector('.header-actions')?.getBoundingClientRect();
+        const summaries = [...header.querySelectorAll('.portal-nav-group summary')].map((node) =>
+          node.getBoundingClientRect(),
+        );
+        return Boolean(
+          actions &&
+          summaries.some(
+            (summary) =>
+              summary.right > actions.left &&
+              summary.left < actions.right &&
+              summary.bottom > actions.top &&
+              summary.top < actions.bottom,
+          ),
+        );
+      }),
+      `admin navigation overlaps header actions at ${width}px`,
+    ).toBe(false);
   }
 });
 

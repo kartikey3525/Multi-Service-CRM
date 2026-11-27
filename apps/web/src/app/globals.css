@@ -183,14 +183,32 @@ svg {
   background: var(--brand-soft);
 }
 .portal-header .site-header-inner {
+  display: grid;
+  grid-template-columns: minmax(280px, auto) minmax(0, 1fr);
+  grid-template-rows: auto auto;
   align-items: center;
   width: min(1560px, 100% - 48px);
-  gap: 16px;
+  column-gap: 24px;
+  row-gap: 8px;
+  padding: 12px 0;
+}
+.portal-header .brand-lockup {
+  grid-column: 1;
+  grid-row: 1;
+}
+.portal-header .header-actions {
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
 }
 .portal-header-content {
+  grid-column: 1 / -1;
+  grid-row: 2;
   display: flex;
   min-width: 0;
-  flex: 1;
   align-items: center;
   gap: 26px;
 }
@@ -205,8 +223,9 @@ svg {
 }
 .portal-header .nav {
   display: flex;
-  flex: 1;
-  flex-wrap: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
   color: #52615b;
@@ -2233,6 +2252,7 @@ td pre {
     margin-left: auto;
   }
   .portal-header .site-header-inner {
+    display: flex;
     flex-wrap: wrap;
     gap: 12px 20px;
     padding: 14px 0;
