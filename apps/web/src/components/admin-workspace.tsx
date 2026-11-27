@@ -80,8 +80,8 @@ const views: Record<string, { title: string; description: string; endpoint: stri
     endpoint: '/v1/admin/reports',
   },
   content: {
-    title: 'Content and notices',
-    description: 'Publish a short notice to the partner portal demo.',
+    title: messages.admin.content.title,
+    description: messages.admin.content.description,
     endpoint: '/v1/admin/content',
   },
   roles: {
@@ -129,6 +129,16 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [reportView, setReportView] = useState<'orders' | 'partners'>('orders');
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
+  const [contentType, setContentType] = useState<'announcement' | 'lesson' | 'marketing'>(
+    'announcement',
+  );
+  const [contentStatus, setContentStatus] = useState<'draft' | 'published' | 'archived'>(
+    'published',
+  );
+  const [contentFileName, setContentFileName] = useState('');
+  const [editingContentId, setEditingContentId] = useState('');
+  const [contentLoading, setContentLoading] = useState(false);
+  const [contentSaving, setContentSaving] = useState(false);
   const [settings, setSettings] = useState({
     gstin: '27AABCS1234F1Z5',
     gstRateBps: 1800,
@@ -179,6 +189,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'reports') setReportsLoading(true);
     if (view === 'settings') setSettingsLoading(true);
+    if (view === 'content') setContentLoading(true);
     try {
       if (view === 'home') {
         const [partners, applications, orders, topups, tickets] = await Promise.all([
@@ -250,6 +261,7 @@ export function AdminWorkspace({ view }: { view: string }) {
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'reports') setReportsLoading(false);
       if (view === 'settings') setSettingsLoading(false);
+      if (view === 'content') setContentLoading(false);
     }
   }, [config, view]);
 
@@ -563,14 +575,66 @@ export function AdminWorkspace({ view }: { view: string }) {
     event.preventDefault();
     setError('');
     setNotice('');
+    setContentSaving(true);
     try {
-      await apiPost('/v1/admin/content', { title: noticeTitle, body: noticeBody });
-      setNotice('Notice published to the partner demo.');
+      const payload = {
+        type: contentType,
+        title: noticeTitle,
+        body: noticeBody,
+        status: contentStatus,
+        ...(contentType === 'marketing' && contentFileName ? { fileName: contentFileName } : {}),
+      };
+      if (editingContentId) await apiPut(`/v1/admin/content/${editingContentId}`, payload);
+      else await apiPost('/v1/admin/content', payload);
+      setNotice(editingContentId ? messages.admin.content.saved : messages.admin.content.created);
       setNoticeTitle('');
       setNoticeBody('');
+      setContentFileName('');
+      setContentType('announcement');
+      setContentStatus('published');
+      setEditingContentId('');
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not publish notice.');
+      setError(cause instanceof Error ? cause.message : messages.admin.content.saveError);
+    } finally {
+      setContentSaving(false);
+    }
+  }
+
+  function editContent(row: Row) {
+    setEditingContentId(String(row.id ?? ''));
+    setContentType(String(row.type ?? 'announcement') as typeof contentType);
+    setNoticeTitle(String(row.title ?? ''));
+    setNoticeBody(String(row.body ?? ''));
+    setContentFileName(String(row.fileName ?? ''));
+    setContentStatus(String(row.status ?? 'draft') as typeof contentStatus);
+    setError('');
+    setNotice('');
+  }
+
+  function resetContentEditor() {
+    setEditingContentId('');
+    setContentType('announcement');
+    setNoticeTitle('');
+    setNoticeBody('');
+    setContentFileName('');
+    setContentStatus('published');
+    setError('');
+    setNotice('');
+  }
+
+  async function setContentPublication(row: Row, status: 'draft' | 'published' | 'archived') {
+    setBusyId(String(row.id ?? ''));
+    setError('');
+    setNotice('');
+    try {
+      await apiPut(`/v1/admin/content/${String(row.id)}`, { ...row, status });
+      setNotice(messages.admin.content.statusSaved);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.admin.content.saveError);
+    } finally {
+      setBusyId('');
     }
   }
 
@@ -814,7 +878,8 @@ export function AdminWorkspace({ view }: { view: string }) {
             view === 'payouts' ||
             view === 'tickets' ||
             view === 'reports' ||
-            view === 'settings') && (
+            view === 'settings' ||
+            view === 'content') && (
             <button className="text-button" onClick={() => void refresh()}>
               {view === 'tickets'
                 ? messages.admin.tickets.retry
@@ -822,20 +887,117 @@ export function AdminWorkspace({ view }: { view: string }) {
                   ? messages.admin.reports.retry
                   : view === 'settings'
                     ? messages.admin.settingsManagement.retry
-                    : view === 'commissions'
-                      ? messages.admin.commissions.retry
-                      : messages.admin.payouts.retry}
+                    : view === 'content'
+                      ? messages.admin.content.retry
+                      : view === 'commissions'
+                        ? messages.admin.commissions.retry
+                        : messages.admin.payouts.retry}
             </button>
           )}
         </p>
       ) : null}
       {view === 'content' ? (
-        <section className="card">
-          <h2>Partner notices</h2>
+        <>
+          <section className="card">
+            <div className="section-heading">
+              <div>
+                <h2>{messages.admin.content.title}</h2>
+                <p className="muted">{messages.admin.content.archiveNote}</p>
+              </div>
+              {contentLoading ? <p role="status">{messages.admin.content.loading}</p> : null}
+            </div>
+            {!contentLoading && rows.length === 0 ? (
+              <div className="empty-state">{messages.admin.content.empty}</div>
+            ) : null}
+            {!contentLoading && rows.length > 0 ? (
+              <div className="partner-growth-grid">
+                {rows.map((row) => {
+                  const id = String(row.id ?? '');
+                  const type = String(row.type ?? 'announcement');
+                  const status = String(row.status ?? 'draft');
+                  return (
+                    <article className="card growth-card" key={id}>
+                      <div className="section-heading">
+                        <span className="eyebrow">
+                          {messages.admin.content[type as keyof typeof messages.admin.content] ??
+                            type}
+                        </span>
+                        <span
+                          className={`status-badge ${status === 'published' ? 'active' : 'pending'}`}
+                        >
+                          {messages.admin.content[status as 'draft' | 'published' | 'archived']}
+                        </span>
+                      </div>
+                      <h3>{String(row.title ?? '')}</h3>
+                      <p>{String(row.body ?? '')}</p>
+                      {row.fileName ? <small>{String(row.fileName)}</small> : null}
+                      {permissions.includes('content.manage') ? (
+                        <div className="section-actions">
+                          <button className="text-button" onClick={() => editContent(row)}>
+                            {messages.admin.content.edit}
+                          </button>
+                          <button
+                            className="text-button"
+                            disabled={busyId === id}
+                            onClick={() =>
+                              void setContentPublication(
+                                row,
+                                status === 'published' || status === 'archived'
+                                  ? 'draft'
+                                  : 'published',
+                              )
+                            }
+                          >
+                            {status === 'published'
+                              ? messages.admin.content.unpublish
+                              : status === 'archived'
+                                ? messages.admin.content.restore
+                                : messages.admin.content.publish}
+                          </button>
+                          {status !== 'archived' ? (
+                            <button
+                              className="text-button"
+                              disabled={busyId === id}
+                              onClick={() => void setContentPublication(row, 'archived')}
+                            >
+                              {messages.admin.content.archive}
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : null}
+            {!permissions.includes('content.manage') ? (
+              <p className="muted">{messages.admin.content.readOnly}</p>
+            ) : null}
+          </section>
           {permissions.includes('content.manage') ? (
-            <form className="form" onSubmit={publishNotice}>
+            <form className="form card" onSubmit={publishNotice}>
+              <div className="section-heading">
+                <h2>{messages.admin.content.editorTitle}</h2>
+                {editingContentId ? (
+                  <button className="text-button" type="button" onClick={resetContentEditor}>
+                    {messages.admin.content.cancelEdit}
+                  </button>
+                ) : null}
+              </div>
               <label className="field">
-                <span>Notice title</span>
+                <span>{messages.admin.content.type}</span>
+                <select
+                  value={contentType}
+                  disabled={Boolean(editingContentId)}
+                  onChange={(event) => setContentType(event.target.value as typeof contentType)}
+                >
+                  <option value="announcement">{messages.admin.content.announcement}</option>
+                  <option value="lesson">{messages.admin.content.lesson}</option>
+                  <option value="marketing">{messages.admin.content.marketing}</option>
+                </select>
+              </label>
+              <label className="field">
+                <span>{messages.admin.content.titleField}</span>
                 <input
                   value={noticeTitle}
                   onChange={(event) => setNoticeTitle(event.target.value)}
@@ -844,21 +1006,47 @@ export function AdminWorkspace({ view }: { view: string }) {
                 />
               </label>
               <label className="field">
-                <span>Message</span>
+                <span>{messages.admin.content.body}</span>
                 <textarea
                   value={noticeBody}
                   onChange={(event) => setNoticeBody(event.target.value)}
-                  maxLength={1000}
+                  maxLength={2000}
+                  rows={5}
                   required
                 />
               </label>
-              <button className="button">Publish notice</button>
+              {contentType === 'marketing' ? (
+                <label className="field">
+                  <span>{messages.admin.content.fileName}</span>
+                  <input
+                    value={contentFileName}
+                    onChange={(event) => setContentFileName(event.target.value)}
+                    maxLength={100}
+                    placeholder={messages.admin.content.fileNamePlaceholder}
+                  />
+                </label>
+              ) : null}
+              <label className="field">
+                <span>{messages.admin.content.status}</span>
+                <select
+                  value={contentStatus}
+                  onChange={(event) => setContentStatus(event.target.value as typeof contentStatus)}
+                >
+                  <option value="draft">{messages.admin.content.draft}</option>
+                  <option value="published">{messages.admin.content.published}</option>
+                  <option value="archived">{messages.admin.content.archived}</option>
+                </select>
+              </label>
+              <button className="button" disabled={contentSaving}>
+                {contentSaving
+                  ? messages.admin.content.saving
+                  : editingContentId
+                    ? messages.admin.content.save
+                    : messages.admin.content.create}
+              </button>
             </form>
-          ) : (
-            <p className="muted">Your role has read-only access to partner notices.</p>
-          )}
-          <Table rows={rows} columns={['title', 'body', 'status', 'createdAt']} />
-        </section>
+          ) : null}
+        </>
       ) : null}
       {view === 'settings' ? (
         <>

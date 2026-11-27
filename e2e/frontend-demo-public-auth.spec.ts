@@ -393,7 +393,7 @@ test('partner manages leads, learning, invoices, and public lead capture', async
     if (index > 0) await card.getByRole('button', { name: 'Mark complete' }).click();
     for (const answer of quizAnswers[index]!) await card.getByLabel(answer).check();
     await card.getByRole('button', { name: 'Submit quiz' }).click();
-    await expect(page.getByRole('status')).toContainText('Passed');
+    await expect(page.getByRole('status').filter({ hasText: /Passed/ })).toBeVisible();
   }
   await page.getByRole('button', { name: 'Issue completion certificate' }).click();
   await expect(page.getByRole('region', { name: 'Completion certificate' })).toBeVisible();
@@ -1062,4 +1062,61 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await expect(page.getByText('Role assignment saved.', { exact: true })).toBeVisible();
   await userRow.getByRole('button', { name: 'Disable' }).click();
   await expect(userRow).toContainText('Disabled');
+});
+
+test('A12 admins edit learning, publish marketing and announcements, and partners consume them', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  });
+  await page.goto('/admin/content');
+  await expect(
+    page.getByRole('heading', { name: 'Learning and marketing content', level: 1 }),
+  ).toBeVisible();
+
+  const lesson = page.locator('.growth-card').filter({ hasText: 'First customer conversation' });
+  await lesson.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Title', { exact: true }).fill('A12 Customer conversation essentials');
+  await page.getByLabel('Lesson text or download copy').fill('Record customer needs and consent.');
+  await page.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Content changes saved.', { exact: true })).toBeVisible();
+
+  await page.getByLabel('Content type').selectOption('announcement');
+  await page.getByLabel('Title', { exact: true }).fill('A12 Partner Notice');
+  await page
+    .getByLabel('Lesson text or download copy')
+    .fill('Updated training materials are available.');
+  await page.getByRole('button', { name: 'Save content' }).click();
+  await expect(page.getByText('Content created.', { exact: true })).toBeVisible();
+
+  await page.getByLabel('Content type').selectOption('marketing');
+  await page.getByLabel('Title', { exact: true }).fill('A12 Outreach Pack');
+  await page
+    .getByLabel('Lesson text or download copy')
+    .fill('A reviewed message for local customers.');
+  await page.getByLabel('Download filename').fill('a12-outreach-pack.txt');
+  await page.getByLabel('Publication status').selectOption('draft');
+  await page.getByRole('button', { name: 'Save content' }).click();
+  await expect(page.getByText('Content created.', { exact: true })).toBeVisible();
+  const draft = page.locator('.growth-card').filter({ hasText: 'A12 Outreach Pack' });
+  await draft.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByText('Publication status updated.', { exact: true })).toBeVisible();
+
+  await page.evaluate(() =>
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002'),
+  );
+  await page.goto('/partner/learn');
+  await expect(
+    page.getByRole('heading', { name: 'A12 Customer conversation essentials' }),
+  ).toBeVisible();
+  const asset = page.locator('.growth-resource').filter({ hasText: 'A12 Outreach Pack' });
+  await expect(asset).toBeVisible();
+  const download = page.waitForEvent('download');
+  await asset.getByRole('button', { name: 'Download copy' }).click();
+  expect((await download).suggestedFilename()).toBe('a12-outreach-pack.txt');
+  await page.goto('/partner/notices');
+  await expect(page.getByText('A12 Partner Notice')).toBeVisible();
 });

@@ -23,7 +23,7 @@ const links = {
     { href: '/admin/payouts', label: 'Payouts', permission: 'payouts.read' },
     { href: '/admin/tickets', label: 'Tickets', permission: 'tickets.read' },
     { href: '/admin/reports', label: 'Reports', permission: 'reports.read' },
-    { href: '/admin/content', label: 'Content', permission: 'content.read' },
+    { href: '/admin/content', label: 'Content', permission: 'content.manage' },
     { href: '/admin/users', label: 'Users', permission: 'admin_users.read' },
     { href: '/admin/roles', label: 'Roles', permission: 'roles.read' },
     { href: '/admin/audit', label: 'Audit log', permission: 'audit.read' },

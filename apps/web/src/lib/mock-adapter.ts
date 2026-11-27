@@ -170,8 +170,7 @@ function requiredPermission(path: string, method: string): string | null {
   if (path === '/v1/services' && method === 'GET') return null;
   if (path.startsWith('/v1/services')) return 'services.read';
   if (path.startsWith('/v1/admin/reports')) return 'reports.read';
-  if (path.startsWith('/v1/admin/content'))
-    return method === 'GET' ? 'content.read' : 'content.manage';
+  if (path.startsWith('/v1/admin/content')) return 'content.manage';
   if (path.startsWith('/v1/admin/settings'))
     return method === 'GET' ? 'settings.read' : 'settings.manage';
   if (path.startsWith('/v1/admin') || path.startsWith('/v1/partner')) return 'identity.me';
@@ -1354,16 +1353,37 @@ export async function mockApiFetch(
   if (path === '/v1/admin/content' && method === 'GET')
     return json({ items: readMockData().content });
   if (path === '/v1/admin/content' && method === 'POST') {
-    const notice = {
-      id: BigInt(Date.now()).toString(16).padStart(24, '0'),
-      title: String(body.title ?? '').slice(0, 100),
-      body: String(body.body ?? '').slice(0, 1000),
-      status: 'published',
+    const normalized = normalizeContentInput(body);
+    if (!normalized)
+      return json({ message: 'Enter a title and content with a supported type and status.' }, 400);
+    const item: MockContentRecord = {
+      ...normalized,
+      id: BigInt(Date.now() + Math.floor(Math.random() * 1000))
+        .toString(16)
+        .padStart(24, '0'),
       createdAt: new Date().toISOString(),
     };
-    updateMockData((data) => ({ ...data, content: [notice, ...data.content] }));
-    writeAudit('content.notice_published', 'notice', notice.id);
-    return json({ notice }, 201);
+    updateMockData((data) => ({ ...data, content: [item, ...data.content] }));
+    writeAudit('content.created', item.type, item.id);
+    if (item.type === 'announcement' && item.status === 'published')
+      writeAudit('content.notice_published', 'notice', item.id);
+    return json({ item, notice: item }, 201);
+  }
+  const contentItemMatch = /^\/v1\/admin\/content\/([^/]+)$/.exec(path);
+  if (contentItemMatch && method === 'PUT') {
+    const id = contentItemMatch[1]!;
+    const current = readMockData().content.find((item) => item.id === id);
+    if (!current) return json({ message: 'Content item not found.' }, 404);
+    const normalized = normalizeContentInput({ ...current, ...body, type: current.type });
+    if (!normalized)
+      return json({ message: 'Enter a title and content with a supported type and status.' }, 400);
+    const item: MockContentRecord = { ...current, ...normalized };
+    updateMockData((data) => ({
+      ...data,
+      content: data.content.map((record) => (record.id === id ? item : record)),
+    }));
+    writeAudit('content.updated', item.type, id);
+    return json({ item });
   }
   if (path === '/v1/admin/settings' && method === 'GET')
     return json({ settings: readMockData().settings });
@@ -2457,8 +2477,18 @@ export async function mockApiFetch(
       items,
     });
   }
+  if (path === '/v1/partner/learning/content' && method === 'GET')
+    return json({
+      items: readMockData().content.filter(
+        (item) => item.status === 'published' && ['lesson', 'marketing'].includes(item.type ?? ''),
+      ),
+    });
   if (path === '/v1/partner/notices' && method === 'GET')
-    return json({ items: readMockData().content.filter((item) => item.status === 'published') });
+    return json({
+      items: readMockData().content.filter(
+        (item) => item.status === 'published' && (item.type ?? 'announcement') === 'announcement',
+      ),
+    });
   if (path === '/v1/partner/invoice-clients' && method === 'GET') {
     const partnerId = currentDemoUser()?.partner?.id;
     const items = readMockData().invoiceClients.filter((client) => client.partnerId === partnerId);
@@ -3282,6 +3312,56 @@ type MockKycDocument = {
   expiresAt: string | null;
   createdAt: string;
 };
+type MockContentRecord = {
+  id: string;
+  type: 'announcement' | 'lesson' | 'marketing';
+  title: string;
+  body: string;
+  status: 'draft' | 'published' | 'archived';
+  createdAt: string;
+  courseId?: string;
+  fileName?: string;
+};
+function normalizeContentInput(
+  input: Record<string, unknown>,
+): Omit<MockContentRecord, 'id' | 'createdAt'> | undefined {
+  const type = String(input.type ?? 'announcement');
+  const status = String(input.status ?? 'published');
+  const title = String(input.title ?? '').trim();
+  const body = String(input.body ?? '').trim();
+  if (
+    !['announcement', 'lesson', 'marketing'].includes(type) ||
+    !['draft', 'published', 'archived'].includes(status) ||
+    !title ||
+    title.length > 100 ||
+    !body ||
+    body.length > 2000
+  )
+    return undefined;
+  const item: Omit<MockContentRecord, 'id' | 'createdAt'> = {
+    type: type as MockContentRecord['type'],
+    title,
+    body,
+    status: status as MockContentRecord['status'],
+  };
+  const courseId = String(input.courseId ?? '').trim();
+  const fileName = String(input.fileName ?? '').trim();
+  if (type === 'lesson' && courseId) item.courseId = courseId;
+  if (type === 'marketing') {
+    const generated = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'resource'}.txt`;
+    item.fileName = (fileName || generated).replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
+  }
+  return item;
+}
+function mergeContentRecords(
+  stored: MockContentRecord[] | undefined,
+  seeded: MockContentRecord[],
+): MockContentRecord[] {
+  if (!stored) return seeded;
+  const records = stored.map((item) => ({ ...item, type: item.type ?? 'announcement' }));
+  const recordIds = new Set(records.map((item) => item.id));
+  return [...records, ...seeded.filter((item) => !recordIds.has(item.id))];
+}
 function readMockData(): MockData {
   if (typeof window === 'undefined') return initialMockData();
   try {
@@ -3309,6 +3389,7 @@ function readMockData(): MockData {
             },
           },
           adminUsers: stored.adminUsers ?? seeded.adminUsers,
+          content: mergeContentRecords(stored.content, seeded.content),
           tickets: (stored.tickets ?? seeded.tickets).map((ticket) => ({
             ...ticket,
             messages: Array.isArray(ticket.messages) ? ticket.messages : [],
@@ -3537,22 +3618,7 @@ function initialMockData() {
     ] as InvoiceClientRecord[],
     toolInvoices: [] as PartnerToolInvoiceRecord[],
     learningProgress: [] as LearningProgressRecord[],
-    content: [
-      {
-        id: '64a900000000000000000001',
-        title: 'Welcome to the partner network',
-        body: 'Your local service desk is ready for new customer requests.',
-        status: 'published',
-        createdAt: '2026-11-20T10:00:00.000Z',
-      },
-      {
-        id: '64a900000000000000000002',
-        title: 'November settlement window',
-        body: 'Submit eligible payout requests before the monthly review closes.',
-        status: 'published',
-        createdAt: '2026-11-18T10:00:00.000Z',
-      },
-    ],
+    content: createSeedContent(),
     settings: {
       gstin: '27AABCS1234F1Z5',
       gstRateBps: 1800,
@@ -3612,6 +3678,46 @@ function initialMockData() {
       createdAt: '2026-11-20T10:00:00.000Z',
     })) as MockKycDocument[],
   };
+}
+
+function createSeedContent(): MockContentRecord[] {
+  const createdAt = '2026-11-20T10:00:00.000Z';
+  return [
+    {
+      id: '64a900000000000000000001',
+      type: 'announcement',
+      title: 'Welcome to the partner network',
+      body: 'Your local service desk is ready for new customer requests.',
+      status: 'published',
+      createdAt,
+    },
+    {
+      id: '64a900000000000000000002',
+      type: 'announcement',
+      title: 'November settlement window',
+      body: 'Submit eligible payout requests before the monthly review closes.',
+      status: 'published',
+      createdAt: '2026-11-18T10:00:00.000Z',
+    },
+    ...messages.partnerGrowth.learning.lessons.map((lesson) => ({
+      id: `learning-${lesson.id}`,
+      type: 'lesson' as const,
+      courseId: lesson.id,
+      title: lesson.title,
+      body: lesson.detail,
+      status: 'published' as const,
+      createdAt,
+    })),
+    ...messages.partnerGrowth.learning.marketing.map((asset) => ({
+      id: `marketing-${asset.file}`,
+      type: 'marketing' as const,
+      title: asset.title,
+      body: asset.copy,
+      fileName: asset.file,
+      status: 'published' as const,
+      createdAt,
+    })),
+  ];
 }
 
 function createServiceForm(service: DemoServiceRecord): MockServiceForm {

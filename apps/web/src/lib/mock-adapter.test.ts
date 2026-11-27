@@ -1056,6 +1056,117 @@ test('admin workspace mock endpoints expose operations data and persist audited 
   );
 });
 
+test('A12 admins can manage seeded learning, marketing, and announcement content consumed by partners', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const initial = (await call('/admin/content')).body as {
+    items: Array<{
+      id: string;
+      type: string;
+      title: string;
+      body: string;
+      status: string;
+      courseId?: string;
+      fileName?: string;
+    }>;
+  };
+  assert.ok(initial.items.some((item) => item.type === 'lesson' && item.courseId === 'onboarding'));
+  assert.ok(initial.items.some((item) => item.type === 'marketing'));
+  assert.ok(initial.items.some((item) => item.type === 'announcement'));
+  const lesson = initial.items.find(
+    (item) => item.type === 'lesson' && item.courseId === 'onboarding',
+  )!;
+  assert.equal(
+    (
+      await call(`/admin/content/${lesson.id}`, 'PUT', {
+        title: 'Partner conversation basics',
+        body: 'Capture customer needs and consent before follow-up.',
+        status: 'published',
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await call('/admin/content', 'POST', {
+        type: 'announcement',
+        title: '   ',
+        body: 'Missing a title.',
+      })
+    ).status,
+    400,
+  );
+
+  const created = await call('/admin/content', 'POST', {
+    type: 'marketing',
+    title: 'A12 Outreach Card',
+    body: 'A clear partner approved message.',
+    fileName: 'a12-outreach.txt',
+    status: 'draft',
+  });
+  assert.equal(created.status, 201);
+  const newItem = (created.body as { item: { id: string; type: string; status: string } }).item;
+  assert.equal(newItem.type, 'marketing');
+  assert.equal(newItem.status, 'draft');
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const draftContent = (await call('/partner/learning/content')).body as {
+    items: Array<{ id: string }>;
+  };
+  assert.ok(!draftContent.items.some((item) => item.id === newItem.id));
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+
+  assert.equal(
+    (
+      await call(`/admin/content/${newItem.id}`, 'PUT', {
+        title: 'A12 Approved Outreach Card',
+        body: 'Use this reviewed message with customers.',
+        fileName: 'a12-approved-outreach.txt',
+        status: 'published',
+      })
+    ).status,
+    200,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const partnerContent = await call('/partner/learning/content');
+  assert.equal(partnerContent.status, 200);
+  const published = (partnerContent.body as { items: Array<{ id: string; title: string }> }).items;
+  assert.ok(published.some((item) => item.id === newItem.id));
+  assert.ok(published.some((item) => item.title === 'Partner conversation basics'));
+  assert.ok(!published.some((item) => item.title === 'November settlement window'));
+
+  assert.equal(
+    (
+      await call('/admin/content', 'POST', {
+        type: 'announcement',
+        title: 'No access',
+        body: 'Partner cannot publish admin content.',
+      })
+    ).status,
+    403,
+  );
+  assert.equal((await call('/admin/content')).status, 403);
+  assert.equal(
+    (
+      await call(`/admin/content/${newItem.id}`, 'PUT', {
+        title: '',
+        body: '',
+        status: 'published',
+      })
+    ).status,
+    403,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const audit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string }>;
+  };
+  assert.ok(
+    audit.items.some((item) => item.action === 'content.created' && item.entityId === newItem.id),
+  );
+  assert.ok(
+    audit.items.some((item) => item.action === 'content.updated' && item.entityId === newItem.id),
+  );
+});
+
 test('admin catalogue, commission, support, payout, and private order document actions persist and audit', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
   const services = (await call('/services')).body as { items: Array<{ _id: string }> };

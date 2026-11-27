@@ -265,6 +265,13 @@ svg {
   align-items: flex-start;
   gap: 12px;
 }
+.section-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: auto;
+}
 .growth-card h2,
 .growth-card h3,
 .growth-resource h3 {

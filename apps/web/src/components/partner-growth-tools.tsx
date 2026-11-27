@@ -9,6 +9,15 @@ import { PageHeading } from './app-shell';
 
 type Row = Record<string, unknown> & { id?: string; _id?: string };
 type QuizScore = { lessonId: string; score: number; passed: boolean };
+type LearningContentItem = {
+  id: string;
+  type: 'lesson' | 'marketing';
+  title: string;
+  body: string;
+  status: string;
+  courseId?: string;
+  fileName?: string;
+};
 type View = 'leads' | 'learning' | 'invoice' | 'lead-pages';
 
 const copy = messages.partnerGrowth;
@@ -26,6 +35,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
   const [quizScores, setQuizScores] = useState<QuizScore[]>([]);
   const [certificateAvailable, setCertificateAvailable] = useState(false);
   const [certificateIssuedAt, setCertificateIssuedAt] = useState('');
+  const [learningContent, setLearningContent] = useState<LearningContentItem[]>([]);
   const [clients, setClients] = useState<Row[]>([]);
   const [invoices, setInvoices] = useState<Row[]>([]);
   const [selectedClientId, setSelectedClientId] = useState('');
@@ -33,6 +43,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [loading, setLoading] = useState(false);
+  const [learningLoading, setLearningLoading] = useState(false);
   const [subtotal, setSubtotal] = useState(copy.invoice.defaultSubtotal);
   const [rate, setRate] = useState(copy.invoice.defaultRate);
   const [description, setDescription] = useState(copy.invoice.defaultDescription);
@@ -47,23 +58,28 @@ export function PartnerGrowthTools({ view }: { view: View }) {
   const refresh = useCallback(async () => {
     setError('');
     if (view === 'leads') setLoading(true);
+    if (view === 'learning') setLearningLoading(true);
     try {
       if (view === 'leads' || view === 'lead-pages') {
         const result = await apiGet<{ items: Row[] }>(`/v1/partner/${view}`);
         setRows(result.items);
       }
       if (view === 'learning') {
-        const result = await apiGet<{
-          userId: string;
-          completed: string[];
-          quizScores: QuizScore[];
-          certificateAvailable: boolean;
-          certificateIssuedAt: string | null;
-        }>('/v1/partner/learning/progress');
+        const [result, contentResult] = await Promise.all([
+          apiGet<{
+            userId: string;
+            completed: string[];
+            quizScores: QuizScore[];
+            certificateAvailable: boolean;
+            certificateIssuedAt: string | null;
+          }>('/v1/partner/learning/progress'),
+          apiGet<{ items: LearningContentItem[] }>('/v1/partner/learning/content'),
+        ]);
         setCompleted(result.completed);
         setQuizScores(result.quizScores);
         setCertificateAvailable(result.certificateAvailable);
         setCertificateIssuedAt(result.certificateIssuedAt ?? '');
+        setLearningContent(contentResult.items);
       }
       if (view === 'invoice') {
         const [clientResult, invoiceResult] = await Promise.all([
@@ -79,6 +95,7 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       setError(cause instanceof Error ? cause.message : copy.messages.loadError);
     } finally {
       if (view === 'leads') setLoading(false);
+      if (view === 'learning') setLearningLoading(false);
     }
   }, [selectedClientId, view]);
 
@@ -337,6 +354,18 @@ export function PartnerGrowthTools({ view }: { view: View }) {
   }
 
   const config = views[view];
+  const managedLessons = learningContent.filter((item) => item.type === 'lesson');
+  const managedLessonsByCourse = new Map(
+    managedLessons.filter((item) => item.courseId).map((item) => [item.courseId, item]),
+  );
+  const learningLessons = lessons
+    .map((lesson) => {
+      const managed = managedLessonsByCourse.get(lesson.id);
+      return managed ? { ...lesson, title: managed.title, detail: managed.body } : undefined;
+    })
+    .filter((lesson): lesson is (typeof lessons)[number] => Boolean(lesson));
+  const supplementalLessons = managedLessons.filter((item) => !item.courseId);
+  const marketingAssets = learningContent.filter((item) => item.type === 'marketing');
   return (
     <main className="portal admin-page">
       <PageHeading
@@ -349,9 +378,9 @@ export function PartnerGrowthTools({ view }: { view: View }) {
       {error ? (
         <div className="error" role="alert">
           <span>{error}</span>{' '}
-          {view === 'leads' ? (
+          {view === 'leads' || view === 'learning' ? (
             <button className="text-button" onClick={() => void refresh()}>
-              {copy.labels.retry}
+              {view === 'learning' ? copy.labels.retryLearning : copy.labels.retry}
             </button>
           ) : null}
         </div>
@@ -496,22 +525,25 @@ export function PartnerGrowthTools({ view }: { view: View }) {
 
       {view === 'learning' ? (
         <>
+          {learningLoading ? <p role="status">{copy.labels.loadingLearning}</p> : null}
           <section className="partner-summary-grid">
             <article className="card">
               <span>{copy.labels.learningPath}</span>
               <strong>
-                {completed.length} / {lessons.length}
+                {completed.length} / {learningLessons.length}
               </strong>
               <small>{copy.labels.completedByUser}</small>
             </article>
             <article className="card">
               <span>{copy.labels.marketingKit}</span>
-              <strong>{copy.labels.resources}</strong>
+              <strong>
+                {copy.labels.resourceCount.replace('{count}', String(marketingAssets.length))}
+              </strong>
               <small>{copy.labels.readyResources}</small>
             </article>
           </section>
           <section className="partner-growth-grid">
-            {lessons.map((lesson, index) => (
+            {learningLessons.map((lesson, index) => (
               <article className="card growth-card" key={lesson.id}>
                 <span className="eyebrow">
                   {copy.labels.module.replace('{number}', String(index + 1))}
@@ -578,6 +610,22 @@ export function PartnerGrowthTools({ view }: { view: View }) {
               </article>
             ))}
           </section>
+          {learningLessons.length === 0 && !learningLoading ? (
+            <div className="empty-state">{copy.labels.emptyLearning}</div>
+          ) : null}
+          {supplementalLessons.length ? (
+            <section className="card">
+              <h2>{copy.labels.learningLibrary}</h2>
+              <div className="partner-growth-grid">
+                {supplementalLessons.map((lesson) => (
+                  <article className="growth-resource" key={lesson.id}>
+                    <h3>{lesson.title}</h3>
+                    <p>{lesson.body}</p>
+                  </article>
+                ))}
+              </div>
+            </section>
+          ) : null}
           {certificateAvailable && !certificateIssuedAt ? (
             <button className="button" onClick={() => void issueCertificate()}>
               {copy.actions.issueCertificate}
@@ -608,18 +656,21 @@ export function PartnerGrowthTools({ view }: { view: View }) {
               </div>
             </div>
             <div className="partner-growth-grid">
-              {copy.learning.marketing.map((asset) => (
-                <article className="growth-resource" key={asset.file}>
+              {marketingAssets.map((asset) => (
+                <article className="growth-resource" key={asset.id}>
                   <h3>{asset.title}</h3>
-                  <p>{asset.description}</p>
+                  <p>{asset.body}</p>
                   <button
                     className="text-button"
-                    onClick={() => downloadAsset(asset.file, asset.copy)}
+                    onClick={() => downloadAsset(asset.fileName ?? `${asset.id}.txt`, asset.body)}
                   >
                     {copy.actions.downloadCopy}
                   </button>
                 </article>
               ))}
+              {marketingAssets.length === 0 ? (
+                <p className="empty-state">{copy.labels.emptyMarketing}</p>
+              ) : null}
             </div>
           </section>
         </>
