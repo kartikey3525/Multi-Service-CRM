@@ -31,6 +31,7 @@ export function PublicShell({ children }: { children: ReactNode }) {
             <Link href="/services">{messages.shell.publicServices}</Link>
             <Link href="/plans">{messages.shell.publicPlans}</Link>
             <Link href="/apply">{messages.shell.publicApply}</Link>
+            <Link href="/income-calculator">{messages.shell.incomeCalculator}</Link>
             <Link href="/order-status">{messages.shell.trackOrder}</Link>
           </nav>
           <div className="header-actions">
@@ -46,6 +47,14 @@ export function PublicShell({ children }: { children: ReactNode }) {
         <div className="site-footer-inner">
           <Brand href="/" />
           <p>{messages.shell.footerLine}</p>
+          <nav
+            className="footer-legal-links"
+            aria-label={messages.publicSite.legal.navigationLabel}
+          >
+            <Link href="/terms">{messages.publicSite.legal.termsTitle}</Link>
+            <Link href="/privacy">{messages.publicSite.legal.privacyTitle}</Link>
+            <Link href="/refunds">{messages.publicSite.legal.refundsTitle}</Link>
+          </nav>
           <a href={`mailto:${brand.supportEmail}`}>{messages.shell.support}</a>
         </div>
       </footer>

@@ -92,9 +92,9 @@ export function PublicApplicationStatus() {
   );
 }
 
-export function PublicOrderStatus() {
+export function PublicOrderStatus({ initialToken }: { initialToken?: string } = {}) {
   const query = useSearchParams();
-  const [token, setToken] = useState(query.get('token') ?? '');
+  const [token, setToken] = useState(initialToken ?? query.get('token') ?? '');
   const [result, setResult] = useState<OrderState | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -115,9 +115,12 @@ export function PublicOrderStatus() {
     }
   }
   useEffect(() => {
-    const value = query.get('token');
-    if (value) void lookup(value);
-  }, [query]);
+    const value = initialToken ?? query.get('token');
+    if (value) {
+      setToken(value);
+      void lookup(value);
+    }
+  }, [query, initialToken]);
   return (
     <main className="portal public-status-page">
       <section className="card">

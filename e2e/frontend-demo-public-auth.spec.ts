@@ -6,11 +6,16 @@ import { expect, test } from '@playwright/test';
 const routeScreens = [
   { path: '/', image: 'public-home' },
   { path: '/services', image: 'public-services' },
+  { path: '/income-calculator', image: 'public-income-calculator' },
   { path: '/plans', image: 'public-plans' },
   { path: '/apply', image: 'public-application' },
   { path: '/apply/verify?token=demo-token' },
   { path: '/apply/status?token=64a200000000000000000001' },
   { path: '/order-status?token=demo-order-650000000000000000000001' },
+  { path: '/status/demo-order-650000000000000000000001', image: 'public-order-status' },
+  { path: '/terms', image: 'public-terms' },
+  { path: '/privacy', image: 'public-privacy' },
+  { path: '/refunds', image: 'public-refunds' },
   { path: '/change-password?forced=1' },
   { path: '/login', image: 'partner-login' },
   { path: '/forgot-password' },
@@ -472,6 +477,57 @@ test('partner can invite a lower-tier partner after the async form save', async 
   ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(form.getByLabel('Business name')).toBeEmpty();
+});
+
+test('A14 public routes expose an estimate, secure order tracking, legal drafts, and separate auth errors', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: /Your local business/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Income estimate' }).click();
+  await expect(page).toHaveURL(/\/income-calculator$/);
+  await page.getByLabel('Partner tier').selectOption('retailer');
+  await page.getByLabel('Completed orders per month').fill('10');
+  await page.getByLabel('Average order value (₹)').fill('10000.00');
+  await page.getByRole('button', { name: 'Calculate estimate' }).click();
+  await expect(page.getByRole('region', { name: 'Illustrative income estimate' })).toContainText(
+    '₹2,000.00',
+  );
+  await expect(page.getByText(/estimate only/i)).toBeVisible();
+
+  await page.goto('/status/demo-order-650000000000000000000001');
+  await expect(page.getByRole('heading', { name: 'Track a service request' })).toBeVisible();
+  await expect(page.getByText('SN-26-10501')).toBeVisible();
+  await expect(page.getByRole('list')).toBeVisible();
+  await page.goto('/status/invalid-order-token');
+  await expect(page.locator('main [role="alert"]')).toContainText('invalid or expired');
+
+  for (const [path, heading] of [
+    ['/terms', 'Terms of service'],
+    ['/privacy', 'Privacy notice'],
+    ['/refunds', 'Refund policy'],
+  ]) {
+    await page.goto(path);
+    await expect(page.getByRole('heading', { name: heading })).toBeVisible();
+    await expect(page.getByText(/owner-approved legal text is pending/i)).toBeVisible();
+  }
+
+  await page.goto('/login');
+  await page.getByLabel('Email address').fill('not-a-demo-user@example.invalid');
+  await page.getByLabel('Password').fill('invalid-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('form [role="alert"]')).toContainText('Use one of the demo accounts');
+
+  await page.goto('/admin/login');
+  await expect(page.getByText('Administrator access uses an authenticator check.')).toBeVisible();
+  await page.getByLabel('Email address').fill('not-an-admin@example.invalid');
+  await page.getByLabel('Password').fill('invalid-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.locator('form [role="alert"]')).toContainText('Use one of the demo accounts');
 });
 
 test('A13 partner can edit staff access, review network performance, and manage profile settings', async ({

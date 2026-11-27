@@ -398,6 +398,14 @@ export async function mockApiFetch(
         .map((event) => ({ status: event.toStatus, date: event.createdAt, note: event.note })),
     });
   }
+  if (path === '/v1/public/income-calculator') {
+    if (method !== 'GET') return json({ message: 'Method not allowed.' }, 405);
+    const defaults = readMockData().commissionRules.filter(
+      (rule) => !rule.serviceId && !rule.planId && rule.uplineLevel === undefined,
+    );
+    const rates = Object.fromEntries(defaults.map((rule) => [rule.tier, rule.basisPoints]));
+    return json({ rates });
+  }
   if (path === '/v1/public/applications' && method === 'POST') {
     const applicantName = String(body.applicantName ?? '').trim();
     const email = String(body.email ?? '')

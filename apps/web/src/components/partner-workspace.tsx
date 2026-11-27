@@ -775,10 +775,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
                         Respond to query
                       </a>
                     ) : (
-                      <a
-                        className="text-button"
-                        href={`/order-status?token=demo-order-${String(row._id)}`}
-                      >
+                      <a className="text-button" href={`/status/demo-order-${String(row._id)}`}>
                         Track
                       </a>
                     )}

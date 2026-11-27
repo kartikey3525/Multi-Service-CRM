@@ -1761,6 +1761,14 @@ test('A13 team permissions can be edited only by the owning partner manager', as
   );
 });
 
+test('A14 public calculator returns only seeded tier-level illustrative rates without sign-in', async () => {
+  const response = await call('/public/income-calculator');
+  assert.equal(response.status, 200);
+  const rates = (response.body as { rates: Record<string, number> }).rates;
+  assert.deepEqual(rates, { master_distributor: 600, distributor: 350, retailer: 200 });
+  assert.equal((await call('/public/income-calculator', 'POST', {})).status, 405);
+});
+
 test('partner leads, learning progress, and lead pages persist with permission, scope, and audit checks', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
 

@@ -41,6 +41,8 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - `/` public home page.
 - `/partner` and `/admin` portal entry points.
 - `/login` partner sign-in placeholder and `/admin/login` separate admin sign-in placeholder.
+- `/income-calculator` reads the public tier-default rates from the mock adapter and estimates monthly commission from completed order count and average order value using integer-paise Money. The result is clearly illustrative and excludes service/plan/upline overrides, tax, refunds, and payout thresholds.
+- `/status/[token]` renders an account-free order tracking page for a private tracking token; newly generated demo tracking links use this route. `/order-status` remains a manual token-entry page. `/terms`, `/privacy`, and `/refunds` are reachable legal draft pages whose owner-approved text is pending; their placeholder copy is not a published legal policy.
 
 ## Client demo run sheet
 

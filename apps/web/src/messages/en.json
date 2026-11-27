@@ -8,6 +8,7 @@
     "publicApply": "Become a partner",
     "trackOrder": "Track a service",
     "signIn": "Sign in",
+    "incomeCalculator": "Income estimate",
     "backHome": "Back to home",
     "publicSite": "Public site",
     "operations": "Operations",
@@ -20,6 +21,38 @@
     "resetDemo": "Reset demo data"
   },
   "publicSite": {
+    "incomeCalculator": {
+      "title": "Partner income calculator",
+      "description": "Explore an illustrative monthly commission estimate using demo tier defaults.",
+      "tier": "Partner tier",
+      "tiers": {
+        "retailer": "Retailer",
+        "distributor": "Distributor",
+        "master_distributor": "Master distributor"
+      },
+      "completedOrders": "Completed orders per month",
+      "averageOrderValue": "Average order value (₹)",
+      "calculate": "Calculate estimate",
+      "loading": "Loading illustrative commission rates…",
+      "retry": "Retry loading calculator",
+      "error": "Could not load the estimate assumptions.",
+      "empty": "Enter completed monthly orders and an average order value to see an estimate.",
+      "resultTitle": "Illustrative income estimate",
+      "monthly": "Estimated monthly commission",
+      "rate": "Illustrative tier rate",
+      "calculation": "{orders} completed orders × {amount} average value",
+      "estimateOnly": "Estimate only. Actual commissions depend on eligible completed orders and the applicable service, plan, tier, and upline rules. This is not a guarantee of income.",
+      "invalid": "Enter a whole number of completed orders and a valid non-negative rupee amount."
+    },
+    "legal": {
+      "termsTitle": "Terms of service",
+      "privacyTitle": "Privacy notice",
+      "refundsTitle": "Refund policy",
+      "navigationLabel": "Legal information",
+      "pending": "Owner-approved legal text is pending. This draft placeholder is not a published policy.",
+      "contact": "For questions while these pages are being prepared, contact support.",
+      "back": "Back to home"
+    },
     "home": {
       "eyebrow": "A better way to build local services",
       "title": "Your local business. Backed by a wider network.",
