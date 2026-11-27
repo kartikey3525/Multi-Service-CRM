@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { apiGet } from '../lib/api-client';
+import messages from '../messages/en.json';
 
 type PortalKind = 'admin' | 'partner';
 type UserAccess = { permissions: string[] };
@@ -37,7 +38,7 @@ const links = {
     { href: '/partner/payouts', label: 'Payouts', permission: 'payouts.read' },
     { href: '/partner/customers', label: 'Customers', permission: 'customers.read' },
     { href: '/partner/leads', label: 'Leads', permission: 'leads.read' },
-    { href: '/partner/tickets', label: 'Support', permission: 'tickets.read' },
+    { href: '/partner/support', label: messages.shell.support, permission: 'tickets.read' },
     { href: '/partner/notices', label: 'Notices', permission: 'content.read' },
     { href: '/partner/learn', label: 'Learning and kit', permission: 'content.read' },
     { href: '/partner/tools/invoice', label: 'Invoice builder', permission: 'identity.me' },

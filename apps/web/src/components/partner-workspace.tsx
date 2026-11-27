@@ -21,6 +21,7 @@ type CommissionSummary = {
 };
 type User = {
   name: string;
+  permissions?: string[];
   partner?: { id: string; tier: string; status: string; businessName: string };
 };
 const money = (value: unknown) =>
@@ -65,8 +66,8 @@ const viewConfig: Record<string, { title: string; description: string; endpoint?
     endpoint: '/v1/partner/customers',
   },
   tickets: {
-    title: 'Support',
-    description: 'Raise a request and follow up with the operations team.',
+    title: messages.partner.tickets.title,
+    description: messages.partner.tickets.description,
     endpoint: '/v1/partner/tickets',
   },
   notices: {
@@ -95,6 +96,11 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [customerLoading, setCustomerLoading] = useState(false);
+  const [ticketLoading, setTicketLoading] = useState(false);
+  const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
+  const [ticketDetail, setTicketDetail] = useState<{ ticket: Row; messages: Row[] }>();
+  const [ticketSearch, setTicketSearch] = useState('');
+  const [ticketStatus, setTicketStatus] = useState('all');
   const [customerDetailLoading, setCustomerDetailLoading] = useState(false);
   const [customerDetailError, setCustomerDetailError] = useState('');
   const [selectedCustomer, setSelectedCustomer] = useState<{
@@ -108,6 +114,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const refresh = useCallback(async () => {
     setError('');
     if (view === 'customers') setCustomerLoading(true);
+    if (view === 'tickets') setTicketLoading(true);
     if (view === 'commissions') setFinanceLoading(true);
     try {
       const identity = await apiGet<{ user: User }>('/v1/auth/me');
@@ -170,6 +177,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
     } finally {
       if (view === 'customers') setCustomerLoading(false);
+      if (view === 'tickets') setTicketLoading(false);
       if (view === 'commissions') setFinanceLoading(false);
     }
   }, [config, view]);
@@ -341,19 +349,63 @@ export function PartnerWorkspace({ view }: { view: string }) {
     event.preventDefault();
     const formElement = event.currentTarget;
     const form = new FormData(formElement);
+    setBusy(true);
     setError('');
     setNotice('');
     try {
-      await apiPost('/v1/partner/tickets', {
+      const result = await apiPost<{ ticket: Row }>('/v1/partner/tickets', {
         subject: form.get('subject'),
         category: form.get('category'),
         message: form.get('message'),
       });
-      setNotice('Support request created.');
+      setNotice(
+        messages.partner.tickets.created.replace('{number}', String(result.ticket.ticketNumber)),
+      );
       formElement.reset();
       await refresh();
+      const detail = await apiGet<{ ticket: Row; messages: Row[] }>(
+        `/v1/partner/tickets/${String(result.ticket._id)}`,
+      );
+      setTicketDetail(detail);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create support request.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function openTicket(row: Row) {
+    const id = String(row._id ?? '');
+    setTicketDetailLoading(true);
+    setError('');
+    try {
+      setTicketDetail(await apiGet<{ ticket: Row; messages: Row[] }>(`/v1/partner/tickets/${id}`));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.partner.tickets.detailError);
+    } finally {
+      setTicketDetailLoading(false);
+    }
+  }
+
+  async function replyToTicket(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const id = String(ticketDetail?.ticket._id ?? '');
+    if (!id) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await apiPost(`/v1/partner/tickets/${id}/messages`, { message: form.get('message') });
+      setNotice(messages.partner.tickets.replySent);
+      formElement.reset();
+      setTicketDetail(await apiGet<{ ticket: Row; messages: Row[] }>(`/v1/partner/tickets/${id}`));
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.partner.tickets.replyError);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -434,6 +486,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       : user?.partner?.tier === 'distributor'
         ? 'retailer'
         : undefined;
+  const canManageTickets = user?.permissions?.includes('tickets.manage') ?? false;
   return (
     <main className="portal admin-page">
       {view === 'dashboard' ? (
@@ -502,7 +555,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
               ['/partner/orders/new', 'Place an order'],
               ['/partner/wallet', 'Request a top-up'],
               ['/partner/customers', 'Add a customer'],
-              ['/partner/tickets', 'Contact support'],
+              ['/partner/support', messages.partner.tickets.nav],
             ].map(([href, text]) => (
               <a className="card" key={href} href={href}>
                 {text} <span aria-hidden="true">→</span>
@@ -522,9 +575,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
           {error ? (
             <p className="error" role="alert">
               {error}{' '}
-              {(view === 'commissions' || view === 'payouts') && (
+              {(view === 'commissions' || view === 'payouts' || view === 'tickets') && (
                 <button className="text-button" onClick={() => void refresh()}>
-                  Try again
+                  {view === 'tickets' ? messages.partner.tickets.retry : 'Try again'}
                 </button>
               )}
             </p>
@@ -860,35 +913,201 @@ export function PartnerWorkspace({ view }: { view: string }) {
           {view === 'tickets' ? (
             <>
               <section className="card">
-                <h2>Open a support request</h2>
-                <form className="form" onSubmit={createTicket}>
-                  <label className="field">
-                    <span>Subject</span>
-                    <input name="subject" maxLength={160} required />
-                  </label>
-                  <label className="field">
-                    <span>Category</span>
-                    <select name="category">
-                      <option value="payments">Payments</option>
-                      <option value="service">Service request</option>
-                      <option value="technical">Technical</option>
-                      <option value="account">Account</option>
-                    </select>
-                  </label>
-                  <label className="field">
-                    <span>Details</span>
-                    <textarea name="message" maxLength={2000} required />
-                  </label>
-                  <button className="button">Create ticket</button>
-                </form>
+                <div className="section-heading">
+                  <div>
+                    <h2>{messages.partner.tickets.newTitle}</h2>
+                    <p className="muted">{messages.partner.tickets.newDescription}</p>
+                  </div>
+                </div>
+                {canManageTickets ? (
+                  <form className="form" onSubmit={createTicket}>
+                    <label className="field">
+                      <span>{messages.partner.tickets.subject}</span>
+                      <input name="subject" minLength={3} maxLength={160} required />
+                    </label>
+                    <label className="field">
+                      <span>{messages.partner.tickets.category}</span>
+                      <select name="category">
+                        <option value="payments">
+                          {messages.partner.tickets.categories.payments}
+                        </option>
+                        <option value="service">
+                          {messages.partner.tickets.categories.service}
+                        </option>
+                        <option value="technical">
+                          {messages.partner.tickets.categories.technical}
+                        </option>
+                        <option value="account">
+                          {messages.partner.tickets.categories.account}
+                        </option>
+                      </select>
+                    </label>
+                    <label className="field">
+                      <span>{messages.partner.tickets.details}</span>
+                      <textarea name="message" minLength={1} maxLength={2000} required />
+                    </label>
+                    <button className="button" disabled={busy}>
+                      {busy ? messages.partner.tickets.sending : messages.partner.tickets.create}
+                    </button>
+                  </form>
+                ) : (
+                  <p className="muted">{messages.partner.tickets.readOnly}</p>
+                )}
               </section>
               <section className="card">
-                <h2>Recent support requests</h2>
-                <GenericTable
-                  rows={rows}
-                  columns={['ticketNumber', 'subject', 'priority', 'status', 'createdAt']}
-                />
+                <div className="section-heading">
+                  <div>
+                    <h2>{messages.partner.tickets.listTitle}</h2>
+                    <p className="muted">{messages.partner.tickets.listDescription}</p>
+                  </div>
+                </div>
+                <div className="form inline-form">
+                  <label className="field">
+                    <span>{messages.partner.tickets.search}</span>
+                    <input
+                      value={ticketSearch}
+                      onChange={(event) => setTicketSearch(event.target.value)}
+                    />
+                  </label>
+                  <label className="field">
+                    <span>{messages.partner.tickets.status}</span>
+                    <select
+                      value={ticketStatus}
+                      onChange={(event) => setTicketStatus(event.target.value)}
+                    >
+                      <option value="all">{messages.partner.tickets.allStatuses}</option>
+                      <option value="open">{messages.partner.tickets.statuses.open}</option>
+                      <option value="in_progress">
+                        {messages.partner.tickets.statuses.inProgress}
+                      </option>
+                      <option value="waiting">{messages.partner.tickets.statuses.waiting}</option>
+                      <option value="resolved">{messages.partner.tickets.statuses.resolved}</option>
+                      <option value="closed">{messages.partner.tickets.statuses.closed}</option>
+                    </select>
+                  </label>
+                </div>
+                {ticketLoading ? <p role="status">{messages.partner.tickets.loading}</p> : null}
+                {!ticketLoading && !error && rows.length === 0 ? (
+                  <div className="empty-state">
+                    <strong>{messages.partner.tickets.emptyTitle}</strong>
+                    <p>{messages.partner.tickets.emptyDescription}</p>
+                  </div>
+                ) : null}
+                {!ticketLoading && rows.length > 0 ? (
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>{messages.partner.tickets.ticket}</th>
+                          <th>{messages.partner.tickets.subject}</th>
+                          <th>{messages.partner.tickets.category}</th>
+                          <th>{messages.partner.tickets.priority}</th>
+                          <th>{messages.partner.tickets.status}</th>
+                          <th>{messages.partner.tickets.updated}</th>
+                          <th>{messages.partner.tickets.actions}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows
+                          .filter((row) => ticketStatus === 'all' || row.status === ticketStatus)
+                          .filter((row) =>
+                            `${row.ticketNumber ?? ''} ${row.subject ?? ''} ${row.category ?? ''}`
+                              .toLowerCase()
+                              .includes(ticketSearch.trim().toLowerCase()),
+                          )
+                          .map((row) => (
+                            <tr key={String(row._id)}>
+                              <td>{String(row.ticketNumber)}</td>
+                              <td>{String(row.subject)}</td>
+                              <td>{label(row.category)}</td>
+                              <td>
+                                <span className={`status-badge ${String(row.priority)}`}>
+                                  {label(row.priority)}
+                                </span>
+                              </td>
+                              <td>
+                                <span className={`status-badge ${String(row.status)}`}>
+                                  {label(row.status)}
+                                </span>
+                              </td>
+                              <td>{when(row.updatedAt)}</td>
+                              <td>
+                                <button
+                                  className="text-button"
+                                  onClick={() => void openTicket(row)}
+                                >
+                                  {messages.partner.tickets.open}
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        {!rows.some(
+                          (row) =>
+                            (ticketStatus === 'all' || row.status === ticketStatus) &&
+                            `${row.ticketNumber ?? ''} ${row.subject ?? ''} ${row.category ?? ''}`
+                              .toLowerCase()
+                              .includes(ticketSearch.trim().toLowerCase()),
+                        ) ? (
+                          <tr>
+                            <td colSpan={7}>{messages.partner.tickets.noResults}</td>
+                          </tr>
+                        ) : null}
+                      </tbody>
+                    </table>
+                  </div>
+                ) : null}
               </section>
+              {ticketDetailLoading ? (
+                <p role="status">{messages.partner.tickets.detailLoading}</p>
+              ) : null}
+              {ticketDetail ? (
+                <section className="card" aria-labelledby="partner-ticket-detail-title">
+                  <div className="section-heading">
+                    <div>
+                      <p className="eyebrow">{String(ticketDetail.ticket.ticketNumber)}</p>
+                      <h2 id="partner-ticket-detail-title">
+                        {String(ticketDetail.ticket.subject)}
+                      </h2>
+                    </div>
+                    <button className="text-button" onClick={() => setTicketDetail(undefined)}>
+                      {messages.partner.tickets.close}
+                    </button>
+                  </div>
+                  <p className="muted">
+                    {label(ticketDetail.ticket.category)} · {label(ticketDetail.ticket.status)} ·{' '}
+                    {label(ticketDetail.ticket.priority)}
+                  </p>
+                  <h3>{messages.partner.tickets.conversation}</h3>
+                  {ticketDetail.messages.length ? (
+                    <ol className="ticket-message-list">
+                      {ticketDetail.messages.map((item) => (
+                        <li className="card" key={String(item.id)}>
+                          <div className="section-heading">
+                            <strong>{String(item.authorName)}</strong>
+                            <time dateTime={String(item.createdAt)}>{when(item.createdAt)}</time>
+                          </div>
+                          <p>{String(item.body)}</p>
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p className="muted">{messages.partner.tickets.noMessages}</p>
+                  )}
+                  {canManageTickets ? (
+                    <form className="form" onSubmit={replyToTicket}>
+                      <label className="field">
+                        <span>{messages.partner.tickets.replyLabel}</span>
+                        <textarea name="message" minLength={1} maxLength={2000} required />
+                      </label>
+                      <button className="button" disabled={busy}>
+                        {busy ? messages.partner.tickets.sending : messages.partner.tickets.reply}
+                      </button>
+                    </form>
+                  ) : (
+                    <p className="muted">{messages.partner.tickets.readOnly}</p>
+                  )}
+                </section>
+              ) : null}
             </>
           ) : null}
           {view === 'team' ? (

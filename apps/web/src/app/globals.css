@@ -2008,6 +2008,38 @@ td pre {
   margin-bottom: 5px;
   color: var(--ink);
 }
+.ticket-detail {
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.ticket-message-list {
+  display: grid;
+  gap: 12px;
+  margin: 12px 0 22px;
+  padding: 0;
+  list-style: none;
+}
+.ticket-message-list > li.card {
+  margin: 0;
+}
+.ticket-message-list time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ticket-message-list p {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+.ticket-summary-grid > .card {
+  min-height: 80px;
+}
+.compact-field {
+  margin: 0;
+}
+.compact-field select {
+  width: 100%;
+}
 .recovery-codes {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2398,12 +2430,15 @@ td pre {
     width: calc(100% - 32px);
   }
   .portal-header .portal-header-content {
+    min-width: 0;
     align-items: flex-start;
     flex-direction: column;
     gap: 6px;
   }
   .portal-header .nav {
     width: 100%;
+    min-width: 0;
+    max-width: 100%;
     flex-wrap: nowrap;
     overflow-x: auto;
     padding-bottom: 2px;

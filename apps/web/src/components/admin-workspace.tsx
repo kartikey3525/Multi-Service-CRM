@@ -52,8 +52,8 @@ const views: Record<string, { title: string; description: string; endpoint: stri
     endpoint: '/v1/admin/payouts',
   },
   tickets: {
-    title: 'Support queue',
-    description: 'Track partner support cases by priority and status.',
+    title: messages.admin.tickets.title,
+    description: messages.admin.tickets.description,
     endpoint: '/v1/admin/tickets',
   },
   reports: {
@@ -98,6 +98,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [busyId, setBusyId] = useState('');
   const [financeLoading, setFinanceLoading] = useState(false);
+  const [ticketLoading, setTicketLoading] = useState(false);
   const [reportRows, setReportRows] = useState<Row[]>([]);
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
@@ -139,6 +140,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     if (!config && view !== 'home') return;
     setError('');
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
+    if (view === 'tickets') setTicketLoading(true);
     try {
       if (view === 'home') {
         const [partners, applications, orders, topups, tickets] = await Promise.all([
@@ -227,6 +229,7 @@ export function AdminWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load this workspace.');
     } finally {
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
+      if (view === 'tickets') setTicketLoading(false);
     }
   }, [config, view]);
 
@@ -427,12 +430,18 @@ export function AdminWorkspace({ view }: { view: string }) {
   }
 
   async function updateTicket(row: Row, status: string) {
+    const id = String(row._id ?? '');
+    setBusyId(id);
+    setError('');
+    setNotice('');
     try {
-      await apiPatch(`/v1/admin/tickets/${String(row._id)}`, { status });
-      setNotice(`${String(row.ticketNumber)} updated to ${status.replaceAll('_', ' ')}.`);
+      await apiPatch(`/v1/admin/tickets/${id}`, { status });
+      setNotice(messages.admin.tickets.statusSaved.replace('{number}', String(row.ticketNumber)));
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update ticket.');
+    } finally {
+      setBusyId('');
     }
   }
 
@@ -764,11 +773,13 @@ export function AdminWorkspace({ view }: { view: string }) {
       {error ? (
         <p className="error" role="alert">
           {error}
-          {(view === 'commissions' || view === 'payouts') && (
+          {(view === 'commissions' || view === 'payouts' || view === 'tickets') && (
             <button className="text-button" onClick={() => void refresh()}>
-              {view === 'commissions'
-                ? messages.admin.commissions.retry
-                : messages.admin.payouts.retry}
+              {view === 'tickets'
+                ? messages.admin.tickets.retry
+                : view === 'commissions'
+                  ? messages.admin.commissions.retry
+                  : messages.admin.payouts.retry}
             </button>
           )}
         </p>
@@ -1338,22 +1349,285 @@ export function AdminWorkspace({ view }: { view: string }) {
           {view === 'payouts' && financeLoading ? (
             <p role="status">{messages.admin.payouts.loading}</p>
           ) : null}
-          <WorkspaceTable
-            view={view}
-            rows={rows}
-            busyId={busyId}
-            onTopup={(row, action) => void decideTopup(row, action)}
-            onAdvance={(row) => void advanceOrder(row)}
-            onAssign={(row) => void assignOrder(row)}
-            onAttach={(id, file) => void attachOrderFile(id, file)}
-            onServiceSave={(row, form) => void saveService(row, form)}
-            onTicketUpdate={(row, status) => void updateTicket(row, status)}
-            onPayoutPaid={(row) => void markPayoutPaid(row)}
-            permissions={permissions}
-          />
+          {view === 'tickets' ? (
+            <AdminTicketQueue
+              rows={rows}
+              loading={ticketLoading}
+              hasError={Boolean(error)}
+              busyId={busyId}
+              permissions={permissions}
+              onRefresh={() => void refresh()}
+              onStatusUpdate={(row, status) => void updateTicket(row, status)}
+            />
+          ) : (
+            <WorkspaceTable
+              view={view}
+              rows={rows}
+              busyId={busyId}
+              onTopup={(row, action) => void decideTopup(row, action)}
+              onAdvance={(row) => void advanceOrder(row)}
+              onAssign={(row) => void assignOrder(row)}
+              onAttach={(id, file) => void attachOrderFile(id, file)}
+              onServiceSave={(row, form) => void saveService(row, form)}
+              onTicketUpdate={(row, status) => void updateTicket(row, status)}
+              onPayoutPaid={(row) => void markPayoutPaid(row)}
+              permissions={permissions}
+            />
+          )}
         </section>
       ) : null}
     </main>
+  );
+}
+
+function AdminTicketQueue({
+  rows,
+  loading,
+  hasError,
+  busyId,
+  permissions,
+  onRefresh,
+  onStatusUpdate,
+}: {
+  rows: Row[];
+  loading: boolean;
+  hasError: boolean;
+  busyId: string;
+  permissions: string[];
+  onRefresh: () => void;
+  onStatusUpdate: (row: Row, status: string) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [selected, setSelected] = useState<{ ticket: Row; messages: Row[] }>();
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [replyBusy, setReplyBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const canManage = permissions.includes('tickets.manage');
+  const filteredRows = rows
+    .filter((row) => statusFilter === 'all' || row.status === statusFilter)
+    .filter((row) =>
+      `${row.ticketNumber ?? ''} ${row.subject ?? ''} ${row.partnerName ?? ''} ${row.category ?? ''}`
+        .toLowerCase()
+        .includes(search.trim().toLowerCase()),
+    );
+
+  async function openTicket(row: Row) {
+    setDetailLoading(true);
+    setError('');
+    setNotice('');
+    try {
+      setSelected(
+        await apiGet<{ ticket: Row; messages: Row[] }>(
+          `/v1/admin/tickets/${String(row._id ?? '')}`,
+        ),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.admin.tickets.detailError);
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  async function replyToTicket(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const id = String(selected?.ticket._id ?? '');
+    if (!id) return;
+    setReplyBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      await apiPost(`/v1/admin/tickets/${id}/messages`, { message: form.get('message') });
+      setNotice(messages.admin.tickets.replySent);
+      formElement.reset();
+      setSelected(await apiGet<{ ticket: Row; messages: Row[] }>(`/v1/admin/tickets/${id}`));
+      onRefresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.admin.tickets.replyError);
+    } finally {
+      setReplyBusy(false);
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="admin-ticket-queue-title">
+      <div className="section-heading">
+        <div>
+          <h2 id="admin-ticket-queue-title">{messages.admin.tickets.title}</h2>
+          <p className="muted">{messages.admin.tickets.description}</p>
+        </div>
+        <button className="text-button" onClick={onRefresh} disabled={loading}>
+          {messages.admin.tickets.refresh}
+        </button>
+      </div>
+      <div className="partner-summary-grid ticket-summary-grid">
+        {(['open', 'in_progress', 'waiting'] as const).map((status) => (
+          <article className="card" key={status}>
+            <span>{messages.admin.tickets.statuses[status]}</span>
+            <strong>{rows.filter((row) => row.status === status).length}</strong>
+          </article>
+        ))}
+      </div>
+      <div className="form inline-form">
+        <label className="field">
+          <span>{messages.admin.tickets.search}</span>
+          <input value={search} onChange={(event) => setSearch(event.target.value)} />
+        </label>
+        <label className="field">
+          <span>{messages.admin.tickets.status}</span>
+          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+            <option value="all">{messages.admin.tickets.allStatuses}</option>
+            <option value="open">{messages.admin.tickets.statuses.open}</option>
+            <option value="in_progress">{messages.admin.tickets.statuses.inProgress}</option>
+            <option value="waiting">{messages.admin.tickets.statuses.waiting}</option>
+            <option value="resolved">{messages.admin.tickets.statuses.resolved}</option>
+            <option value="closed">{messages.admin.tickets.statuses.closed}</option>
+          </select>
+        </label>
+      </div>
+      {notice ? <p role="status">{notice}</p> : null}
+      {error ? (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {loading ? <p role="status">{messages.admin.tickets.loading}</p> : null}
+      {!loading && !hasError && rows.length === 0 ? (
+        <div className="empty-state">
+          <strong>{messages.admin.tickets.emptyTitle}</strong>
+          <p>{messages.admin.tickets.emptyDescription}</p>
+        </div>
+      ) : null}
+      {!loading && rows.length > 0 ? (
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>{messages.admin.tickets.ticket}</th>
+                <th>{messages.admin.tickets.partner}</th>
+                <th>{messages.admin.tickets.subject}</th>
+                <th>{messages.admin.tickets.priority}</th>
+                <th>{messages.admin.tickets.updated}</th>
+                <th>{messages.admin.tickets.status}</th>
+                <th>{messages.admin.tickets.action}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredRows.map((row) => (
+                <tr key={String(row._id)}>
+                  <td>{String(row.ticketNumber)}</td>
+                  <td>{String(row.partnerName ?? row.partnerId)}</td>
+                  <td>{String(row.subject)}</td>
+                  <td>
+                    <span className={`status-badge ${String(row.priority)}`}>
+                      {label(row.priority)}
+                    </span>
+                  </td>
+                  <td>{date(row.updatedAt)}</td>
+                  <td>
+                    {canManage ? (
+                      <label className="field compact-field">
+                        <span className="sr-only">
+                          {messages.admin.tickets.setStatus.replace(
+                            '{number}',
+                            String(row.ticketNumber),
+                          )}
+                        </span>
+                        <select
+                          aria-label={messages.admin.tickets.setStatus.replace(
+                            '{number}',
+                            String(row.ticketNumber),
+                          )}
+                          value={String(row.status)}
+                          disabled={busyId === String(row._id)}
+                          onChange={(event) => onStatusUpdate(row, event.target.value)}
+                        >
+                          <option value="open">{messages.admin.tickets.statuses.open}</option>
+                          <option value="in_progress">
+                            {messages.admin.tickets.statuses.inProgress}
+                          </option>
+                          <option value="waiting">{messages.admin.tickets.statuses.waiting}</option>
+                          <option value="resolved">
+                            {messages.admin.tickets.statuses.resolved}
+                          </option>
+                          <option value="closed">{messages.admin.tickets.statuses.closed}</option>
+                        </select>
+                      </label>
+                    ) : (
+                      <span className={`status-badge ${String(row.status)}`}>
+                        {label(row.status)}
+                      </span>
+                    )}
+                  </td>
+                  <td>
+                    <button className="text-button" onClick={() => void openTicket(row)}>
+                      {messages.admin.tickets.open}
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!filteredRows.length ? (
+                <tr>
+                  <td colSpan={7}>{messages.admin.tickets.noResults}</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {detailLoading ? <p role="status">{messages.admin.tickets.detailLoading}</p> : null}
+      {selected ? (
+        <section className="ticket-detail" aria-labelledby="admin-ticket-detail-title">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">
+                {String(selected.ticket.ticketNumber)} · {String(selected.ticket.partnerName)}
+              </p>
+              <h3 id="admin-ticket-detail-title">{String(selected.ticket.subject)}</h3>
+            </div>
+            <button className="text-button" onClick={() => setSelected(undefined)}>
+              {messages.admin.tickets.close}
+            </button>
+          </div>
+          <p className="muted">
+            {label(selected.ticket.category)} · {label(selected.ticket.status)} ·{' '}
+            {label(selected.ticket.priority)}
+          </p>
+          <h4>{messages.admin.tickets.conversation}</h4>
+          {selected.messages.length ? (
+            <ol className="ticket-message-list">
+              {selected.messages.map((item) => (
+                <li className="card" key={String(item.id)}>
+                  <div className="section-heading">
+                    <strong>{String(item.authorName)}</strong>
+                    <time dateTime={String(item.createdAt)}>{date(item.createdAt)}</time>
+                  </div>
+                  <p>{String(item.body)}</p>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="muted">{messages.admin.tickets.emptyConversation}</p>
+          )}
+          {canManage ? (
+            <form className="form" onSubmit={replyToTicket}>
+              <label className="field">
+                <span>{messages.admin.tickets.replyLabel}</span>
+                <textarea name="message" minLength={1} maxLength={2000} required />
+              </label>
+              <button className="button" disabled={replyBusy}>
+                {replyBusy ? messages.admin.tickets.sending : messages.admin.tickets.sendReply}
+              </button>
+            </form>
+          ) : (
+            <p className="muted">{messages.admin.tickets.readOnly}</p>
+          )}
+        </section>
+      ) : null}
+    </section>
   );
 }
 

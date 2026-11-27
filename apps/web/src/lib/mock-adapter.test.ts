@@ -956,6 +956,82 @@ test('admin catalogue, commission, support, payout, and private order document a
     );
 });
 
+test('A9 ticket conversations are permission checked, partner scoped, and audited', async () => {
+  const partner = demoLoginUsers.find((item) => item.id === '64a100000000000000000002')!;
+  const ownTicket = demoTickets.find((item) => item.partnerId === partner.partner!.id)!;
+  const otherTicket = demoTickets.find((item) => item.partnerId !== partner.partner!.id)!;
+
+  assert.equal((await call(`/partner/tickets/${ownTicket._id}`)).status, 401);
+  localStorage.setItem('franchise-crm-demo-user', partner.id);
+
+  const initial = await call(`/partner/tickets/${ownTicket._id}`);
+  assert.equal(initial.status, 200);
+  assert.equal((initial.body as { ticket: { _id: string } }).ticket._id, ownTicket._id);
+  const initialMessageCount = (initial.body as { messages: unknown[] }).messages.length;
+  assert.ok(initialMessageCount > 0);
+  assert.equal((await call(`/partner/tickets/${otherTicket._id}`)).status, 404);
+  assert.equal((await call('/admin/tickets')).status, 403);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a900000000000000000001');
+  assert.equal((await call(`/partner/tickets/${ownTicket._id}`)).status, 403);
+  assert.equal(
+    (await call(`/partner/tickets/${ownTicket._id}/messages`, 'POST', { message: 'Need help.' }))
+      .status,
+    403,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', partner.id);
+  const partnerReply = await call(`/partner/tickets/${ownTicket._id}/messages`, 'POST', {
+    message: 'The payment is still pending. Can you check the reference?',
+  });
+  assert.equal(partnerReply.status, 201);
+  assert.equal(
+    (partnerReply.body as { message: { authorType: string } }).message.authorType,
+    'partner',
+  );
+  assert.equal(
+    (await call(`/partner/tickets/${ownTicket._id}/messages`, 'POST', { message: '  ' })).status,
+    400,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  localStorage.setItem('franchise-crm-demo-user', '64a700000000000000000002');
+  assert.equal((await call('/admin/tickets')).status, 403);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const adminDetail = await call(`/admin/tickets/${ownTicket._id}`);
+  assert.equal(adminDetail.status, 200);
+  assert.equal(
+    (adminDetail.body as { messages: unknown[] }).messages.length,
+    initialMessageCount + 1,
+  );
+  const adminReply = await call(`/admin/tickets/${ownTicket._id}/messages`, 'POST', {
+    message: 'We have escalated the payment check with finance.',
+  });
+  assert.equal(adminReply.status, 201);
+  assert.equal(
+    (adminReply.body as { message: { authorType: string } }).message.authorType,
+    'support',
+  );
+  assert.equal(
+    (await call(`/admin/tickets/${ownTicket._id}`, 'PATCH', { status: 'in_progress' })).status,
+    200,
+  );
+  assert.equal(
+    (await call(`/admin/tickets/${ownTicket._id}`, 'PATCH', { status: 'unknown' })).status,
+    400,
+  );
+  const finalDetail = await call(`/admin/tickets/${ownTicket._id}`);
+  assert.equal((finalDetail.body as { ticket: { status: string } }).ticket.status, 'in_progress');
+  assert.equal(
+    (finalDetail.body as { messages: unknown[] }).messages.length,
+    initialMessageCount + 2,
+  );
+
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  assert.ok(audit.items.filter((item) => item.action === 'ticket.message_added').length >= 2);
+  assert.ok(audit.items.some((item) => item.action === 'ticket.status_changed'));
+});
+
 test('A8 commission statement and payout requests are scoped, permission checked, and bounded by payable commission', async () => {
   assert.equal((await call('/partner/commissions')).status, 401);
   assert.equal((await call('/partner/payouts')).status, 401);
@@ -1189,6 +1265,13 @@ test('partner mock flows scope team, customer, ticket, notice, and KYC actions a
     category: 'service',
   });
   assert.equal(ticket.status, 201);
+  const createdTicket = (ticket.body as { ticket: { _id: string } }).ticket;
+  const createdConversation = await call(`/partner/tickets/${createdTicket._id}`);
+  assert.equal(createdConversation.status, 200);
+  assert.equal(
+    (createdConversation.body as { messages: Array<{ body: string }> }).messages[0]?.body,
+    'Please confirm file types.',
+  );
   assert.equal(
     (await call('/partner/customers', 'POST', { fullName: 'No consent', mobile: '+919876543218' }))
       .status,

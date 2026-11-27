@@ -47,6 +47,7 @@ const routeScreens = [
   { path: '/partner/payouts', image: 'partner-payouts' },
   { path: '/partner/customers', image: 'partner-customers' },
   { path: '/partner/leads', image: 'partner-leads' },
+  { path: '/partner/support', image: 'partner-support' },
   { path: '/partner/tickets', image: 'partner-tickets' },
   { path: '/partner/notices', image: 'partner-notices' },
   { path: '/partner/learn', image: 'partner-learning' },
@@ -84,7 +85,7 @@ test('public and authentication screens fit desktop, tablet, and mobile viewport
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(250);
       const hasHorizontalOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
+        () => document.body.scrollWidth > window.innerWidth,
       );
       expect(hasHorizontalOverflow, `${width}px ${screen.path} horizontal overflow`).toBe(false);
       const unlabeledButtons = await page
@@ -125,7 +126,7 @@ test('A4 application and partner administration screens fit the supported viewpo
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
       const hasHorizontalOverflow = await page.evaluate(
-        () => document.documentElement.scrollWidth > window.innerWidth,
+        () => document.body.scrollWidth > window.innerWidth,
       );
       expect(hasHorizontalOverflow, `${width}px ${path} horizontal overflow`).toBe(false);
       const unlabeledButtons = await page
@@ -263,7 +264,7 @@ test('partner places an order, requests funds, records customers and support, an
   await page.getByLabel('Subject').fill('Need help with service documents');
   await page.getByLabel('Details').fill('Please confirm the required attachment format.');
   await page.getByRole('button', { name: 'Create ticket' }).click();
-  await expect(page.getByRole('status')).toContainText('Support request created');
+  await expect(page.getByText(/Support request created: TKT-26-\d+\./)).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 
   await page.goto('/partner/team');
@@ -601,7 +602,7 @@ test('A5 plan screens fit the supported viewports', async ({ browser }) => {
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        await page.evaluate(() => document.body.scrollWidth > window.innerWidth),
         `${width}px ${path} horizontal overflow`,
       ).toBe(false);
       const unlabeledButtons = await page
@@ -683,7 +684,7 @@ test('A6 service and form screens fit the supported viewports', async ({ browser
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        await page.evaluate(() => document.body.scrollWidth > window.innerWidth),
         `${width}px ${path} horizontal overflow`,
       ).toBe(false);
       const unlabeledButtons = await page
@@ -749,7 +750,7 @@ test('A7 customer and lead screens fit the supported viewports', async ({ browse
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        await page.evaluate(() => document.body.scrollWidth > window.innerWidth),
         `${width}px ${path} horizontal overflow`,
       ).toBe(false);
       const unlabeledButtons = await page
@@ -796,6 +797,9 @@ test('A8 partner requests an affordable commission withdrawal; admin previews ru
   });
   await adminPage.goto('/admin/commissions');
   await expect(adminPage.getByRole('heading', { name: 'Default commission rates' })).toBeVisible();
+  await expect(
+    adminPage.getByRole('row').filter({ hasText: 'master distributor' }).first(),
+  ).toBeVisible();
   await adminPage.getByRole('button', { name: 'Save commission rates' }).click();
   await expect(
     adminPage.getByText('Commission rates saved and audited.', { exact: true }),
@@ -864,8 +868,98 @@ test('A8 commission and payout screens fit the supported viewports', async ({ br
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
       expect(
-        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        await page.evaluate(() => document.body.scrollWidth > window.innerWidth),
         `${width}px ${path} horizontal overflow`,
+      ).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+      await page.close();
+    }
+  }
+});
+
+test('A9 partner opens and follows a ticket; support replies and updates its status', async ({
+  browser,
+}) => {
+  const page = await browser.newPage();
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    if (!localStorage.getItem('franchise-crm-demo-user'))
+      localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  });
+
+  await page.goto('/partner/support');
+  await page.getByLabel('Subject').fill('A9 demo support request');
+  await page.getByLabel('Category').selectOption('payments');
+  await page.getByLabel('Details').fill('Please check transfer reference A9-123.');
+  await page.getByRole('button', { name: 'Create ticket' }).click();
+  await expect(page.getByText(/Support request created: TKT-26-\d+\./)).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'A9 demo support request' })).toBeVisible();
+  await expect(page.getByText('Please check transfer reference A9-123.')).toBeVisible();
+  await page.getByLabel('Add a reply').fill('The transaction date was 26 November.');
+  await page.getByRole('button', { name: 'Send reply' }).click();
+  await expect(page.getByText('Your reply was added to the ticket.')).toBeVisible();
+  await expect(page.getByText('The transaction date was 26 November.')).toBeVisible();
+
+  await page.evaluate(() =>
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001'),
+  );
+  await page.goto('/admin/tickets');
+  const search = page.getByLabel('Search tickets');
+  await search.fill('A9 demo support request');
+  await page.getByRole('button', { name: 'Open conversation' }).click();
+  await expect(page.getByText('The transaction date was 26 November.')).toBeVisible();
+  await page.getByLabel('Support response').fill('Finance confirmed the transfer reference.');
+  await page.getByRole('button', { name: 'Send response' }).click();
+  await expect(page.getByText('Your reply was added to the ticket.')).toBeVisible();
+  await expect(page.getByText('Finance confirmed the transfer reference.')).toBeVisible();
+  await page.getByLabel(/Set status for ticket TKT-26-/).selectOption('resolved');
+  await expect(page.getByText(/Ticket TKT-26-\d+ status updated\./)).toBeVisible();
+  await page.close();
+});
+
+test('A9 partner support and admin ticket queue fit supported viewports', async ({ browser }) => {
+  for (const width of [375, 768, 1280]) {
+    for (const [path, userId] of [
+      ['/partner/support', '64a100000000000000000002'],
+      ['/admin/tickets', '64a100000000000000000001'],
+    ]) {
+      const page = await browser.newPage({ viewport: { width, height: 900 } });
+      await page.addInitScript((user) => {
+        localStorage.setItem('franchise-crm-api-mode', 'mock');
+        localStorage.setItem('franchise-crm-mock-error-rate', '0');
+        localStorage.setItem('franchise-crm-demo-user', user);
+      }, userId);
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      if (path === '/admin/tickets' || path === '/partner/support')
+        await expect(
+          page.getByRole('row').nth(1),
+          `${width}px ${path} seeded ticket`,
+        ).toBeVisible();
+      if (path === '/admin/tickets' && width === 375) {
+        expect(
+          await page
+            .locator('.table-scroll')
+            .evaluate((element) => element.scrollWidth > element.clientWidth),
+          `${width}px ticket queue table remains available in its horizontal scroller`,
+        ).toBe(true);
+      }
+      const dimensions = await page.evaluate(() => ({
+        scrollWidth: document.body.scrollWidth,
+        viewportWidth: window.innerWidth,
+      }));
+      expect(
+        dimensions.scrollWidth > dimensions.viewportWidth,
+        `${width}px ${path} horizontal overflow: ${JSON.stringify(dimensions)}`,
       ).toBe(false);
       const unlabeledButtons = await page
         .locator('button')

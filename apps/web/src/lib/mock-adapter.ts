@@ -220,6 +220,8 @@ export async function mockApiFetch(
     actor.kind !== 'admin'
   )
     return json({ message: 'Administrator access is required for finance operations.' }, 403);
+  if (path.startsWith('/v1/admin/tickets') && actor && actor.kind !== 'admin')
+    return json({ message: 'Administrator access is required for the support queue.' }, 403);
   if (permission) {
     const denied = authorizeMockAction(currentDemoUser(), permission);
     if (denied)
@@ -1077,12 +1079,61 @@ export async function mockApiFetch(
     writeAudit('payout.marked_paid', 'payout', id);
     return json({ status: 'paid' }, 201);
   }
-  if (path === '/v1/admin/tickets' && method === 'GET')
-    return json({ items: readMockData().tickets, total: readMockData().tickets.length });
+  if (path === '/v1/admin/tickets' && method === 'GET') {
+    const data = readMockData();
+    const items = data.tickets.map((ticket) => ({
+      ...ticket,
+      partnerName:
+        data.partners.find((partner) => partner.id === ticket.partnerId)?.businessName ??
+        ticket.partnerId,
+    }));
+    return json({ items, total: items.length });
+  }
+  if (path.startsWith('/v1/admin/tickets/') && path.endsWith('/messages') && method === 'POST') {
+    const id = path.split('/').at(-2) ?? '';
+    const data = readMockData();
+    const ticket = data.tickets.find((item) => item._id === id);
+    if (!ticket) return json({ message: 'Ticket not found.' }, 404);
+    const bodyText = String(body.message ?? '').trim();
+    if (!bodyText || bodyText.length > 2000)
+      return json({ message: 'Write a reply of up to 2,000 characters.' }, 400);
+    const message: MockTicketMessage = {
+      id: mockId(),
+      authorType: 'support',
+      authorName: currentDemoUser()?.name ?? 'Support team',
+      body: bodyText,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((current) => ({
+      ...current,
+      tickets: current.tickets.map((item) =>
+        item._id === id ? { ...item, messages: [...item.messages, message] } : item,
+      ),
+    }));
+    writeAudit('ticket.message_added', 'ticket', id, { authorType: 'support' });
+    return json({ message }, 201);
+  }
+  if (path.startsWith('/v1/admin/tickets/') && method === 'GET') {
+    const data = readMockData();
+    const id = path.split('/').at(-1) ?? '';
+    const ticket = data.tickets.find((item) => item._id === id);
+    if (!ticket) return json({ message: 'Ticket not found.' }, 404);
+    return json({
+      ticket: {
+        ...ticket,
+        partnerName:
+          data.partners.find((partner) => partner.id === ticket.partnerId)?.businessName ??
+          ticket.partnerId,
+      },
+      messages: ticket.messages,
+    });
+  }
   if (path.startsWith('/v1/admin/tickets/') && method === 'PATCH') {
     const id = path.split('/').at(-1) ?? '';
-    if (!['open', 'in_progress', 'waiting', 'resolved'].includes(String(body.status)))
+    if (!['open', 'in_progress', 'waiting', 'resolved', 'closed'].includes(String(body.status)))
       return json({ message: 'Choose a valid ticket status.' }, 400);
+    if (!readMockData().tickets.some((item) => item._id === id))
+      return json({ message: 'Ticket not found.' }, 404);
     updateMockData((data) => ({
       ...data,
       tickets: data.tickets.map((item) =>
@@ -1095,7 +1146,7 @@ export async function mockApiFetch(
           : item,
       ),
     }));
-    writeAudit('ticket.status_changed', 'ticket', id);
+    writeAudit('ticket.status_changed', 'ticket', id, { status: body.status });
     return json({ status: body.status });
   }
   if (path === '/v1/admin/reports' && method === 'GET')
@@ -1833,6 +1884,42 @@ export async function mockApiFetch(
     const partnerId = currentDemoUser()?.partner?.id;
     const items = readMockData().tickets.filter((item) => item.partnerId === partnerId);
     return json({ items, total: items.length, page: 1, pageSize: 20 });
+  }
+  if (path.startsWith('/v1/partner/tickets/') && path.endsWith('/messages') && method === 'POST') {
+    const actor = currentDemoUser();
+    const id = path.split('/').at(-2) ?? '';
+    const data = readMockData();
+    const ticket = data.tickets.find(
+      (item) => item._id === id && item.partnerId === actor?.partner?.id,
+    );
+    if (!ticket || !actor?.partner) return json({ message: 'Ticket not found.' }, 404);
+    const bodyText = String(body.message ?? '').trim();
+    if (!bodyText || bodyText.length > 2000)
+      return json({ message: 'Write a reply of up to 2,000 characters.' }, 400);
+    const message: MockTicketMessage = {
+      id: mockId(),
+      authorType: 'partner',
+      authorName: actor.name,
+      body: bodyText,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((current) => ({
+      ...current,
+      tickets: current.tickets.map((item) =>
+        item._id === id ? { ...item, messages: [...item.messages, message] } : item,
+      ),
+    }));
+    writeAudit('ticket.message_added', 'ticket', id, { authorType: 'partner' });
+    return json({ message }, 201);
+  }
+  if (path.startsWith('/v1/partner/tickets/') && method === 'GET') {
+    const actor = currentDemoUser();
+    const id = path.split('/').at(-1) ?? '';
+    const ticket = readMockData().tickets.find(
+      (item) => item._id === id && item.partnerId === actor?.partner?.id,
+    );
+    if (!ticket) return json({ message: 'Ticket not found.' }, 404);
+    return json({ ticket, messages: ticket.messages });
   }
   if (
     path.startsWith('/v1/partner/customers/') &&
@@ -2756,8 +2843,9 @@ export async function mockApiFetch(
     if (subject.length < 3 || !String(body.message ?? '').trim())
       return json({ message: 'Add a subject and ticket details.' }, 400);
     const now = new Date().toISOString();
-    const ticket = {
-      _id: BigInt(Date.now()).toString(16).padStart(24, '0'),
+    const id = mockId();
+    const ticket: MockTicket = {
+      _id: id,
       partnerId: actor.partner.id,
       ticketNumber: `TKT-26-${Date.now().toString().slice(-5)}`,
       subject,
@@ -2766,6 +2854,15 @@ export async function mockApiFetch(
       priority: 'normal' as const,
       createdAt: now,
       updatedAt: now,
+      messages: [
+        {
+          id: mockId(),
+          authorType: 'partner',
+          authorName: actor.name,
+          body: String(body.message).trim(),
+          createdAt: now,
+        },
+      ],
     };
     updateMockData((data) => ({ ...data, tickets: [ticket, ...data.tickets] }));
     writeAudit('ticket.created', 'ticket', ticket._id);
@@ -2856,6 +2953,14 @@ type MockCustomerReminder = {
   status: 'open' | 'completed';
   createdAt: string;
 };
+type MockTicketMessage = {
+  id: string;
+  authorType: 'partner' | 'support';
+  authorName: string;
+  body: string;
+  createdAt: string;
+};
+type MockTicket = (typeof demoTickets)[number] & { messages: MockTicketMessage[] };
 type MockCommissionRule = {
   tier: string;
   basisPoints: number;
@@ -2925,6 +3030,10 @@ function readMockData(): MockData {
         return {
           ...seeded,
           ...stored,
+          tickets: (stored.tickets ?? seeded.tickets).map((ticket) => ({
+            ...ticket,
+            messages: Array.isArray(ticket.messages) ? ticket.messages : [],
+          })),
           serviceForms: [
             ...forms,
             ...services
@@ -3051,7 +3160,29 @@ function initialMockData() {
     serviceForms: demoServices.map((service) => createServiceForm(service)),
     payouts: demoPayouts as MockPayout[],
     commissions: demoCommissions,
-    tickets: demoTickets,
+    tickets: demoTickets.map((ticket, index) => ({
+      ...ticket,
+      messages: [
+        {
+          id: `${ticket._id}-1`,
+          authorType: 'partner' as const,
+          authorName: 'Partner team',
+          body: `Please help us with: ${ticket.subject.toLowerCase()}.`,
+          createdAt: ticket.createdAt,
+        },
+        ...(index % 3 === 0
+          ? []
+          : [
+              {
+                id: `${ticket._id}-2`,
+                authorType: 'support' as const,
+                authorName: 'Service Network Support',
+                body: 'We have received your request and are checking the details.',
+                createdAt: ticket.updatedAt,
+              },
+            ]),
+      ],
+    })),
     notifications: demoNotifications,
     topups: demoTopups as MockTopup[],
     plans: demoPlans(),
