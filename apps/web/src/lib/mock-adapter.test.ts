@@ -110,6 +110,54 @@ test('dashboard data endpoints return seeded summaries and role-scoped partner r
   assert.ok((orders.body as { items: unknown[] }).items.length > 0);
 });
 
+test('reports require reports permission and aggregate every seeded order and partner', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const response = await call('/admin/reports');
+  assert.equal(response.status, 200);
+  const report = response.body as {
+    summary: {
+      orderCount: number;
+      grossOrderValuePaise: number;
+      completedOrderCount: number;
+      partnerCount: number;
+      activePartnerCount: number;
+    };
+    ordersByStatus: Array<{ status: string; count: number; grossValuePaise: number }>;
+    partnerActivity: Array<{
+      partnerId: string;
+      businessName: string;
+      orderCount: number;
+      completedOrderCount: number;
+      grossValuePaise: number;
+    }>;
+  };
+  assert.equal(report.summary.orderCount, 150);
+  assert.equal(report.summary.partnerCount, 33);
+  assert.ok(report.summary.activePartnerCount > 0);
+  assert.equal(
+    report.ordersByStatus.reduce((sum, row) => sum + row.count, 0),
+    150,
+  );
+  assert.equal(
+    report.ordersByStatus.reduce((sum, row) => sum + row.grossValuePaise, 0),
+    report.summary.grossOrderValuePaise,
+  );
+  assert.equal(
+    report.partnerActivity.reduce((sum, row) => sum + row.orderCount, 0),
+    150,
+  );
+  assert.ok(report.partnerActivity.every((row) => row.businessName));
+  assert.equal(
+    report.partnerActivity.reduce((sum, row) => sum + row.completedOrderCount, 0),
+    report.summary.completedOrderCount,
+  );
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/reports')).status, 403);
+  localStorage.removeItem('franchise-crm-demo-user');
+  assert.equal((await call('/admin/reports')).status, 401);
+});
+
 test('application intake waits for email verification and retains applicant and KYC detail for review', async () => {
   const submission = await call('/public/applications', 'POST', {
     applicantName: 'Aditi Kulkarni',

@@ -9,6 +9,24 @@ import messages from '../messages/en.json';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type PageData = { items: Row[]; total?: number };
+type AdminReportData = {
+  generatedAt: string;
+  summary: {
+    orderCount: number;
+    grossOrderValuePaise: number;
+    completedOrderCount: number;
+    partnerCount: number;
+    activePartnerCount: number;
+  };
+  ordersByStatus: Array<{ status: string; count: number; grossValuePaise: number }>;
+  partnerActivity: Array<{
+    partnerId: string;
+    businessName: string;
+    orderCount: number;
+    completedOrderCount: number;
+    grossValuePaise: number;
+  }>;
+};
 type CommissionRuleRow = {
   tier: string;
   basisPoints: number;
@@ -57,8 +75,8 @@ const views: Record<string, { title: string; description: string; endpoint: stri
     endpoint: '/v1/admin/tickets',
   },
   reports: {
-    title: 'Business reports',
-    description: 'Download a snapshot of seeded orders, revenue, and partner activity.',
+    title: messages.admin.reports.title,
+    description: messages.admin.reports.description,
     endpoint: '/v1/admin/reports',
   },
   content: {
@@ -85,6 +103,11 @@ const money = (paise: unknown) =>
 const label = (value: unknown) => String(value ?? '—').replaceAll('_', ' ');
 const date = (value: unknown) =>
   value ? new Date(String(value)).toLocaleDateString('en-IN') : '—';
+const csvCell = (value: unknown) => {
+  const text = String(value ?? '');
+  const safe = /^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+  return `"${safe.replaceAll('"', '""')}"`;
+};
 
 export function AdminWorkspace({ view }: { view: string }) {
   const config = views[view];
@@ -99,7 +122,9 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [busyId, setBusyId] = useState('');
   const [financeLoading, setFinanceLoading] = useState(false);
   const [ticketLoading, setTicketLoading] = useState(false);
-  const [reportRows, setReportRows] = useState<Row[]>([]);
+  const [reportsLoading, setReportsLoading] = useState(false);
+  const [reportData, setReportData] = useState<AdminReportData>();
+  const [reportView, setReportView] = useState<'orders' | 'partners'>('orders');
   const [noticeTitle, setNoticeTitle] = useState('');
   const [noticeBody, setNoticeBody] = useState('');
   const [settings, setSettings] = useState({
@@ -141,6 +166,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     setError('');
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     if (view === 'tickets') setTicketLoading(true);
+    if (view === 'reports') setReportsLoading(true);
     try {
       if (view === 'home') {
         const [partners, applications, orders, topups, tickets] = await Promise.all([
@@ -167,29 +193,9 @@ export function AdminWorkspace({ view }: { view: string }) {
         });
         setRows(orders.items.slice(0, 8));
       } else if (view === 'reports') {
-        const [orders, partners] = await Promise.all([
-          apiGet<PageData>('/v1/admin/orders'),
-          apiGet<Row[]>('/v1/admin/partners'),
-        ]);
-        const byStatus = new Map<string, number>();
-        for (const row of orders.items)
-          byStatus.set(String(row.status), (byStatus.get(String(row.status)) ?? 0) + 1);
-        const report = [...byStatus].map(([status, count]) => ({
-          status,
-          count,
-          valuePaise: orders.items
-            .filter((row) => row.status === status)
-            .reduce((sum, row) => sum + Number(row.totalPaise ?? 0), 0),
-        }));
-        setRows(report);
-        setReportRows([
-          { metric: 'Total orders', value: orders.total ?? orders.items.length },
-          { metric: 'Partners', value: partners.length },
-          {
-            metric: 'Completed orders',
-            value: orders.items.filter((row) => row.status === 'completed').length,
-          },
-        ]);
+        const result = await apiGet<AdminReportData>(config!.endpoint);
+        setReportData(result);
+        setRows(result.ordersByStatus as unknown as Row[]);
       } else if (view === 'content') {
         const result = await apiGet<{ items: Row[] }>(config!.endpoint);
         setRows(result.items);
@@ -230,6 +236,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     } finally {
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
       if (view === 'tickets') setTicketLoading(false);
+      if (view === 'reports') setReportsLoading(false);
     }
   }, [config, view]);
 
@@ -568,13 +575,26 @@ export function AdminWorkspace({ view }: { view: string }) {
   }
 
   function exportCsv() {
+    const rows =
+      reportView === 'orders'
+        ? (reportData?.ordersByStatus ?? [])
+        : (reportData?.partnerActivity ?? []);
+    const columns =
+      reportView === 'orders'
+        ? [
+            ['status', messages.admin.reports.csvHeaders.status],
+            ['count', messages.admin.reports.csvHeaders.orders],
+            ['grossValuePaise', messages.admin.reports.csvHeaders.grossValue],
+          ]
+        : [
+            ['businessName', messages.admin.reports.csvHeaders.partner],
+            ['orderCount', messages.admin.reports.csvHeaders.orders],
+            ['completedOrderCount', messages.admin.reports.csvHeaders.completed],
+            ['grossValuePaise', messages.admin.reports.csvHeaders.grossValue],
+          ];
     const content = [
-      Object.keys(reportRows[0] ?? {}).join(','),
-      ...reportRows.map((row) =>
-        Object.values(row)
-          .map((value) => `"${String(value).replaceAll('"', '""')}"`)
-          .join(','),
-      ),
+      columns.map(([, heading]) => heading).join(','),
+      ...rows.map((row) => columns.map(([key]) => csvCell(row[key as keyof typeof row])).join(',')),
     ].join('\n');
     const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }));
     const anchor = document.createElement('a');
@@ -582,6 +602,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     anchor.download = 'franchise-demo-report.csv';
     anchor.click();
     URL.revokeObjectURL(url);
+    setNotice(messages.admin.reports.csvExported);
   }
 
   function exportLedgerCsv() {
@@ -773,13 +794,18 @@ export function AdminWorkspace({ view }: { view: string }) {
       {error ? (
         <p className="error" role="alert">
           {error}
-          {(view === 'commissions' || view === 'payouts' || view === 'tickets') && (
+          {(view === 'commissions' ||
+            view === 'payouts' ||
+            view === 'tickets' ||
+            view === 'reports') && (
             <button className="text-button" onClick={() => void refresh()}>
               {view === 'tickets'
                 ? messages.admin.tickets.retry
-                : view === 'commissions'
-                  ? messages.admin.commissions.retry
-                  : messages.admin.payouts.retry}
+                : view === 'reports'
+                  ? messages.admin.reports.retry
+                  : view === 'commissions'
+                    ? messages.admin.commissions.retry
+                    : messages.admin.payouts.retry}
             </button>
           )}
         </p>
@@ -875,22 +901,154 @@ export function AdminWorkspace({ view }: { view: string }) {
         </section>
       ) : null}
       {view === 'reports' ? (
-        <section className="card">
-          <div className="section-heading">
-            <div>
-              <h2>Orders by status</h2>
-              <p>Aggregated from the current mock order set.</p>
+        <>
+          {reportsLoading ? <p role="status">{messages.admin.reports.loading}</p> : null}
+          <section className="report-summary-grid" aria-label={messages.admin.reports.summaryLabel}>
+            {[
+              [messages.admin.reports.totalOrders, String(reportData?.summary.orderCount ?? '—')],
+              [
+                messages.admin.reports.grossOrderValue,
+                money(reportData?.summary.grossOrderValuePaise),
+              ],
+              [
+                messages.admin.reports.completedOrders,
+                String(reportData?.summary.completedOrderCount ?? '—'),
+              ],
+              [messages.admin.reports.partners, String(reportData?.summary.partnerCount ?? '—')],
+              [
+                messages.admin.reports.activePartners,
+                String(reportData?.summary.activePartnerCount ?? '—'),
+              ],
+            ].map(([title, value]) => (
+              <article className="card report-summary-card" key={title}>
+                <span>{title}</span>
+                <strong>{value}</strong>
+              </article>
+            ))}
+          </section>
+          <section className="card" aria-labelledby="reports-detail-title">
+            <div className="section-heading">
+              <div>
+                <h2 id="reports-detail-title">
+                  {reportView === 'orders'
+                    ? messages.admin.reports.ordersTitle
+                    : messages.admin.reports.partnerTitle}
+                </h2>
+                <p className="muted">
+                  {reportView === 'orders'
+                    ? messages.admin.reports.ordersDescription
+                    : messages.admin.reports.partnerDescription}
+                </p>
+              </div>
+              <button
+                className="button secondary small"
+                onClick={exportCsv}
+                disabled={
+                  reportsLoading ||
+                  !(reportView === 'orders'
+                    ? reportData?.ordersByStatus.length
+                    : reportData?.partnerActivity.length)
+                }
+              >
+                {reportView === 'orders'
+                  ? messages.admin.reports.exportOrders
+                  : messages.admin.reports.exportPartners}
+              </button>
             </div>
-            <button
-              className="button secondary small"
-              onClick={exportCsv}
-              disabled={!reportRows.length}
+            {reportData ? (
+              <p className="muted report-generated">
+                {messages.admin.reports.generated.replace('{date}', date(reportData.generatedAt))}
+              </p>
+            ) : null}
+            <div
+              className="report-tabs"
+              role="group"
+              aria-label={messages.admin.reports.chooseReport}
             >
-              Export CSV
-            </button>
-          </div>
-          <Table rows={rows} columns={['status', 'count', 'valuePaise']} />
-        </section>
+              <button
+                className={reportView === 'orders' ? 'button small' : 'button secondary small'}
+                aria-pressed={reportView === 'orders'}
+                onClick={() => setReportView('orders')}
+              >
+                {messages.admin.reports.orderStatus}
+              </button>
+              <button
+                className={reportView === 'partners' ? 'button small' : 'button secondary small'}
+                aria-pressed={reportView === 'partners'}
+                onClick={() => setReportView('partners')}
+              >
+                {messages.admin.reports.partnerActivity}
+              </button>
+            </div>
+            <p className="muted report-scope-note">{messages.admin.reports.scopeNote}</p>
+            {!reportsLoading &&
+            reportData &&
+            reportView === 'orders' &&
+            !reportData.ordersByStatus.length ? (
+              <div className="empty-state">
+                <strong>{messages.admin.reports.noOrders}</strong>
+              </div>
+            ) : null}
+            {!reportsLoading &&
+            reportData &&
+            reportView === 'partners' &&
+            !reportData.partnerActivity.length ? (
+              <div className="empty-state">
+                <strong>{messages.admin.reports.noPartners}</strong>
+              </div>
+            ) : null}
+            {reportData &&
+            (reportView === 'orders'
+              ? reportData.ordersByStatus.length > 0
+              : reportData.partnerActivity.length > 0) ? (
+              <div className="table-scroll">
+                {reportView === 'orders' ? (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{messages.admin.reports.status}</th>
+                        <th>{messages.admin.reports.orders}</th>
+                        <th>{messages.admin.reports.grossValue}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reportData.ordersByStatus.map((row) => (
+                        <tr key={row.status}>
+                          <td>
+                            <span className="status-badge">{label(row.status)}</span>
+                          </td>
+                          <td>{row.count}</td>
+                          <td>{money(row.grossValuePaise)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{messages.admin.reports.partner}</th>
+                        <th>{messages.admin.reports.orders}</th>
+                        <th>{messages.admin.reports.completed}</th>
+                        <th>{messages.admin.reports.grossValue}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reportData.partnerActivity.map((row) => (
+                        <tr key={row.partnerId}>
+                          <td>{row.businessName}</td>
+                          <td>{row.orderCount}</td>
+                          <td>{row.completedOrderCount}</td>
+                          <td>{money(row.grossValuePaise)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            ) : null}
+          </section>
+        </>
       ) : null}
       {view === 'commissions' ? (
         <>

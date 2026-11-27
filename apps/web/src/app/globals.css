@@ -1417,6 +1417,38 @@ svg {
   gap: 14px;
   margin: 24px 0;
 }
+.report-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin: 20px 0;
+}
+.report-summary-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+}
+.report-summary-card span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.report-summary-card strong {
+  font-size: clamp(20px, 2vw, 28px);
+  letter-spacing: -0.04em;
+  overflow-wrap: anywhere;
+}
+.report-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 18px 0 6px;
+}
+.report-scope-note {
+  max-width: 780px;
+  margin-bottom: 18px;
+}
 .admin-account-menu {
   display: inline-flex;
   align-items: center;
@@ -2103,6 +2135,9 @@ td pre {
   .admin-kpi-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+  .report-summary-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .site-header-inner,
   .site-footer-inner {
     width: min(100% - 40px, 1240px);
@@ -2194,6 +2229,9 @@ td pre {
   }
   .partner-summary-grid {
     grid-template-columns: 1fr;
+  }
+  .report-summary-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .partner-service-grid {
     grid-template-columns: 1fr;

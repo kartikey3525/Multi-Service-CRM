@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 
 const routeScreens = [
@@ -1017,9 +1018,16 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(page.getByRole('status')).toContainText('Portal settings saved');
   await page.goto('/admin/reports');
+  await expect(page.getByRole('heading', { name: 'Orders by status' })).toBeVisible();
+  await expect(page.getByText('150', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Partner activity' }).click();
+  await expect(page.getByRole('heading', { name: 'Partner activity' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: 'Kapoor Business Services' })).toBeVisible();
   const download = page.waitForEvent('download');
-  await page.getByRole('button', { name: 'Export CSV' }).click();
-  expect((await download).suggestedFilename()).toBe('franchise-demo-report.csv');
+  await page.getByRole('button', { name: 'Export partner activity CSV' }).click();
+  const reportFile = await download;
+  expect(reportFile.suggestedFilename()).toBe('franchise-demo-report.csv');
+  expect(await readFile((await reportFile.path())!, 'utf8')).toContain('Kapoor Business Services');
   await page.goto('/admin/audit');
   await expect(page.getByText('settings.updated')).toBeVisible();
 });

@@ -1149,8 +1149,58 @@ export async function mockApiFetch(
     writeAudit('ticket.status_changed', 'ticket', id, { status: body.status });
     return json({ status: body.status });
   }
-  if (path === '/v1/admin/reports' && method === 'GET')
-    return json({ orders: readMockData().orders.length, partners: readMockData().partners.length });
+  if (path === '/v1/admin/reports' && method === 'GET') {
+    const data = readMockData();
+    const statuses = new Map<string, { count: number; grossValuePaise: number }>();
+    const partnerActivity = new Map<
+      string,
+      { orderCount: number; completedOrderCount: number; grossValuePaise: number }
+    >();
+    for (const order of data.orders) {
+      const grossValuePaise = Number(order.totalPaise ?? order.amountPaise ?? 0);
+      const status = statuses.get(order.status) ?? { count: 0, grossValuePaise: 0 };
+      status.count += 1;
+      status.grossValuePaise += grossValuePaise;
+      statuses.set(order.status, status);
+
+      const activity = partnerActivity.get(order.partnerId) ?? {
+        orderCount: 0,
+        completedOrderCount: 0,
+        grossValuePaise: 0,
+      };
+      activity.orderCount += 1;
+      if (order.status === 'completed') activity.completedOrderCount += 1;
+      activity.grossValuePaise += grossValuePaise;
+      partnerActivity.set(order.partnerId, activity);
+    }
+    const partnerRows = [...partnerActivity].map(([partnerId, activity]) => ({
+      partnerId,
+      businessName:
+        data.partners.find((partner) => partner.id === partnerId)?.businessName ?? partnerId,
+      ...activity,
+    }));
+    const report = {
+      generatedAt: new Date().toISOString(),
+      summary: {
+        orderCount: data.orders.length,
+        grossOrderValuePaise: data.orders.reduce(
+          (sum, order) => sum + Number(order.totalPaise ?? order.amountPaise ?? 0),
+          0,
+        ),
+        completedOrderCount: data.orders.filter((order) => order.status === 'completed').length,
+        partnerCount: data.partners.length,
+        activePartnerCount: data.partners.filter((partner) => partner.status === 'active').length,
+      },
+      ordersByStatus: [...statuses]
+        .map(([status, totals]) => ({ status, ...totals }))
+        .sort((left, right) => left.status.localeCompare(right.status)),
+      partnerActivity: partnerRows.sort(
+        (left, right) =>
+          right.orderCount - left.orderCount || left.businessName.localeCompare(right.businessName),
+      ),
+    };
+    return json(report);
+  }
   if (path === '/v1/admin/content' && method === 'GET')
     return json({ items: readMockData().content });
   if (path === '/v1/admin/content' && method === 'POST') {
