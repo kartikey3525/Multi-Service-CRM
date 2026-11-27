@@ -4,20 +4,18 @@ import { ForbiddenException } from '@nestjs/common';
 import { scopeToActor } from '../src/common/actor';
 import { InvoiceRepository } from '../src/modules/billing/invoice.repository';
 
-test('invoice repository denies actors without billing read permission', () => {
+test('invoice repository denies actors without billing read permission', async () => {
   const repository = new InvoiceRepository();
-  assert.throws(
-    () =>
-      repository.listInvoices({
-        userId: 'partner-user',
-        kind: 'partner',
-        roleKeys: ['retailer'],
-        permissions: new Set(),
-        partnerId: 'partner-a',
-        partnerPath: ['partner-a'],
-      }),
-    ForbiddenException,
-  );
+  const actor = {
+    userId: 'partner-user',
+    kind: 'partner' as const,
+    roleKeys: ['retailer'],
+    permissions: new Set<string>(),
+    partnerId: 'partner-a',
+    partnerPath: ['partner-a'],
+  };
+  assert.throws(() => repository.listInvoices(actor), ForbiddenException);
+  await assert.rejects(repository.summarizeInvoices(actor), ForbiddenException);
 });
 
 test('invoice and payment Mongo filters constrain results to the actor subtree', () => {

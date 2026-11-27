@@ -279,6 +279,36 @@ export const PartnerToolInvoiceSchema = z.object({
 });
 export type PartnerToolInvoiceRecord = z.infer<typeof PartnerToolInvoiceSchema>;
 
+const InvoiceSummaryBucketSchema = z.object({
+  count: z.number().int().safe().nonnegative(),
+  totalPaise: paise.nonnegative(),
+});
+
+export const InvoiceSummarySchema = z
+  .object({
+    currency: z.literal('INR'),
+    invoiceCount: z.number().int().safe().nonnegative(),
+    totalPaise: paise.nonnegative(),
+    byStatus: z.object({
+      draft: InvoiceSummaryBucketSchema,
+      issued: InvoiceSummaryBucketSchema,
+      paid: InvoiceSummaryBucketSchema,
+      void: InvoiceSummaryBucketSchema,
+    }),
+  })
+  .superRefine((summary, context) => {
+    const buckets = Object.values(summary.byStatus);
+    const invoiceCount = buckets.reduce((total, bucket) => total + BigInt(bucket.count), 0n);
+    const totalPaise = buckets.reduce((total, bucket) => total + BigInt(bucket.totalPaise), 0n);
+    if (invoiceCount !== BigInt(summary.invoiceCount)) {
+      context.addIssue({ code: 'custom', message: 'Invoice status counts must reconcile.' });
+    }
+    if (totalPaise !== BigInt(summary.totalPaise)) {
+      context.addIssue({ code: 'custom', message: 'Invoice status totals must reconcile.' });
+    }
+  });
+export type InvoiceSummary = z.infer<typeof InvoiceSummarySchema>;
+
 export const LeadStage = {
   New: 'new',
   Contacted: 'contacted',

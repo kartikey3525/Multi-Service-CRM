@@ -1,5 +1,5 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
-import { Permission } from '@franchise-crm/shared';
+import { InvoiceSummarySchema, Money, Permission } from '@franchise-crm/shared';
 import type { ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import {
@@ -8,6 +8,7 @@ import {
   PaymentModel,
   type InvoiceRecord,
   type PaymentRecord,
+  type InvoiceStatus,
 } from './models';
 
 type Filter = Record<string, unknown>;
@@ -54,6 +55,55 @@ export class InvoiceRepository {
         ? SCOPE_BYPASS(actor, Permission.invoicesRead, filter)
         : scopeToActor(actor, filter, 'partnerId'),
     );
+  }
+
+  async summarizeInvoices(actor: Actor) {
+    this.requirePermission(actor, Permission.invoicesRead);
+    type InvoiceSummaryRow = { _id: string; count: number; totalPaise: number };
+    const grouped = await InvoiceModel.aggregate<InvoiceSummaryRow>([
+      {
+        $match:
+          actor.kind === 'admin'
+            ? SCOPE_BYPASS(actor, Permission.invoicesRead, {})
+            : scopeToActor(actor, {}, 'partnerId'),
+      },
+      {
+        $group: {
+          _id: '$status',
+          count: { $sum: 1 },
+          totalPaise: { $sum: '$totalPaise' },
+        },
+      },
+    ]);
+    const statusKeys = ['draft', 'issued', 'paid', 'void'] as const;
+    const byStatus: Record<(typeof statusKeys)[number], { count: number; totalPaise: number }> = {
+      draft: { count: 0, totalPaise: 0 },
+      issued: { count: 0, totalPaise: 0 },
+      paid: { count: 0, totalPaise: 0 },
+      void: { count: 0, totalPaise: 0 },
+    };
+    let invoiceCount = 0;
+    let total = Money.zero();
+
+    for (const row of grouped) {
+      if (!(statusKeys as readonly string[]).includes(row._id))
+        throw new Error(`Unsupported invoice status: ${row._id}`);
+      if (!Number.isSafeInteger(row.count) || row.count < 0)
+        throw new RangeError('Invoice summary count exceeds its safe integer range.');
+      const amount = Money.fromPaise(Number(row.totalPaise));
+      invoiceCount += row.count;
+      if (!Number.isSafeInteger(invoiceCount))
+        throw new RangeError('Invoice summary count exceeds its safe integer range.');
+      total = total.add(amount);
+      byStatus[row._id as InvoiceStatus] = { count: row.count, totalPaise: amount.paise };
+    }
+
+    return InvoiceSummarySchema.parse({
+      currency: 'INR',
+      invoiceCount,
+      totalPaise: total.paise,
+      byStatus,
+    });
   }
 
   findInvoice(actor: Actor, invoiceId: string, session?: import('mongoose').ClientSession) {

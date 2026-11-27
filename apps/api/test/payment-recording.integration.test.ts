@@ -76,7 +76,7 @@ test(
         key: `payment-limited-${randomUUID()}`,
         name: 'Integration Limited',
         kind: 'admin',
-        permissions: ['invoices.read', 'payments.read'],
+        permissions: ['payments.read'],
         system: false,
       });
       const partnerRole = await RoleModel.create({
@@ -173,6 +173,22 @@ test(
       app.setGlobalPrefix('api');
       await app.init();
       const http = app.getHttpServer();
+
+      const emptyPartnerSummary = await request(http)
+        .get('/api/v1/billing/invoices/summary')
+        .set('x-test-session', partnerSession)
+        .expect(200);
+      assert.deepEqual(emptyPartnerSummary.body, {
+        currency: 'INR',
+        invoiceCount: 0,
+        totalPaise: 0,
+        byStatus: {
+          draft: { count: 0, totalPaise: 0 },
+          issued: { count: 0, totalPaise: 0 },
+          paid: { count: 0, totalPaise: 0 },
+          void: { count: 0, totalPaise: 0 },
+        },
+      });
 
       const issuedInvoice = (partnerId: mongoose.Types.ObjectId, suffix: string) =>
         InvoiceModel.create({
@@ -472,6 +488,52 @@ test(
       assert.ok(rejected && rejected.status === 'rejected');
       assert.match(String(rejected.reason.message), /got 409 "Conflict"/);
       assert.equal(await PaymentModel.countDocuments({ referenceKey: 'CONCURRENT-UTR-001' }), 1);
+
+      const allInvoices = await InvoiceModel.find().lean();
+      const adminSummary = await request(http)
+        .get('/api/v1/billing/invoices/summary')
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(adminSummary.body.currency, 'INR');
+      assert.equal(adminSummary.body.invoiceCount, allInvoices.length);
+      assert.equal(
+        adminSummary.body.totalPaise,
+        allInvoices.reduce((total, invoice) => total + invoice.totalPaise, 0),
+      );
+      for (const status of ['draft', 'issued', 'paid', 'void'] as const) {
+        const matching = allInvoices.filter((invoice) => invoice.status === status);
+        assert.equal(adminSummary.body.byStatus[status].count, matching.length);
+        assert.equal(
+          adminSummary.body.byStatus[status].totalPaise,
+          matching.reduce((total, invoice) => total + invoice.totalPaise, 0),
+        );
+      }
+
+      const partnerSummary = await request(http)
+        .get('/api/v1/billing/invoices/summary')
+        .set('x-test-session', partnerSession)
+        .expect(200);
+      const visiblePartnerInvoices = await InvoiceModel.find({
+        partnerId: { $in: [ownPartnerId, childPartnerId] },
+      }).lean();
+      assert.equal(partnerSummary.body.currency, 'INR');
+      assert.equal(partnerSummary.body.invoiceCount, visiblePartnerInvoices.length);
+      assert.equal(
+        partnerSummary.body.totalPaise,
+        visiblePartnerInvoices.reduce((total, invoice) => total + invoice.totalPaise, 0),
+      );
+      for (const status of ['draft', 'issued', 'paid', 'void'] as const) {
+        const matching = visiblePartnerInvoices.filter((invoice) => invoice.status === status);
+        assert.equal(partnerSummary.body.byStatus[status].count, matching.length);
+        assert.equal(
+          partnerSummary.body.byStatus[status].totalPaise,
+          matching.reduce((total, invoice) => total + invoice.totalPaise, 0),
+        );
+      }
+      await request(http)
+        .get('/api/v1/billing/invoices/summary')
+        .set('x-test-session', limitedSession)
+        .expect(403);
     } finally {
       await app?.close();
       await mongoose.connection.dropDatabase();

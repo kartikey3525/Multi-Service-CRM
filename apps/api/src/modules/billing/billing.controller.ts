@@ -32,6 +32,13 @@ export class BillingController {
     return this.invoices.listInvoices(request.actor).sort({ issuedAt: -1 }).limit(100).lean();
   }
 
+  @Get('invoices/summary')
+  @RequirePermission(Permission.invoicesRead)
+  async invoiceSummary(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.invoices.summarizeInvoices(request.actor);
+  }
+
   @Get('invoices/:invoiceId')
   @RequirePermission(Permission.invoicesRead)
   async getInvoice(@Param('invoiceId') invoiceId: string, @Req() request: BillingRequest) {
