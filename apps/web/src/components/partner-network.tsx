@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiGet } from '../lib/api-client';
+import messages from '../messages/en.json';
 
 type Network = {
   total: number;
   countsByTier: Record<string, number>;
+  performance: { orderCount: number; completedCount: number; grossOrderValuePaise: number };
   items: {
     id: string;
     code: string;
@@ -17,43 +19,76 @@ type Network = {
     state: string;
   }[];
 };
+const copy = messages.partner.network;
+const rupees = (paise: number) =>
+  new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100);
 
 export function PartnerNetwork() {
   const [network, setNetwork] = useState<Network>();
   const [error, setError] = useState('');
-  useEffect(() => {
-    apiGet<Network>('/v1/partner/network')
-      .then(setNetwork)
-      .catch((cause: unknown) =>
-        setError(cause instanceof Error ? cause.message : 'Could not load your network.'),
-      );
+  const [loading, setLoading] = useState(true);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setNetwork(await apiGet<Network>('/v1/partner/network'));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.error);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
   return (
     <main className="portal admin-page">
       <section className="card">
-        <h1>Partner network</h1>
+        <h1>{copy.title}</h1>
+        <p className="muted">{copy.description}</p>
+        {loading ? <p role="status">{copy.loading}</p> : null}
         {error ? (
           <p className="error" role="alert">
-            {error}
+            {error}{' '}
+            <button className="text-button" onClick={() => void refresh()}>
+              {copy.retry}
+            </button>
           </p>
         ) : null}
         {network ? (
           <>
+            <section className="partner-summary-grid" aria-label="Network performance">
+              <article className="card">
+                <span>{copy.partnerCount}</span>
+                <strong>{network.total}</strong>
+              </article>
+              <article className="card">
+                <span>{copy.orders}</span>
+                <strong>{network.performance.orderCount}</strong>
+              </article>
+              <article className="card">
+                <span>{copy.completed}</span>
+                <strong>{network.performance.completedCount}</strong>
+              </article>
+              <article className="card">
+                <span>{copy.grossValue}</span>
+                <strong>{rupees(network.performance.grossOrderValuePaise)}</strong>
+              </article>
+            </section>
             <p>
-              {network.total} partners in your downline ·{' '}
-              {network.countsByTier.master_distributor ?? 0} master distributors ·{' '}
-              {network.countsByTier.distributor ?? 0} distributors ·{' '}
-              {network.countsByTier.retailer ?? 0} retailers
+              {network.countsByTier.master_distributor ?? 0} {copy.masterCount} ·{' '}
+              {network.countsByTier.distributor ?? 0} {copy.distributorCount} ·{' '}
+              {network.countsByTier.retailer ?? 0} {copy.retailerCount}
             </p>
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>Partner</th>
-                    <th>Code</th>
-                    <th>Tier</th>
-                    <th>Location</th>
-                    <th>Status</th>
+                    <th>{copy.partnerColumn}</th>
+                    <th>{copy.codeColumn}</th>
+                    <th>{copy.tierColumn}</th>
+                    <th>{copy.locationColumn}</th>
+                    <th>{copy.statusColumn}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -67,12 +102,16 @@ export function PartnerNetwork() {
                       <td>
                         {item.city}, {item.state}
                       </td>
-                      <td>{item.status.replaceAll('_', ' ')}</td>
+                      <td>
+                        <span className={`status-badge ${item.status}`}>
+                          {item.status.replaceAll('_', ' ')}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                   {!network.items.length ? (
                     <tr>
-                      <td colSpan={5}>No partners in your network yet.</td>
+                      <td colSpan={5}>{copy.empty}</td>
                     </tr>
                   ) : null}
                 </tbody>

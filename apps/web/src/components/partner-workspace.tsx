@@ -85,6 +85,14 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [user, setUser] = useState<User>();
   const [rows, setRows] = useState<Row[]>([]);
   const [team, setTeam] = useState<Row[]>([]);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const [editingTeamId, setEditingTeamId] = useState('');
+  const [editingTeamPermissions, setEditingTeamPermissions] = useState<string[]>([]);
+  const [networkPerformance, setNetworkPerformance] = useState<{
+    orderCount: number;
+    completedCount: number;
+    grossOrderValuePaise: number;
+  }>();
   const [services, setServices] = useState<ServiceRecord[]>([]);
   const [wallet, setWallet] = useState<WalletRecord>();
   const [ledger, setLedger] = useState<Row[]>([]);
@@ -115,6 +123,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setError('');
     if (view === 'customers') setCustomerLoading(true);
     if (view === 'tickets') setTicketLoading(true);
+    if (view === 'team') setTeamLoading(true);
     if (view === 'commissions') setFinanceLoading(true);
     try {
       const identity = await apiGet<{ user: User }>('/v1/auth/me');
@@ -153,10 +162,18 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setTopups(requests.items);
       } else if (view === 'team') {
         const [network, members] = await Promise.all([
-          apiGet<{ items: Row[] }>('/v1/partner/network'),
+          apiGet<{
+            items: Row[];
+            performance: {
+              orderCount: number;
+              completedCount: number;
+              grossOrderValuePaise: number;
+            };
+          }>('/v1/partner/network'),
           apiGet<{ items: Row[] }>('/v1/partner/team'),
         ]);
         setRows(network.items);
+        setNetworkPerformance(network.performance);
         setTeam(members.items);
       } else if (view === 'notices') {
         const result = await apiGet<{ items: Row[] }>('/v1/partner/notices');
@@ -178,6 +195,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
     } finally {
       if (view === 'customers') setCustomerLoading(false);
       if (view === 'tickets') setTicketLoading(false);
+      if (view === 'team') setTeamLoading(false);
       if (view === 'commissions') setFinanceLoading(false);
     }
   }, [config, view]);
@@ -468,6 +486,19 @@ export function PartnerWorkspace({ view }: { view: string }) {
     }
   }
 
+  async function saveStaffPermissions(row: Row) {
+    try {
+      await apiPatch(`/v1/partner/team/${String(row._id)}`, {
+        staffPermissions: editingTeamPermissions,
+      });
+      setNotice('Staff permissions updated.');
+      setEditingTeamId('');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not update staff access.');
+    }
+  }
+
   if (!config && view !== 'dashboard')
     return (
       <main className="portal">
@@ -575,9 +606,16 @@ export function PartnerWorkspace({ view }: { view: string }) {
           {error ? (
             <p className="error" role="alert">
               {error}{' '}
-              {(view === 'commissions' || view === 'payouts' || view === 'tickets') && (
+              {(view === 'commissions' ||
+                view === 'payouts' ||
+                view === 'tickets' ||
+                view === 'team') && (
                 <button className="text-button" onClick={() => void refresh()}>
-                  {view === 'tickets' ? messages.partner.tickets.retry : 'Try again'}
+                  {view === 'tickets'
+                    ? messages.partner.tickets.retry
+                    : view === 'team'
+                      ? messages.partner.network.retry
+                      : 'Try again'}
                 </button>
               )}
             </p>
@@ -1184,6 +1222,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   </fieldset>
                   <button className="button">Create staff invitation</button>
                 </form>
+                {teamLoading ? <p role="status">{messages.partner.team.loading}</p> : null}
                 <GenericTable
                   rows={team}
                   columns={['name', 'email', 'role', 'status', 'createdAt']}
@@ -1191,15 +1230,82 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     row.role === 'owner' ? (
                       'Owner'
                     ) : (
-                      <button className="text-button" onClick={() => void toggleStaff(row)}>
-                        {row.status === 'active' ? 'Disable' : 'Activate demo user'}
-                      </button>
+                      <div className="action-row">
+                        <button className="text-button" onClick={() => void toggleStaff(row)}>
+                          {row.status === 'active' ? 'Disable' : 'Activate demo user'}
+                        </button>
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            setEditingTeamId(String(row._id));
+                            setEditingTeamPermissions(
+                              Array.isArray(row.staffPermissions)
+                                ? row.staffPermissions.map(String)
+                                : [],
+                            );
+                          }}
+                        >
+                          {messages.partner.team.editAccess}
+                        </button>
+                        {editingTeamId === String(row._id) ? (
+                          <div
+                            className="permission-checks"
+                            aria-label={messages.partner.team.permissions}
+                          >
+                            {(
+                              [
+                                ['orders.read', messages.partner.team.viewOrders],
+                                ['orders.create', messages.partner.team.createOrders],
+                                ['wallet.read', messages.partner.team.viewWallet],
+                                ['customers.read', messages.partner.team.viewCustomers],
+                                ['leads.read', messages.partner.team.viewLeads],
+                                ['tickets.read', messages.partner.team.viewSupport],
+                              ] as Array<[string, string]>
+                            ).map(([permission, title]) => (
+                              <label key={permission}>
+                                <input
+                                  type="checkbox"
+                                  checked={editingTeamPermissions.includes(permission)}
+                                  onChange={(event) =>
+                                    setEditingTeamPermissions((current) =>
+                                      event.target.checked
+                                        ? [...current, permission]
+                                        : current.filter((value) => value !== permission),
+                                    )
+                                  }
+                                />
+                                {title}
+                              </label>
+                            ))}
+                            <button
+                              className="text-button"
+                              disabled={!editingTeamPermissions.length}
+                              onClick={() => void saveStaffPermissions(row)}
+                            >
+                              {messages.partner.team.saveAccess}
+                            </button>
+                          </div>
+                        ) : null}
+                      </div>
                     )
                   }
                 />
+                {!teamLoading && !team.length ? (
+                  <p className="empty-state">{messages.partner.team.empty}</p>
+                ) : null}
               </section>
               <section className="card">
                 <h2>Your network</h2>
+                {networkPerformance ? (
+                  <p>
+                    {networkPerformance.orderCount} orders · {networkPerformance.completedCount}{' '}
+                    completed · {money(networkPerformance.grossOrderValuePaise)} gross recorded
+                    value
+                  </p>
+                ) : null}
+                <a className="text-button" href="/partner/network">
+                  Open network performance →
+                </a>
                 <GenericTable
                   rows={rows}
                   columns={['businessName', 'code', 'tier', 'city', 'status']}

@@ -1613,6 +1613,154 @@ test('partner mock flows scope team, customer, ticket, notice, and KYC actions a
     );
 });
 
+test('A13 partner network reports scoped order performance for the authorized downline', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const response = await call('/partner/network');
+  assert.equal(response.status, 200);
+  const result = response.body as {
+    items: Array<{ id: string }>;
+    performance: { orderCount: number; completedCount: number; grossOrderValuePaise: number };
+  };
+  const visibleIds = new Set([
+    demoLoginUsers.find((user) => user.id === '64a100000000000000000002')!.partner!.id,
+    ...result.items.map((item) => item.id),
+  ]);
+  const visibleOrders = demoOrders.filter((order) => visibleIds.has(order.partnerId));
+  assert.deepEqual(result.performance, {
+    orderCount: visibleOrders.length,
+    completedCount: visibleOrders.filter((order) => order.status === 'completed').length,
+    grossOrderValuePaise: visibleOrders.reduce((sum, order) => sum + order.totalPaise, 0),
+  });
+  assert.equal((await call('/partner/network')).status, 200);
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  assert.equal((await call('/partner/network')).status, 403);
+});
+
+test('A13 partner profile updates business, masked bank and 2FA settings with audit and validation', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const profile = await call('/partner/profile');
+  assert.equal(profile.status, 200);
+  const partnerId = demoLoginUsers.find((user) => user.id === '64a100000000000000000002')!.partner!
+    .id;
+  const updated = await call('/partner/profile', 'PATCH', {
+    businessName: 'Updated Demo Services',
+    ownerName: 'Aarav Demo',
+    email: 'aarav.updated@example.demo',
+    mobile: '+919876543210',
+    city: 'Pune',
+    state: 'Maharashtra',
+    pin: '411001',
+    gstin: '27AABCS1234F1Z5',
+  });
+  assert.equal(updated.status, 200);
+  const bank = await call('/partner/profile/bank', 'PATCH', {
+    accountHolder: 'Aarav Demo',
+    accountNumber: '123456789012',
+    ifsc: 'HDFC0001234',
+  });
+  assert.equal(bank.status, 200);
+  assert.equal((bank.body as { bank: { accountNumber: string } }).bank.accountNumber, '•••• 9012');
+  assert.equal(JSON.stringify(bank.body).includes('123456789012'), false);
+  assert.equal(localStorage.getItem('franchise-crm-demo-store')?.includes('123456789012'), false);
+  assert.equal(
+    (
+      await call('/partner/profile/bank', 'PATCH', {
+        accountHolder: 'Aarav Demo',
+        accountNumber: '123',
+        ifsc: 'invalid',
+      })
+    ).status,
+    400,
+  );
+  const twoFactor = await call('/partner/profile/2fa', 'POST', { enabled: true });
+  assert.equal(twoFactor.status, 201);
+  const saved = await call('/partner/profile');
+  assert.equal(
+    (saved.body as { profile: { partnerId: string; twoFactorEnabled: boolean } }).profile.partnerId,
+    partnerId,
+  );
+  assert.equal(
+    (saved.body as { profile: { twoFactorEnabled: boolean } }).profile.twoFactorEnabled,
+    true,
+  );
+  assert.equal(
+    (saved.body as { profile: { bank: { accountNumber: string } } }).profile.bank.accountNumber,
+    '•••• 9012',
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  const otherPartnerProfile = await call('/partner/profile');
+  assert.equal(otherPartnerProfile.status, 200);
+  assert.notEqual(
+    (otherPartnerProfile.body as { profile: { partnerId: string } }).profile.partnerId,
+    partnerId,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  for (const action of [
+    'partner.profile_updated',
+    'partner.bank_updated',
+    'partner.two_factor_updated',
+  ])
+    assert.ok(
+      audit.items.some((item) => item.action === action),
+      `${action} should be audited`,
+    );
+});
+
+test('A13 team permissions can be edited only by the owning partner manager', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const invited = await call('/partner/team', 'POST', {
+    name: 'A13 Staff',
+    email: 'a13.staff@example.demo',
+    staffPermissions: ['orders.read'],
+  });
+  assert.equal(invited.status, 201);
+  const memberId = (invited.body as { member: { _id: string } }).member._id;
+  assert.equal(
+    (
+      await call(`/partner/team/${memberId}`, 'PATCH', {
+        staffPermissions: ['orders.read', 'leads.read'],
+      })
+    ).status,
+    200,
+  );
+  const updated = (await call('/partner/team')).body as {
+    items: Array<{ _id: string; staffPermissions: string[] }>;
+  };
+  assert.deepEqual(updated.items.find((item) => item._id === memberId)?.staffPermissions, [
+    'orders.read',
+    'leads.read',
+  ]);
+  assert.equal(
+    (await call(`/partner/team/${memberId}`, 'PATCH', { staffPermissions: ['admin_users.write'] }))
+      .status,
+    400,
+  );
+  assert.equal(
+    (
+      await call('/partner/team/64ab00000000000000000002', 'PATCH', {
+        staffPermissions: ['orders.read'],
+      })
+    ).status,
+    404,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a800000000000000000002');
+  assert.equal(
+    (await call(`/partner/team/${memberId}`, 'PATCH', { staffPermissions: ['orders.read'] }))
+      .status,
+    403,
+  );
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const audit = (await call('/admin/audit')).body as {
+    items: Array<{ action: string; entityId: string }>;
+  };
+  assert.ok(
+    audit.items.some(
+      (item) => item.action === 'partner.staff_permissions_updated' && item.entityId === memberId,
+    ),
+  );
+});
+
 test('partner leads, learning progress, and lead pages persist with permission, scope, and audit checks', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
 

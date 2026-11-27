@@ -277,7 +277,9 @@ test('partner places an order, requests funds, records customers and support, an
     .fill('nikhil.staff@example.demo');
   await page.getByLabel('View orders').check();
   await page.getByRole('button', { name: 'Create staff invitation' }).click();
-  await expect(page.getByRole('status')).toContainText('Staff invitation is ready');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Staff invitation is ready.' }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByText('nikhil.staff@example.demo')).toBeVisible();
 });
@@ -465,9 +467,89 @@ test('partner can invite a lower-tier partner after the async form save', async 
   const sendInvitation = form.getByRole('button', { name: 'Send invitation' });
   await expect(sendInvitation).toBeEnabled();
   await sendInvitation.click();
-  await expect(page.getByRole('status')).toContainText('Partner invitation created');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Partner invitation created.' }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(form.getByLabel('Business name')).toBeEmpty();
+});
+
+test('A13 partner can edit staff access, review network performance, and manage profile settings', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/login');
+  await page.getByRole('button', { name: /Master distributor/ }).click();
+  await expect(page).toHaveURL(/\/partner$/);
+
+  await page.goto('/partner/team');
+  await page.getByLabel('Team member name').fill('A13 Access Member');
+  const inviteForm = page.locator('form').filter({ hasText: 'Team member name' });
+  await inviteForm.getByLabel('Email').fill('a13-access@example.demo');
+  await inviteForm.getByLabel('View orders').check();
+  await inviteForm.getByRole('button', { name: 'Create staff invitation' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Staff invitation is ready.' }),
+  ).toBeVisible();
+  const memberRow = page.locator('tr').filter({ hasText: 'a13-access@example.demo' });
+  await memberRow.getByRole('button', { name: 'Edit access' }).click();
+  await memberRow.getByLabel('View customers').check();
+  await memberRow.getByRole('button', { name: 'Save access' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Staff permissions updated.' }),
+  ).toBeVisible();
+
+  await page.goto('/partner/network');
+  await expect(page.getByRole('heading', { name: 'Partner network' })).toBeVisible();
+  await expect(page.getByText('Network orders')).toBeVisible();
+  await expect(page.getByText('Gross recorded order value')).toBeVisible();
+
+  await page.goto('/partner/profile');
+  await page.getByLabel('Business name').fill('A13 Updated Services');
+  await page.getByLabel('Owner name').fill('Aarav A13');
+  await page.getByLabel('Business email').fill('aarav.a13@example.demo');
+  await page.getByLabel('Mobile').fill('+919876543210');
+  await page.getByLabel('City').fill('Pune');
+  await page.getByLabel('State').fill('Maharashtra');
+  await page.getByLabel('PIN code').fill('411001');
+  await page.getByLabel('GSTIN (optional)').fill('27AABCS1234F1Z5');
+  await page.getByRole('button', { name: 'Save business details' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Business details saved.' }),
+  ).toBeVisible();
+  await page.getByLabel('Account holder').fill('Aarav A13');
+  await page.getByLabel('Account number').fill('123456789012');
+  await page.getByLabel('IFSC').fill('HDFC0001234');
+  await page.getByRole('button', { name: 'Save bank details' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Only the last four account digits' }),
+  ).toBeVisible();
+  await expect(page.getByText('•••• 9012')).toBeVisible();
+  await page.getByRole('button', { name: 'Enable 2FA' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: '2FA preference updated.' }),
+  ).toBeVisible();
+  await page.getByLabel('New password (12 characters minimum)').fill('A13-demo-password-123');
+  await page.getByLabel('Confirm new password').fill('A13-demo-password-123');
+  await page.getByRole('button', { name: 'Change password' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Password change recorded' }),
+  ).toBeVisible();
+  await page.getByLabel('Document type').selectOption('identity_proof');
+  await page.getByLabel('File').setInputFiles({
+    name: 'a13-identity-proof.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('private demo identity proof'),
+  });
+  await page.getByRole('button', { name: 'Upload privately' }).click();
+  await expect(
+    page.getByRole('status').filter({ hasText: 'KYC document uploaded securely' }),
+  ).toBeVisible();
+  await expect(page.getByText(/identity proof · application\/pdf/)).toBeVisible();
+  await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 });
 
 test('public service and application actions lead through the demo application flow', async ({

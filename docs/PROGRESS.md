@@ -37,3 +37,12 @@ Last check limitation: Docker could not access `/Users/admin/.docker/run/docker.
 - Implemented public service catalogue, admin service create/edit/activation, and permission-gated versioned service forms on the local mock adapter.
 - Verification: web lint and typecheck passed; web unit tests passed 27/27; production web build completed in the Playwright server setup; the A6 flow and responsive route sweep passed at 375/768/1280. The complete one-worker Playwright suite was 17/18: A6 tests passed; an existing `/admin/tickets` route overflowed at 375px. Docker/Compose, `make check`, API integration and Mongo checks were not run. No comprehensive accessibility audit was run.
 - Final A6 rerun: after scoping A6 table styles to the service table, `pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1` passed 18/18, including the all-route 375/768/1280 sweep. This supersedes the prior run's `/admin/tickets` 375px overflow result.
+
+## A13 — Partner tools, team, and profile (2026-11-27)
+
+- Existing invoice and lead-page flows remain mock-backed and were exercised by the Playwright partner-growth flow.
+- Added scoped downline network order count, completed count, and gross recorded-value summary; made loading, retry/error, and empty states visible.
+- Added partner-owned staff permission editing with permission-subset and role enforcement; status toggles remain available.
+- Added editable partner business/contact/GST profile, last-four-only bank data, simulated 2FA preference, mock password-change form, and preserved private KYC upload/audited retrieval.
+- Checks: `pnpm --filter @franchise-crm/web test` 39/39; lint passed; typecheck passed; `git diff --check` passed; focused A13 Playwright 1/1 passed. Full Playwright 25/26: route sweeps at 375/768/1280 and A13 passed; unrelated A6 form-builder test failed because expected `version 2` success message was absent. Docker, `make check`, API integration, Mongo, and comprehensive accessibility checks were not run. Route-sweep button-name checks passed.
+- Mock bank/profile preference behavior is not production banking or TOTP enrollment. Network gross is all-time fixture-derived recorded order value, not accounting revenue; see `docs/QUESTIONS.md`.

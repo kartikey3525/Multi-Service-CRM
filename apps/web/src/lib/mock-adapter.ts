@@ -2466,6 +2466,10 @@ export async function mockApiFetch(
         )
       : new Set<string>();
     const items = data.partners.filter((partner) => partner.id !== root && allowed.has(partner.id));
+    const scopedPartnerIdsForPerformance = new Set([...allowed, ...(root ? [root] : [])]);
+    const scopedOrders = data.orders.filter((order) =>
+      scopedPartnerIdsForPerformance.has(order.partnerId),
+    );
     return json({
       total: items.length,
       countsByTier: Object.fromEntries(
@@ -2474,8 +2478,125 @@ export async function mockApiFetch(
           items.filter((item) => item.tier === tier).length,
         ]),
       ),
+      performance: {
+        orderCount: scopedOrders.length,
+        completedCount: scopedOrders.filter((order) => order.status === 'completed').length,
+        grossOrderValuePaise: scopedOrders.reduce((total, order) => total + order.totalPaise, 0),
+      },
       items,
     });
+  }
+  if (path === '/v1/partner/profile' && method === 'GET') {
+    const actor = currentDemoUser();
+    if (!actor?.partner) return json({ message: 'Partner membership is not available.' }, 403);
+    const profile = readMockData().partnerProfiles[actor.partner.id];
+    if (!profile) return json({ message: 'Partner profile not found.' }, 404);
+    return json({
+      profile: {
+        ...profile,
+        partnerId: actor.partner.id,
+        code: actor.partner.code,
+        tier: actor.partner.tier,
+        status: actor.partner.status,
+      },
+    });
+  }
+  if (path === '/v1/partner/profile' && method === 'PATCH') {
+    const actor = currentDemoUser();
+    if (!actor?.partner) return json({ message: 'Partner membership is not available.' }, 403);
+    const businessName = String(body.businessName ?? '').trim();
+    const ownerName = String(body.ownerName ?? '').trim();
+    const email = String(body.email ?? '')
+      .trim()
+      .toLowerCase();
+    const mobile = String(body.mobile ?? '').replaceAll(' ', '');
+    const city = String(body.city ?? '').trim();
+    const state = String(body.state ?? '').trim();
+    const pin = String(body.pin ?? '').trim();
+    const gstin = String(body.gstin ?? '')
+      .trim()
+      .toUpperCase();
+    if (
+      businessName.length < 2 ||
+      businessName.length > 120 ||
+      ownerName.length < 2 ||
+      ownerName.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      !/^\+?[0-9]{10,15}$/.test(mobile) ||
+      !city ||
+      city.length > 80 ||
+      !state ||
+      state.length > 80 ||
+      !/^\d{6}$/.test(pin) ||
+      (gstin && !/^\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]$/.test(gstin))
+    )
+      return json(
+        { message: 'Enter valid business, owner, contact, location, PIN, and GST details.' },
+        400,
+      );
+    const current = readMockData().partnerProfiles[actor.partner.id];
+    if (!current) return json({ message: 'Partner profile not found.' }, 404);
+    const profile = { ...current, businessName, ownerName, email, mobile, city, state, pin, gstin };
+    updateMockData((data) => ({
+      ...data,
+      partnerProfiles: { ...data.partnerProfiles, [actor.partner!.id]: profile },
+      partners: data.partners.map((partner) =>
+        partner.id === actor.partner!.id ? { ...partner, businessName, city, state } : partner,
+      ),
+    }));
+    writeAudit('partner.profile_updated', 'partner', actor.partner.id);
+    return json({
+      profile: {
+        ...profile,
+        partnerId: actor.partner.id,
+        code: actor.partner.code,
+        tier: actor.partner.tier,
+        status: actor.partner.status,
+      },
+    });
+  }
+  if (path === '/v1/partner/profile/bank' && method === 'PATCH') {
+    const actor = currentDemoUser();
+    if (!actor?.partner) return json({ message: 'Partner membership is not available.' }, 403);
+    const accountHolder = String(body.accountHolder ?? '').trim();
+    const accountNumber = String(body.accountNumber ?? '').replaceAll(' ', '');
+    const ifsc = String(body.ifsc ?? '')
+      .trim()
+      .toUpperCase();
+    if (
+      accountHolder.length < 2 ||
+      accountHolder.length > 120 ||
+      !/^\d{9,18}$/.test(accountNumber) ||
+      !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(ifsc)
+    )
+      return json(
+        { message: 'Enter a valid account holder, 9–18 digit account number, and IFSC.' },
+        400,
+      );
+    const current = readMockData().partnerProfiles[actor.partner.id];
+    if (!current) return json({ message: 'Partner profile not found.' }, 404);
+    const bank = { accountHolder, accountNumber: `•••• ${accountNumber.slice(-4)}`, ifsc };
+    updateMockData((data) => ({
+      ...data,
+      partnerProfiles: { ...data.partnerProfiles, [actor.partner!.id]: { ...current, bank } },
+    }));
+    writeAudit('partner.bank_updated', 'partner', actor.partner.id);
+    return json({ bank });
+  }
+  if (path === '/v1/partner/profile/2fa' && method === 'POST') {
+    const actor = currentDemoUser();
+    if (!actor?.partner) return json({ message: 'Partner membership is not available.' }, 403);
+    if (typeof body.enabled !== 'boolean')
+      return json({ message: 'Choose whether 2FA is enabled.' }, 400);
+    const current = readMockData().partnerProfiles[actor.partner.id];
+    if (!current) return json({ message: 'Partner profile not found.' }, 404);
+    const profile = { ...current, twoFactorEnabled: body.enabled };
+    updateMockData((data) => ({
+      ...data,
+      partnerProfiles: { ...data.partnerProfiles, [actor.partner!.id]: profile },
+    }));
+    writeAudit('partner.two_factor_updated', 'partner', actor.partner.id);
+    return json({ enabled: profile.twoFactorEnabled }, 201);
   }
   if (path === '/v1/partner/learning/content' && method === 'GET')
     return json({
@@ -3081,27 +3202,69 @@ export async function mockApiFetch(
   }
   if (path.startsWith('/v1/partner/team/') && method === 'PATCH') {
     const id = path.split('/').at(-1) ?? '';
-    const partnerId = currentDemoUser()?.partner?.id;
+    const actor = currentDemoUser();
+    const partnerId = actor?.partner?.id;
     const member = readMockData().partnerUsers.find(
       (item) => item._id === id && item.partnerId === partnerId,
     );
     if (!member || member.role === 'owner') return json({ message: 'Team member not found.' }, 404);
-    if (body.status !== 'active' && body.status !== 'disabled')
-      return json({ message: 'Choose active or disabled.' }, 400);
+    const hasStatus = body.status !== undefined;
+    const hasPermissions = body.staffPermissions !== undefined;
+    if (
+      (!hasStatus && !hasPermissions) ||
+      (hasStatus && body.status !== 'active' && body.status !== 'disabled')
+    )
+      return json({ message: 'Choose an active or disabled status, or update staff access.' }, 400);
+    const allowedPermissions = new Set([
+      'orders.read',
+      'orders.create',
+      'wallet.read',
+      'wallet.topup_request',
+      'customers.read',
+      'customers.manage',
+      'leads.read',
+      'leads.manage',
+      'content.read',
+      'tickets.read',
+      'tickets.manage',
+      'services.read',
+      'files.upload',
+      'files.download',
+    ]);
+    const requestedPermissions = Array.isArray(body.staffPermissions)
+      ? body.staffPermissions.map(String)
+      : undefined;
+    if (
+      hasPermissions &&
+      (!requestedPermissions?.length ||
+        requestedPermissions.some(
+          (permission) =>
+            !allowedPermissions.has(permission) || !actor?.permissions.includes(permission),
+        ))
+    )
+      return json(
+        { message: 'Choose a non-empty permission subset available to your account.' },
+        400,
+      );
     updateMockData((data) => ({
       ...data,
       partnerUsers: data.partnerUsers.map((item) =>
         item._id === id
           ? {
               ...item,
-              status: body.status as 'active' | 'disabled',
+              ...(hasStatus ? { status: body.status as 'active' | 'disabled' } : {}),
+              ...(requestedPermissions ? { staffPermissions: requestedPermissions } : {}),
               updatedAt: new Date().toISOString(),
             }
           : item,
       ),
     }));
-    writeAudit(`partner.staff_${String(body.status)}`, 'partner_user', id);
-    return json({ status: body.status });
+    if (hasStatus) writeAudit(`partner.staff_${String(body.status)}`, 'partner_user', id);
+    if (requestedPermissions) writeAudit('partner.staff_permissions_updated', 'partner_user', id);
+    return json({
+      ...(hasStatus ? { status: body.status } : {}),
+      ...(requestedPermissions ? { staffPermissions: requestedPermissions } : {}),
+    });
   }
   if (path === '/v1/partner/customers' && method === 'POST') {
     if (body.consent !== true)
@@ -3299,6 +3462,18 @@ type MockPartnerUser = {
   createdAt: string;
   updatedAt: string;
   inviteToken?: string;
+};
+type MockPartnerProfile = {
+  businessName: string;
+  ownerName: string;
+  email: string;
+  mobile: string;
+  city: string;
+  state: string;
+  pin: string;
+  gstin: string;
+  bank: { accountHolder: string; accountNumber: string; ifsc: string } | null;
+  twoFactorEnabled: boolean;
 };
 type MockKycDocument = {
   id: string;
@@ -3665,6 +3840,26 @@ function initialMockData() {
         updatedAt: '2026-11-20T10:00:00.000Z',
       },
     ] as MockPartnerUser[],
+    partnerProfiles: Object.fromEntries(
+      allDemoPartners.map((partner) => {
+        const owner = demoLoginUsers.find((candidate) => candidate.partner?.id === partner.id);
+        return [
+          partner.id,
+          {
+            businessName: partner.businessName,
+            ownerName: owner?.name ?? '',
+            email: owner?.email ?? '',
+            mobile: '',
+            city: partner.city,
+            state: partner.state,
+            pin: '',
+            gstin: '',
+            bank: null,
+            twoFactorEnabled: false,
+          } satisfies MockPartnerProfile,
+        ];
+      }),
+    ) as Record<string, MockPartnerProfile>,
     kycDocuments: demoDocuments.map((doc) => ({
       id: doc.id,
       ownerType: 'partner',
