@@ -184,6 +184,8 @@ svg {
 }
 .portal-header .site-header-inner {
   align-items: center;
+  width: min(1560px, 100% - 48px);
+  gap: 16px;
 }
 .portal-header-content {
   display: flex;
@@ -203,20 +205,80 @@ svg {
 }
 .portal-header .nav {
   display: flex;
-  flex-wrap: wrap;
+  flex: 1;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   color: #52615b;
   font-size: 13px;
 }
-.portal-header .nav a {
-  padding: 10px 12px;
-  border-radius: 9px;
-  font-weight: 650;
+.portal-nav-group {
+  position: relative;
+  flex: 0 0 auto;
 }
-.portal-header .nav a:hover {
+.portal-nav-group summary {
+  display: flex;
+  min-height: 40px;
+  padding: 0 11px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  font-weight: 650;
+  list-style: none;
+  white-space: nowrap;
+}
+.portal-nav-group summary::-webkit-details-marker {
+  display: none;
+}
+.portal-nav-group summary::after {
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  content: '';
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.16s ease;
+}
+.portal-nav-group[open] summary::after {
+  transform: translateY(2px) rotate(225deg);
+}
+.portal-nav-group summary:hover,
+.portal-nav-group summary[aria-current='location'] {
   background: var(--surface-soft);
   color: var(--brand);
+}
+.portal-nav-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 7px);
+  left: 0;
+  display: grid;
+  min-width: 190px;
+  max-width: min(240px, calc(100vw - 32px));
+  max-height: min(60vh, 400px);
+  padding: 7px;
+  gap: 2px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: white;
+  box-shadow: var(--shadow-card);
+}
+.portal-nav-menu a {
+  padding: 10px 11px;
+  border-radius: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.portal-nav-menu a:hover,
+.portal-nav-menu a[aria-current='page'] {
+  background: var(--surface-soft);
+  color: var(--brand);
+}
+.portal-nav-group:last-child .portal-nav-menu {
+  right: 0;
+  left: auto;
 }
 .partner-growth-grid {
   display: grid;
@@ -2490,8 +2552,8 @@ td pre {
     width: 100%;
     min-width: 0;
     max-width: 100%;
-    flex-wrap: nowrap;
-    overflow-x: auto;
+    flex-wrap: wrap;
+    overflow: visible;
     padding-bottom: 2px;
   }
   .portal-header .nav a {

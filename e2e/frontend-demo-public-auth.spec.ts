@@ -115,6 +115,59 @@ test('public and authentication screens fit desktop, tablet, and mobile viewport
   expect(errors).toEqual([]);
 });
 
+test('partner and admin portal navigation stays grouped and compact', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem(
+      'franchise-crm-demo-user',
+      location.pathname.startsWith('/admin')
+        ? '64a100000000000000000001'
+        : '64a100000000000000000002',
+    );
+  });
+  await page.goto('/partner');
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const partnerNav = page.getByRole('navigation', { name: 'Partner navigation' });
+    await expect(partnerNav).toBeVisible();
+    await expect(partnerNav.locator('details')).toHaveCount(4);
+    await expect(partnerNav.locator('summary', { hasText: 'Workspace' })).toBeVisible();
+    await expect(partnerNav.locator('summary', { hasText: 'Finance' })).toBeVisible();
+    await expect(partnerNav.locator('summary', { hasText: 'Growth' })).toBeVisible();
+    await expect(partnerNav.locator('summary', { hasText: 'Support' })).toBeVisible();
+    const financeGroup = partnerNav.locator('details').filter({ hasText: 'Finance' });
+    if ((await financeGroup.getAttribute('open')) === null)
+      await financeGroup.locator('summary').click();
+    await expect(partnerNav.getByRole('link', { name: 'Wallet' })).toBeVisible();
+    await expect(partnerNav.getByRole('link', { name: 'Commissions' })).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+    if (width === 1280)
+      expect(
+        await page
+          .locator('.portal-header')
+          .evaluate((header) => header.getBoundingClientRect().height),
+      ).toBeLessThan(220);
+  }
+
+  await page.goto('/admin');
+  for (const width of [375, 768, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    const adminNav = page.getByRole('navigation', { name: 'Admin navigation' });
+    await expect(adminNav).toBeVisible();
+    await expect(adminNav.locator('details')).toHaveCount(5);
+    await expect(adminNav.locator('summary', { hasText: 'Catalog' })).toBeVisible();
+    await expect(adminNav.locator('summary', { hasText: 'Operations' })).toBeVisible();
+    const accessGroup = adminNav.locator('details').filter({ hasText: 'Access' });
+    if ((await accessGroup.getAttribute('open')) === null)
+      await accessGroup.locator('summary').click();
+    await expect(adminNav.getByRole('link', { name: 'Users' })).toBeVisible();
+    await expect(adminNav.getByRole('link', { name: 'Audit log' })).toBeVisible();
+    expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+});
+
 test('A4 application and partner administration screens fit the supported viewports', async ({
   browser,
 }) => {
