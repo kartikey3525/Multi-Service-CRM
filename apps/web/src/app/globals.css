@@ -1449,6 +1449,12 @@ svg {
   max-width: 780px;
   margin-bottom: 18px;
 }
+.audit-filter-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
 .admin-account-menu {
   display: inline-flex;
   align-items: center;

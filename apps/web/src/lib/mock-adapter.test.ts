@@ -158,6 +158,134 @@ test('reports require reports permission and aggregate every seeded order and pa
   assert.equal((await call('/admin/reports')).status, 401);
 });
 
+test('A11 settings include email, invoice, and SLA defaults and validate audited updates', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const initial = (await call('/admin/settings')).body as {
+    settings: {
+      gstRateBps: number;
+      invoicePrefix: string;
+      invoiceNumberFormat: string;
+      emailTemplates: Record<string, string>;
+      slaDefaults: { firstResponseHours: number; resolutionHours: number };
+    };
+  };
+  assert.equal(initial.settings.invoicePrefix, 'SN');
+  assert.ok(initial.settings.emailTemplates.applicationReceived);
+  assert.equal(initial.settings.slaDefaults.firstResponseHours, 24);
+  assert.equal(initial.settings.slaDefaults.resolutionHours, 72);
+
+  const updated = await call('/admin/settings', 'PUT', {
+    gstin: '27AABCS1234F1Z5',
+    gstRateBps: 1200,
+    intraState: false,
+    invoicePrefix: 'CRM',
+    invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
+    emailTemplates: {
+      applicationReceived: 'Received: {{businessName}}',
+      applicationApproved: 'Approved: {{businessName}}',
+      orderStatusUpdate: 'Order {{orderNumber}}: {{status}}',
+    },
+    slaDefaults: { firstResponseHours: 12, resolutionHours: 48 },
+  });
+  assert.equal(updated.status, 200);
+  const saved = (await call('/admin/settings')).body as { settings: typeof initial.settings };
+  assert.equal(saved.settings.gstRateBps, 1200);
+  assert.equal(saved.settings.invoiceNumberFormat, '{PREFIX}/{FY}/{SEQ}');
+  assert.equal(saved.settings.emailTemplates.applicationReceived, 'Received: {{businessName}}');
+  assert.deepEqual(saved.settings.slaDefaults, { firstResponseHours: 12, resolutionHours: 48 });
+
+  assert.equal(
+    (
+      await call('/admin/settings', 'PUT', {
+        gstin: '27AABCS1234F1Z5',
+        gstRateBps: 1800,
+        invoicePrefix: 'SN',
+        slaDefaults: { firstResponseHours: 72, resolutionHours: 24 },
+      })
+    ).status,
+    400,
+  );
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  assert.ok(audit.items.some((item) => item.action === 'settings.updated'));
+});
+
+test('A11 audit filters by actor, record, and date while keeping access permissioned', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const matching = await call(
+    '/admin/audit?actorUserId=64a100000000000000000001&record=application&from=2026-09-12&to=2026-09-12&q=application.reviewed',
+  );
+  assert.equal(matching.status, 200);
+  assert.equal((matching.body as { total: number }).total, 1);
+  const row = (matching.body as { items: Array<{ action: string; entity: string }> }).items[0]!;
+  assert.equal(row.action, 'application.reviewed');
+  assert.equal(row.entity, 'application');
+
+  const noMatches = await call('/admin/audit?actorUserId=missing-user');
+  assert.equal((noMatches.body as { total: number }).total, 0);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/audit')).status, 403);
+  localStorage.removeItem('franchise-crm-demo-user');
+  assert.equal((await call('/admin/audit')).status, 401);
+});
+
+test('A11 user creation, role assignment, and status changes require admin user permissions and audit changes', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const created = await call('/admin/users', 'POST', {
+    email: 'a11.ops@example.demo',
+    name: 'A11 Operations Reviewer',
+    password: 'TemporaryPass2026!',
+    kind: 'admin',
+    roleIds: ['64a500000000000000000004'],
+  });
+  assert.equal(created.status, 201);
+  const userId = (created.body as { user: { _id: string; roleIds: string[] } }).user._id;
+  assert.deepEqual((created.body as { user: { roleIds: string[] } }).user.roleIds, [
+    '64a500000000000000000004',
+  ]);
+  assert.equal((created.body as { user: Record<string, unknown> }).user.password, undefined);
+  assert.equal(
+    (
+      await call('/admin/users/64a100000000000000000001/roles', 'PUT', {
+        roleIds: ['64a500000000000000000004'],
+      })
+    ).status,
+    400,
+  );
+
+  const reassigned = await call(`/admin/users/${userId}/roles`, 'PUT', {
+    roleIds: ['64a500000000000000000005'],
+  });
+  assert.equal(reassigned.status, 200);
+  const disabled = await call(`/admin/users/${userId}`, 'PATCH', { status: 'disabled' });
+  assert.equal(disabled.status, 200);
+  const lookup = await call('/admin/users?q=a11.ops@example.demo');
+  const listed = (lookup.body as { items: Array<{ status: string; roleIds: string[] }> }).items[0]!;
+  assert.equal(listed.status, 'disabled');
+  assert.deepEqual(listed.roleIds, ['64a500000000000000000005']);
+
+  assert.equal(
+    (
+      await call('/admin/users', 'POST', {
+        email: 'invalid-role@example.demo',
+        name: 'Invalid Role',
+        password: 'TemporaryPass2026!',
+        kind: 'partner',
+        roleIds: ['64a500000000000000000004'],
+      })
+    ).status,
+    400,
+  );
+  const audit = (await call('/admin/audit')).body as { items: Array<{ action: string }> };
+  const actions = audit.items.map((item) => item.action);
+  assert.ok(actions.includes('admin_user.created'));
+  assert.ok(actions.includes('admin_user.roles_assigned'));
+  assert.ok(actions.includes('admin_user.status_changed'));
+
+  localStorage.setItem('franchise-crm-demo-user', '64a700000000000000000004');
+  assert.equal((await call('/admin/users')).status, 403);
+  assert.equal((await call(`/admin/users/${userId}/roles`, 'PUT', { roleIds: [] })).status, 403);
+});
+
 test('application intake waits for email verification and retains applicant and KYC detail for review', async () => {
   const submission = await call('/public/applications', 'POST', {
     applicantName: 'Aditi Kulkarni',

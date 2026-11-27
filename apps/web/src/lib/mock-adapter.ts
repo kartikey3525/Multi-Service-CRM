@@ -43,6 +43,37 @@ const leadRateKey = 'franchise-crm-lead-rates';
 let lastMockId = 0n;
 const leadRateLimit = 3;
 const leadRateWindowMs = 60_000;
+type MockAdminUser = {
+  _id: string;
+  email: string;
+  name: string;
+  kind: 'admin' | 'partner';
+  status: 'active' | 'disabled';
+  roleIds: string[];
+  createdAt: string;
+};
+
+function seededAdminUsers(): MockAdminUser[] {
+  return demoLoginUsers.map((user) => {
+    const roleName = user.roleNames[0]?.toLowerCase() ?? '';
+    const role = demoRoles.find(
+      (candidate) =>
+        candidate.kind === user.kind &&
+        (roleName === candidate.name.toLowerCase() ||
+          roleName.startsWith(candidate.name.split(' ')[0]!.toLowerCase()) ||
+          roleName.includes(candidate.key.replaceAll('_', ' '))),
+    );
+    return {
+      _id: user.id,
+      email: user.email,
+      name: user.name,
+      kind: user.kind,
+      status: 'active',
+      roleIds: role ? [role._id] : [],
+      createdAt: '2026-11-20T10:00:00.000Z',
+    };
+  });
+}
 
 function leadRateLimited(key: string): boolean {
   const now = Date.now();
@@ -69,7 +100,10 @@ function currentDemoUser(): DemoUser | null {
     stored === 'admin' || stored === 'partner'
       ? demoUsers[stored]
       : (demoLoginUsers.find((candidate) => candidate.id === stored) ?? null);
-  if (!user?.partner) return user;
+  if (!user) return null;
+  const userRecord = readMockData().adminUsers.find((candidate) => candidate._id === user.id);
+  if (userRecord?.status === 'disabled') return null;
+  if (!user.partner) return user;
   const currentPartner = readMockData().partners.find((partner) => partner.id === user.partner!.id);
   return currentPartner
     ? { ...user, partner: { ...user.partner, status: currentPartner.status } }
@@ -645,27 +679,143 @@ export async function mockApiFetch(
       downlineCount: data.partners.filter((item) => item.parentId === partnerId).length,
     });
   }
-  if (path === '/v1/admin/users' && method === 'GET')
+  if (path === '/v1/admin/users' && method === 'GET') {
+    const q = (url.searchParams.get('q') ?? '').trim().toLowerCase();
+    const kind = url.searchParams.get('kind');
+    const matches = readMockData().adminUsers.filter(
+      (user) =>
+        (!kind || user.kind === kind) &&
+        (!q || `${user.name} ${user.email} ${user.kind} ${user.status}`.toLowerCase().includes(q)),
+    );
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') ?? 100)));
+    const start = (page - 1) * pageSize;
     return json({
-      items: demoLoginUsers.map((user) => ({
-        _id: user.id,
-        email: user.email,
-        name: user.name,
-        kind: user.kind,
-        status: 'active',
-        roleIds: [],
-        roleNames: user.roleNames,
-      })),
-      total: demoLoginUsers.length,
-      page: 1,
-      pageSize: 100,
+      items: matches.slice(start, start + pageSize),
+      total: matches.length,
+      page,
+      pageSize,
     });
+  }
+  if (path === '/v1/admin/users' && method === 'POST') {
+    const email = String(body.email ?? '')
+      .trim()
+      .toLowerCase();
+    const name = String(body.name ?? '').trim();
+    const kind = body.kind;
+    const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds.map(String))] : [];
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+      name.length < 2 ||
+      name.length > 120 ||
+      !['admin', 'partner'].includes(String(kind)) ||
+      password.length < 12 ||
+      password.length > 128 ||
+      roleIds.length !== 1 ||
+      !demoRoles.some((role) => role._id === roleIds[0] && role.kind === kind)
+    )
+      return json(
+        { message: 'Enter a name, valid email, password, account type, and matching role.' },
+        400,
+      );
+    if (readMockData().adminUsers.some((user) => user.email === email))
+      return json({ message: 'A user with that email already exists.' }, 409);
+    const user: MockAdminUser = {
+      _id: mockId(),
+      email,
+      name,
+      kind: kind as 'admin' | 'partner',
+      status: 'active',
+      roleIds,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((data) => ({ ...data, adminUsers: [user, ...data.adminUsers] }));
+    writeAudit('admin_user.created', 'user', user._id, { kind: user.kind, roleIds });
+    return json({ user }, 201);
+  }
+  if (/^\/v1\/admin\/users\/[^/]+\/roles$/.test(path) && method === 'PUT') {
+    const id = path.split('/').at(-2) ?? '';
+    const user = readMockData().adminUsers.find((candidate) => candidate._id === id);
+    if (!user) return json({ message: 'User not found.' }, 404);
+    if (id === currentDemoUser()?.id)
+      return json({ message: 'You cannot change your own demo role.' }, 400);
+    const roleIds = Array.isArray(body.roleIds) ? [...new Set(body.roleIds.map(String))] : [];
+    if (
+      roleIds.length !== 1 ||
+      !demoRoles.some((role) => role._id === roleIds[0] && role.kind === user.kind)
+    )
+      return json({ message: 'Choose exactly one role for this account type.' }, 400);
+    updateMockData((data) => ({
+      ...data,
+      adminUsers: data.adminUsers.map((candidate) =>
+        candidate._id === id ? { ...candidate, roleIds } : candidate,
+      ),
+    }));
+    writeAudit('admin_user.roles_assigned', 'user', id, { roleIds });
+    return json({ user: { ...user, roleIds } });
+  }
+  if (/^\/v1\/admin\/users\/[^/]+$/.test(path) && method === 'PATCH') {
+    const id = path.split('/').at(-1) ?? '';
+    const user = readMockData().adminUsers.find((candidate) => candidate._id === id);
+    if (!user) return json({ message: 'User not found.' }, 404);
+    if (!['active', 'disabled'].includes(String(body.status)))
+      return json({ message: 'Choose a valid user status.' }, 400);
+    if (id === currentDemoUser()?.id && body.status === 'disabled')
+      return json({ message: 'You cannot disable your own demo account.' }, 400);
+    updateMockData((data) => ({
+      ...data,
+      adminUsers: data.adminUsers.map((candidate) =>
+        candidate._id === id
+          ? { ...candidate, status: body.status as MockAdminUser['status'] }
+          : candidate,
+      ),
+    }));
+    writeAudit('admin_user.status_changed', 'user', id, { status: body.status });
+    return json({ user: { ...user, status: body.status } });
+  }
   if (path === '/v1/admin/roles' && method === 'GET')
     return json(
       demoRoles.filter((role) => role.kind === (url.searchParams.get('kind') ?? 'admin')),
     );
-  if (path === '/v1/admin/audit')
-    return json({ items: readMockData().audit, total: readMockData().audit.length });
+  if (path === '/v1/admin/audit' && method === 'GET') {
+    const params = url.searchParams;
+    const q = (params.get('q') ?? '').trim().toLowerCase();
+    const actorId = (params.get('actorUserId') ?? '').trim().toLowerCase();
+    const record = (params.get('record') ?? '').trim().toLowerCase();
+    const from = params.get('from');
+    const to = params.get('to');
+    const fromTime = from ? Date.parse(`${from}T00:00:00.000Z`) : undefined;
+    const toTime = to ? Date.parse(`${to}T00:00:00.000Z`) + 86_400_000 : undefined;
+    if ((from && !Number.isFinite(fromTime)) || (to && !Number.isFinite(toTime)))
+      return json({ message: 'Enter valid audit date filters.' }, 400);
+    const matches = readMockData()
+      .audit.filter((entry) => {
+        const createdAt = Date.parse(entry.createdAt);
+        const text =
+          `${entry.action} ${entry.entity} ${entry.entityId ?? ''} ${entry.actorUserId ?? ''} ${JSON.stringify(entry.metadata ?? {})}`.toLowerCase();
+        return (
+          (!actorId ||
+            String(entry.actorUserId ?? '')
+              .toLowerCase()
+              .includes(actorId)) &&
+          (!record || `${entry.entity} ${entry.entityId ?? ''}`.toLowerCase().includes(record)) &&
+          (!q || text.includes(q)) &&
+          (fromTime === undefined || createdAt >= fromTime) &&
+          (toTime === undefined || createdAt < toTime)
+        );
+      })
+      .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+    const page = Math.max(1, Number(params.get('page') ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Number(params.get('pageSize') ?? 100)));
+    const start = (page - 1) * pageSize;
+    return json({
+      items: matches.slice(start, start + pageSize),
+      total: matches.length,
+      page,
+      pageSize,
+    });
+  }
   if (path === '/v1/notifications' && method === 'GET') {
     const userId = currentDemoUser()?.id;
     const items = readMockData().notifications.filter((item) => item.userId === userId);
@@ -1218,6 +1368,42 @@ export async function mockApiFetch(
   if (path === '/v1/admin/settings' && method === 'GET')
     return json({ settings: readMockData().settings });
   if (path === '/v1/admin/settings' && method === 'PUT') {
+    const current = readMockData().settings;
+    const emailInput =
+      body.emailTemplates && typeof body.emailTemplates === 'object'
+        ? (body.emailTemplates as Record<string, unknown>)
+        : {};
+    const slaInput =
+      body.slaDefaults && typeof body.slaDefaults === 'object'
+        ? (body.slaDefaults as Record<string, unknown>)
+        : {};
+    const emailTemplates: typeof current.emailTemplates = {
+      ...current.emailTemplates,
+      applicationReceived:
+        typeof emailInput.applicationReceived === 'string'
+          ? emailInput.applicationReceived
+          : current.emailTemplates.applicationReceived,
+      applicationApproved:
+        typeof emailInput.applicationApproved === 'string'
+          ? emailInput.applicationApproved
+          : current.emailTemplates.applicationApproved,
+      orderStatusUpdate:
+        typeof emailInput.orderStatusUpdate === 'string'
+          ? emailInput.orderStatusUpdate
+          : current.emailTemplates.orderStatusUpdate,
+    };
+    const slaDefaults = {
+      firstResponseHours: Number(
+        slaInput.firstResponseHours ?? current.slaDefaults.firstResponseHours,
+      ),
+      resolutionHours: Number(slaInput.resolutionHours ?? current.slaDefaults.resolutionHours),
+    };
+    const invoicePrefix = String(body.invoicePrefix ?? current.invoicePrefix)
+      .trim()
+      .toUpperCase();
+    const invoiceNumberFormat = String(
+      body.invoiceNumberFormat ?? current.invoiceNumberFormat,
+    ).trim();
     if (typeof body.gstin !== 'string' || !/^\d{2}[A-Z0-9]{13}$/.test(body.gstin))
       return json({ message: 'Enter a valid 15-character GSTIN.' }, 400);
     if (
@@ -1226,12 +1412,42 @@ export async function mockApiFetch(
       Number(body.gstRateBps) > 2800
     )
       return json({ message: 'GST rate must be between 0 and 2,800 basis points.' }, 400);
+    if (
+      !/^[A-Z0-9-]{1,8}$/.test(invoicePrefix) ||
+      invoiceNumberFormat.length < 1 ||
+      invoiceNumberFormat.length > 40
+    )
+      return json({ message: 'Enter a valid invoice prefix and number format.' }, 400);
+    if (
+      Object.values(emailTemplates).some(
+        (template) => typeof template !== 'string' || template.length < 1 || template.length > 2000,
+      )
+    )
+      return json({ message: 'Email templates must contain between 1 and 2,000 characters.' }, 400);
+    if (
+      !Number.isInteger(slaDefaults.firstResponseHours) ||
+      !Number.isInteger(slaDefaults.resolutionHours) ||
+      slaDefaults.firstResponseHours < 1 ||
+      slaDefaults.firstResponseHours > 720 ||
+      slaDefaults.resolutionHours < slaDefaults.firstResponseHours ||
+      slaDefaults.resolutionHours > 720
+    )
+      return json(
+        {
+          message:
+            'SLA targets must be whole hours from 1 to 720, with resolution no earlier than first response.',
+        },
+        400,
+      );
     const settings = {
       gstin: body.gstin,
       gstRateBps: Number(body.gstRateBps),
-      intraState: Boolean(body.intraState),
-      invoicePrefix: String(body.invoicePrefix ?? 'SN').slice(0, 8),
-      minimumPayoutPaise: readMockData().settings.minimumPayoutPaise ?? 5_000,
+      intraState: typeof body.intraState === 'boolean' ? body.intraState : current.intraState,
+      invoicePrefix,
+      invoiceNumberFormat,
+      emailTemplates,
+      slaDefaults,
+      minimumPayoutPaise: current.minimumPayoutPaise ?? 5_000,
     };
     updateMockData((data) => ({ ...data, settings }));
     writeAudit('settings.updated', 'settings', 'portal');
@@ -3080,6 +3296,19 @@ function readMockData(): MockData {
         return {
           ...seeded,
           ...stored,
+          settings: {
+            ...seeded.settings,
+            ...(stored.settings ?? {}),
+            emailTemplates: {
+              ...seeded.settings.emailTemplates,
+              ...(stored.settings?.emailTemplates ?? {}),
+            },
+            slaDefaults: {
+              ...seeded.settings.slaDefaults,
+              ...(stored.settings?.slaDefaults ?? {}),
+            },
+          },
+          adminUsers: stored.adminUsers ?? seeded.adminUsers,
           tickets: (stored.tickets ?? seeded.tickets).map((ticket) => ({
             ...ticket,
             messages: Array.isArray(ticket.messages) ? ticket.messages : [],
@@ -3329,8 +3558,18 @@ function initialMockData() {
       gstRateBps: 1800,
       intraState: true,
       invoicePrefix: 'SN',
+      invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
+      emailTemplates: {
+        applicationReceived:
+          'We received {{businessName}}’s application. Our team will review it shortly.',
+        applicationApproved:
+          'Your application for {{businessName}} has been approved. Follow the sign-in instructions we send separately.',
+        orderStatusUpdate: 'Order {{orderNumber}} is now {{status}}.',
+      },
+      slaDefaults: { firstResponseHours: 24, resolutionHours: 72 },
       minimumPayoutPaise: 5_000,
     },
+    adminUsers: seededAdminUsers(),
     partnerKycMasks: {} as Record<string, Record<string, string>>,
     commissionRules: [
       { tier: 'master_distributor', basisPoints: 600 },

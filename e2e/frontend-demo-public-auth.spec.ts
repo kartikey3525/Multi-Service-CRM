@@ -1015,8 +1015,17 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await page.getByRole('button', { name: 'Approve' }).first().click();
   await expect(page.getByRole('status')).toContainText('Top-up approved');
   await page.goto('/admin/settings');
+  await page.getByLabel('Invoice number format').fill('{PREFIX}/{FY}/{SEQ}');
+  await page
+    .getByLabel('Application received email')
+    .fill('We received your application, {{businessName}}.');
+  await page.getByLabel('First response SLA (hours)').fill('12');
+  await page.getByLabel('Resolution SLA (hours)').fill('48');
   await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByRole('status')).toContainText('Portal settings saved');
+  await expect(
+    page.getByText('Company settings saved and audited.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel('First response SLA (hours)')).toHaveValue('12');
   await page.goto('/admin/reports');
   await expect(page.getByRole('heading', { name: 'Orders by status' })).toBeVisible();
   await expect(page.getByText('150', { exact: true })).toBeVisible();
@@ -1030,4 +1039,27 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   expect(await readFile((await reportFile.path())!, 'utf8')).toContain('Kapoor Business Services');
   await page.goto('/admin/audit');
   await expect(page.getByText('settings.updated')).toBeVisible();
+  await page.getByLabel('Actor user ID').fill('64a100000000000000000001');
+  await page.getByLabel('Record type or ID').fill('application');
+  await page.getByLabel('From date').fill('2026-09-12');
+  await page.getByLabel('To date').fill('2026-09-12');
+  await page.getByRole('button', { name: 'Apply filters' }).click();
+  await expect(page.getByText('application.reviewed')).toBeVisible();
+  await expect(page.getByText('settings.updated')).toHaveCount(0);
+
+  await page.goto('/admin/users');
+  await page.getByLabel('Full name').fill('A11 Demo Operations User');
+  await page.getByLabel('Email address', { exact: true }).fill('a11.demo.ops@example.demo');
+  await page.getByLabel('Password', { exact: true }).fill('TemporaryPass2026!');
+  await page.getByLabel('Role').first().selectOption({ label: 'Operations administrator' });
+  await page.getByRole('button', { name: 'Create user' }).click();
+  await expect(page.getByText('User created.', { exact: true })).toBeVisible();
+  const userRow = page.locator('tr').filter({ hasText: 'a11.demo.ops@example.demo' });
+  await userRow
+    .getByLabel('Role a11.demo.ops@example.demo')
+    .selectOption({ label: 'Finance administrator' });
+  await userRow.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Role assignment saved.', { exact: true })).toBeVisible();
+  await userRow.getByRole('button', { name: 'Disable' }).click();
+  await expect(userRow).toContainText('Disabled');
 });

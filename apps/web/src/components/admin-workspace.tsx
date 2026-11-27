@@ -123,6 +123,8 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [financeLoading, setFinanceLoading] = useState(false);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [reportsLoading, setReportsLoading] = useState(false);
+  const [settingsLoading, setSettingsLoading] = useState(false);
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const [reportData, setReportData] = useState<AdminReportData>();
   const [reportView, setReportView] = useState<'orders' | 'partners'>('orders');
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -132,6 +134,15 @@ export function AdminWorkspace({ view }: { view: string }) {
     gstRateBps: 1800,
     intraState: true,
     invoicePrefix: 'SN',
+    invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
+    emailTemplates: {
+      applicationReceived:
+        'We received {{businessName}}’s application. Our team will review it shortly.',
+      applicationApproved:
+        'Your application for {{businessName}} has been approved. Follow the sign-in instructions we send separately.',
+      orderStatusUpdate: 'Order {{orderNumber}} is now {{status}}.',
+    },
+    slaDefaults: { firstResponseHours: 24, resolutionHours: 72 },
   });
   const [commissionRules, setCommissionRules] = useState<CommissionRuleRow[]>([]);
   const [previewTier, setPreviewTier] = useState('master_distributor');
@@ -167,6 +178,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'reports') setReportsLoading(true);
+    if (view === 'settings') setSettingsLoading(true);
     try {
       if (view === 'home') {
         const [partners, applications, orders, topups, tickets] = await Promise.all([
@@ -237,6 +249,7 @@ export function AdminWorkspace({ view }: { view: string }) {
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'reports') setReportsLoading(false);
+      if (view === 'settings') setSettingsLoading(false);
     }
   }, [config, view]);
 
@@ -565,12 +578,15 @@ export function AdminWorkspace({ view }: { view: string }) {
     event.preventDefault();
     setError('');
     setNotice('');
+    setSettingsSaving(true);
     try {
       await apiPut('/v1/admin/settings', settings);
-      setNotice('Portal settings saved and audited.');
+      setNotice(messages.admin.settingsManagement.saved);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save settings.');
+    } finally {
+      setSettingsSaving(false);
     }
   }
 
@@ -797,15 +813,18 @@ export function AdminWorkspace({ view }: { view: string }) {
           {(view === 'commissions' ||
             view === 'payouts' ||
             view === 'tickets' ||
-            view === 'reports') && (
+            view === 'reports' ||
+            view === 'settings') && (
             <button className="text-button" onClick={() => void refresh()}>
               {view === 'tickets'
                 ? messages.admin.tickets.retry
                 : view === 'reports'
                   ? messages.admin.reports.retry
-                  : view === 'commissions'
-                    ? messages.admin.commissions.retry
-                    : messages.admin.payouts.retry}
+                  : view === 'settings'
+                    ? messages.admin.settingsManagement.retry
+                    : view === 'commissions'
+                      ? messages.admin.commissions.retry
+                      : messages.admin.payouts.retry}
             </button>
           )}
         </p>
@@ -842,63 +861,161 @@ export function AdminWorkspace({ view }: { view: string }) {
         </section>
       ) : null}
       {view === 'settings' ? (
-        <section className="card">
-          <h2>Tax and invoice defaults</h2>
+        <>
+          {settingsLoading ? (
+            <p role="status">{messages.admin.settingsManagement.loading}</p>
+          ) : null}
           <form className="form" onSubmit={saveSettings}>
-            <label className="field">
-              <span>Company GSTIN</span>
-              <input
-                value={settings.gstin}
-                onChange={(event) =>
-                  setSettings({ ...settings, gstin: event.target.value.toUpperCase() })
-                }
-                readOnly={!permissions.includes('settings.manage')}
-                maxLength={15}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Default GST rate (basis points)</span>
-              <input
-                type="number"
-                min={0}
-                max={2800}
-                value={settings.gstRateBps}
-                onChange={(event) =>
-                  setSettings({ ...settings, gstRateBps: Number(event.target.value) })
-                }
-                readOnly={!permissions.includes('settings.manage')}
-                required
-              />
-            </label>
-            <label className="field">
-              <span>Invoice prefix</span>
-              <input
-                value={settings.invoicePrefix}
-                onChange={(event) =>
-                  setSettings({ ...settings, invoicePrefix: event.target.value.toUpperCase() })
-                }
-                readOnly={!permissions.includes('settings.manage')}
-                maxLength={8}
-                required
-              />
-            </label>
-            <label className="check-field">
-              <input
-                type="checkbox"
-                checked={settings.intraState}
-                disabled={!permissions.includes('settings.manage')}
-                onChange={(event) => setSettings({ ...settings, intraState: event.target.checked })}
-              />{' '}
-              Default to intra-state GST split (CGST + SGST)
-            </label>
+            <section className="card">
+              <h2>{messages.admin.settingsManagement.taxTitle}</h2>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.gstin}</span>
+                <input
+                  value={settings.gstin}
+                  onChange={(event) =>
+                    setSettings({ ...settings, gstin: event.target.value.toUpperCase() })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  maxLength={15}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.gstRate}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={2800}
+                  value={settings.gstRateBps}
+                  onChange={(event) =>
+                    setSettings({ ...settings, gstRateBps: Number(event.target.value) })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="check-field">
+                <input
+                  type="checkbox"
+                  checked={settings.intraState}
+                  disabled={!permissions.includes('settings.manage')}
+                  onChange={(event) =>
+                    setSettings({ ...settings, intraState: event.target.checked })
+                  }
+                />{' '}
+                {messages.admin.settingsManagement.intraState}
+              </label>
+            </section>
+            <section className="card">
+              <h2>{messages.admin.settingsManagement.invoiceTitle}</h2>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.invoicePrefix}</span>
+                <input
+                  value={settings.invoicePrefix}
+                  onChange={(event) =>
+                    setSettings({ ...settings, invoicePrefix: event.target.value.toUpperCase() })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  maxLength={8}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.invoiceNumberFormat}</span>
+                <input
+                  value={settings.invoiceNumberFormat}
+                  onChange={(event) =>
+                    setSettings({ ...settings, invoiceNumberFormat: event.target.value })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  maxLength={40}
+                  required
+                />
+              </label>
+            </section>
+            <section className="card">
+              <h2>{messages.admin.settingsManagement.emailTitle}</h2>
+              {(
+                [
+                  ['applicationReceived', messages.admin.settingsManagement.applicationReceived],
+                  ['applicationApproved', messages.admin.settingsManagement.applicationApproved],
+                  ['orderStatusUpdate', messages.admin.settingsManagement.orderStatusUpdate],
+                ] as const
+              ).map(([key, title]) => (
+                <label className="field" key={key}>
+                  <span>{title}</span>
+                  <textarea
+                    value={settings.emailTemplates[key]}
+                    onChange={(event) =>
+                      setSettings({
+                        ...settings,
+                        emailTemplates: {
+                          ...settings.emailTemplates,
+                          [key]: event.target.value,
+                        },
+                      })
+                    }
+                    readOnly={!permissions.includes('settings.manage')}
+                    maxLength={2000}
+                    required
+                  />
+                </label>
+              ))}
+            </section>
+            <section className="card">
+              <h2>{messages.admin.settingsManagement.slaTitle}</h2>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.firstResponseHours}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={settings.slaDefaults.firstResponseHours}
+                  onChange={(event) =>
+                    setSettings({
+                      ...settings,
+                      slaDefaults: {
+                        ...settings.slaDefaults,
+                        firstResponseHours: Number(event.target.value),
+                      },
+                    })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.resolutionHours}</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={720}
+                  value={settings.slaDefaults.resolutionHours}
+                  onChange={(event) =>
+                    setSettings({
+                      ...settings,
+                      slaDefaults: {
+                        ...settings.slaDefaults,
+                        resolutionHours: Number(event.target.value),
+                      },
+                    })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+            </section>
             {permissions.includes('settings.manage') ? (
-              <button className="button">Save settings</button>
+              <button className="button" disabled={settingsSaving || settingsLoading}>
+                {settingsSaving
+                  ? messages.admin.settingsManagement.saving
+                  : messages.admin.settingsManagement.save}
+              </button>
             ) : (
-              <p className="muted">Your role has read-only access to portal settings.</p>
+              <p className="muted">{messages.admin.settingsManagement.readOnly}</p>
             )}
           </form>
-        </section>
+        </>
       ) : null}
       {view === 'reports' ? (
         <>
