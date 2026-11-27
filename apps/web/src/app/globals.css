@@ -235,6 +235,13 @@ svg {
   position: relative;
   flex: 0 0 auto;
 }
+.portal-nav-group[open] {
+  z-index: 6;
+}
+.portal-nav-group:hover,
+.portal-nav-group:focus-within {
+  z-index: 7;
+}
 .portal-nav-group summary {
   display: flex;
   min-height: 40px;
@@ -2264,7 +2271,16 @@ td pre {
     justify-content: space-between;
   }
   .portal-header .nav {
+    position: relative;
     gap: 2px;
+  }
+  .portal-header .nav .portal-nav-group {
+    position: static;
+  }
+  .portal-header .nav .portal-nav-menu {
+    top: calc(100% + 7px);
+    right: auto;
+    left: 0;
   }
   .portal-header .nav a {
     padding: 9px 10px;

@@ -128,7 +128,7 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     );
   });
   await page.goto('/partner');
-  for (const width of [375, 768, 1280]) {
+  for (const width of [375, 768, 1280, 1728]) {
     await page.setViewportSize({ width, height: 900 });
     const partnerNav = page.getByRole('navigation', { name: 'Partner navigation' });
     await expect(partnerNav).toBeVisible();
@@ -137,9 +137,16 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await expect(partnerNav.locator('summary', { hasText: 'Finance' })).toBeVisible();
     await expect(partnerNav.locator('summary', { hasText: 'Growth' })).toBeVisible();
     await expect(partnerNav.locator('summary', { hasText: 'Support' })).toBeVisible();
+    const workspaceGroup = partnerNav.locator('details').filter({ hasText: 'Workspace' });
+    const growthGroup = partnerNav.locator('details').filter({ hasText: 'Growth' });
+    await workspaceGroup.locator('summary').click();
+    await growthGroup.locator('summary').click();
+    await expect(partnerNav.locator('details[open]')).toHaveCount(1);
+    await expect(growthGroup).toHaveAttribute('open', '');
     const financeGroup = partnerNav.locator('details').filter({ hasText: 'Finance' });
-    if ((await financeGroup.getAttribute('open')) === null)
-      await financeGroup.locator('summary').click();
+    await financeGroup.locator('summary').click();
+    await expect(partnerNav.locator('details[open]')).toHaveCount(1);
+    await expect(financeGroup).toHaveAttribute('open', '');
     await expect(partnerNav.getByRole('link', { name: 'Wallet' })).toBeVisible();
     await expect(partnerNav.getByRole('link', { name: 'Commissions' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
@@ -178,9 +185,16 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await expect(adminNav.locator('details')).toHaveCount(5);
     await expect(adminNav.locator('summary', { hasText: 'Catalog' })).toBeVisible();
     await expect(adminNav.locator('summary', { hasText: 'Operations' })).toBeVisible();
+    const workspaceGroup = adminNav.locator('details').filter({ hasText: 'Workspace' });
+    const catalogGroup = adminNav.locator('details').filter({ hasText: 'Catalog' });
+    await workspaceGroup.locator('summary').click();
+    await catalogGroup.locator('summary').click();
+    await expect(adminNav.locator('details[open]')).toHaveCount(1);
+    await expect(catalogGroup).toHaveAttribute('open', '');
     const accessGroup = adminNav.locator('details').filter({ hasText: 'Access' });
-    if ((await accessGroup.getAttribute('open')) === null)
-      await accessGroup.locator('summary').click();
+    await accessGroup.locator('summary').click();
+    await expect(adminNav.locator('details[open]')).toHaveCount(1);
+    await expect(accessGroup).toHaveAttribute('open', '');
     await expect(adminNav.getByRole('link', { name: 'Users' })).toBeVisible();
     await expect(adminNav.getByRole('link', { name: 'Audit log' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);

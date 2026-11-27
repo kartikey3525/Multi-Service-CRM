@@ -99,12 +99,14 @@ const links = {
 
 export function PortalNavigation({ kind }: { kind: PortalKind }) {
   const [permissions, setPermissions] = useState<string[] | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const pathname = usePathname();
   useEffect(() => {
     apiGet<{ user: UserAccess }>('/v1/auth/me')
       .then(({ user }) => setPermissions(user.permissions ?? []))
       .catch(() => setPermissions([]));
   }, []);
+  useEffect(() => setOpenGroup(null), [pathname]);
   const activeGroup =
     permissions === null
       ? null
@@ -127,14 +129,26 @@ export function PortalNavigation({ kind }: { kind: PortalKind }) {
         if (!visibleLinks.length) return null;
         const active = activeGroup === group.label;
         return (
-          <details key={group.label} className="portal-nav-group">
-            <summary aria-current={active ? 'location' : undefined}>{group.label}</summary>
+          <details key={group.label} className="portal-nav-group" open={openGroup === group.label}>
+            <summary
+              aria-current={active ? 'location' : undefined}
+              onClick={(event) => {
+                event.preventDefault();
+                setOpenGroup((current) => (current === group.label ? null : group.label));
+              }}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') setOpenGroup(null);
+              }}
+            >
+              {group.label}
+            </summary>
             <div className="portal-nav-menu">
               {visibleLinks.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
                   aria-current={pathname === item.href ? 'page' : undefined}
+                  onClick={() => setOpenGroup(null)}
                 >
                   {item.label}
                 </Link>
