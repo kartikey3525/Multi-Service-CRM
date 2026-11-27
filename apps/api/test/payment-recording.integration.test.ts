@@ -208,6 +208,8 @@ test(
       const ownInvoice = await issuedInvoice(ownPartnerId, '900001');
       const childInvoice = await issuedInvoice(childPartnerId, '900002');
       const outsideInvoice = await issuedInvoice(outsidePartnerId, '900003');
+      const upiInvoice = await issuedInvoice(ownPartnerId, '900008');
+      const chequeInvoice = await issuedInvoice(ownPartnerId, '900009');
       const draftInvoice = await InvoiceModel.create({
         number: `DRAFT-${randomUUID()}`,
         financialYear: '2026-27',
@@ -350,12 +352,25 @@ test(
         [1, 2, 3],
       );
 
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'crypto',
+          reference: 'UNSUPPORTED-METHOD-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(400);
+      assert.equal((await InvoiceModel.findById(ownInvoice._id).lean())?.status, 'issued');
+      assert.equal(await PaymentModel.countDocuments({ invoiceId: ownInvoice._id }), 0);
+
       const successfulPayment = await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/payments`)
         .set('x-test-session', financeSession)
         .send({
           amountPaise: 11_800,
-          method: 'bank transfer',
+          method: 'bank_transfer',
           reference: ' UTR-UNIQUE-001 ',
           paidAt: now.toISOString(),
           proofFileKey: 'private/payment-proof/receipt-001.pdf',
@@ -371,6 +386,17 @@ test(
         }),
         1,
       );
+      for (const [invoice, method, reference] of [
+        [upiInvoice, 'upi', 'METHOD-UPI-001'],
+        [chequeInvoice, 'cheque', 'METHOD-CHEQUE-001'],
+      ] as const) {
+        const recorded = await request(http)
+          .post(`/api/v1/admin/billing/invoices/${String(invoice._id)}/payments`)
+          .set('x-test-session', financeSession)
+          .send({ amountPaise: 11_800, method, reference, paidAt: now.toISOString() })
+          .expect(201);
+        assert.equal(recorded.body.method, method);
+      }
       await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(ownInvoice._id)}/void`)
         .set('x-test-session', financeSession)
@@ -404,7 +430,7 @@ test(
         .set('x-test-session', limitedSession)
         .send({
           amountPaise: 11_800,
-          method: 'UPI',
+          method: 'upi',
           reference: 'LIMITED-ROLE-001',
           paidAt: now.toISOString(),
         })
@@ -414,7 +440,7 @@ test(
         .set('x-test-session', partnerSession)
         .send({
           amountPaise: 11_800,
-          method: 'UPI',
+          method: 'upi',
           reference: 'PARTNER-ROLE-001',
           paidAt: now.toISOString(),
         })
@@ -432,8 +458,12 @@ test(
         .get('/api/v1/billing/payments')
         .set('x-test-session', partnerSession)
         .expect(200);
-      assert.equal(partnerPayments.body.length, 1);
+      assert.equal(partnerPayments.body.length, 3);
       assert.equal(partnerPayments.body[0].partnerId, String(ownPartnerId));
+      assert.deepEqual(
+        new Set(partnerPayments.body.map((payment: { method: string }) => payment.method)),
+        new Set(['bank_transfer', 'upi', 'cheque']),
+      );
       await request(http)
         .get(`/api/v1/billing/invoices/${String(outsideInvoice._id)}`)
         .set('x-test-session', partnerSession)
@@ -445,7 +475,7 @@ test(
         .set('x-test-session', financeSession)
         .send({
           amountPaise: 11_799,
-          method: 'UPI',
+          method: 'upi',
           reference: 'WRONG-AMOUNT',
           paidAt: now.toISOString(),
         })
@@ -458,7 +488,7 @@ test(
         .set('x-test-session', financeSession)
         .send({
           amountPaise: 11_800,
-          method: 'UPI',
+          method: 'upi',
           reference: 'utr-unique-001',
           paidAt: now.toISOString(),
         })
@@ -476,7 +506,7 @@ test(
             .set('x-test-session', financeSession)
             .send({
               amountPaise: 11_800,
-              method: 'bank transfer',
+              method: 'bank_transfer',
               reference: 'CONCURRENT-UTR-001',
               paidAt: now.toISOString(),
             })

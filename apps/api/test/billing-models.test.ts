@@ -39,6 +39,8 @@ test('plans and invoices reject fractional paise and invalid invoice totals', as
 });
 
 test('payments persist a globally unique normalized reference key', () => {
+  const methodPath = PaymentModel.schema.path('method') as { enumValues?: string[] };
+  assert.deepEqual(methodPath.enumValues, ['bank_transfer', 'upi', 'cheque']);
   assert.ok(PaymentModel.schema.path('referenceKey'));
   assert.ok(
     PaymentModel.schema

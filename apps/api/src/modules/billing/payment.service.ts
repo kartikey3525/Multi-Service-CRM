@@ -6,7 +6,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Permission } from '@franchise-crm/shared';
+import { PaymentMethodSchema, Permission } from '@franchise-crm/shared';
 import type { Request } from 'express';
 import mongoose from 'mongoose';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ import { InvoiceRepository } from './invoice.repository';
 export const paymentRecordInputSchema = z
   .object({
     amountPaise: z.number().int().safe().positive(),
-    method: z.string().trim().min(1).max(80),
+    method: PaymentMethodSchema,
     reference: z.string().trim().min(1).max(120),
     paidAt: z.string().datetime(),
     proofFileKey: z

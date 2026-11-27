@@ -279,6 +279,10 @@ export const PartnerToolInvoiceSchema = z.object({
 });
 export type PartnerToolInvoiceRecord = z.infer<typeof PartnerToolInvoiceSchema>;
 
+export const PaymentMethodValues = ['bank_transfer', 'upi', 'cheque'] as const;
+export const PaymentMethodSchema = z.enum(PaymentMethodValues);
+export type PaymentMethod = z.infer<typeof PaymentMethodSchema>;
+
 const InvoiceSummaryBucketSchema = z.object({
   count: z.number().int().safe().nonnegative(),
   totalPaise: paise.nonnegative(),

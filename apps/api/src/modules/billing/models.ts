@@ -1,4 +1,5 @@
 import mongoose, { Schema, Types } from 'mongoose';
+import { PaymentMethodValues, type PaymentMethod } from '@franchise-crm/shared';
 
 export type BillingTier = 'master_distributor' | 'distributor' | 'retailer';
 export type InvoiceKind = 'plan' | 'order' | 'credit_note';
@@ -48,7 +49,7 @@ export interface PaymentRecord {
   /** Denormalized from the invoice so every payment read can use scopeToActor. */
   partnerId: Types.ObjectId;
   amountPaise: number;
-  method: string;
+  method: PaymentMethod;
   reference: string;
   referenceKey: string;
   proofFileKey?: string;
@@ -152,7 +153,7 @@ const paymentSchema = new Schema<PaymentRecord>(
     invoiceId: { type: Schema.Types.ObjectId, required: true },
     partnerId: { type: Schema.Types.ObjectId, required: true },
     amountPaise: { type: Number, required: true, min: 1, validate: integerPaise },
-    method: { type: String, required: true, trim: true },
+    method: { type: String, required: true, enum: PaymentMethodValues },
     reference: { type: String, required: true, trim: true },
     referenceKey: { type: String, required: true, trim: true, uppercase: true },
     proofFileKey: String,

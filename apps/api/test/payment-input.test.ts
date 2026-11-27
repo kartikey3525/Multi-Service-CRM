@@ -12,12 +12,35 @@ test('payment references are trimmed and case-folded for global duplicate checks
 test('payment input accepts integer paise and a private proof key only', () => {
   const valid = paymentRecordInputSchema.safeParse({
     amountPaise: 125_000,
-    method: 'bank transfer',
+    method: 'bank_transfer',
     reference: 'UTR-ABC-123',
     paidAt: '2026-11-27T10:00:00.000Z',
     proofFileKey: 'private/billing-proof/receipt-123.pdf',
   });
   assert.equal(valid.success, true);
+
+  for (const method of ['bank_transfer', 'upi', 'cheque']) {
+    assert.equal(
+      paymentRecordInputSchema.safeParse({
+        amountPaise: 125_000,
+        method,
+        reference: 'UTR-ABC-123',
+        paidAt: '2026-11-27T10:00:00.000Z',
+      }).success,
+      true,
+    );
+  }
+  for (const method of ['crypto', 'bank transfer', 'UPI', 'cash']) {
+    assert.equal(
+      paymentRecordInputSchema.safeParse({
+        amountPaise: 125_000,
+        method,
+        reference: 'UTR-ABC-123',
+        paidAt: '2026-11-27T10:00:00.000Z',
+      }).success,
+      false,
+    );
+  }
 
   for (const invalid of [
     { amountPaise: 10.5, method: 'bank', reference: 'UTR-1', paidAt: '2026-11-27' },
