@@ -26,6 +26,7 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - `/apply` validates territory availability, retains applicant details and private KYC metadata, and requires the demo email-verification action before the application appears in the review queue. `/admin/applications` searches and filters applications, previews KYC files through the authenticated mock download path, and can request information, reject with a reason, or approve with an eligible parent. Approval creates one pending-payment partner and records an audit event.
 - `/admin/partners` searches and filters the seeded partner tree, shows hierarchy and downline context, supports audited suspend/reactivate and 2FA-reset actions, and stores only masked mock KYC field results. Private KYC previews are fetched through the authenticated API adapter and are not public links. Assigning a plan to an individual partner remains part of the future onboarding/billing workflow.
 - `/plans` reads active plan records from the mock adapter and links each tier to `/apply`. `/admin/plans` lets a plans manager create, edit, activate, and deactivate demo plans with integer-paise price bands and ID quotas. Seeded values are samples pending the owner's production pricing and quota decision; admin changes are audited in demo data.
+- `/services` now reads active service records from the public mock catalogue, grouped by category, and shows required documents and typical turnaround while keeping internal costs private. `/admin/services` manages category, partner base price, internal cost, GST, required documents, turnaround, and activation with validation and audit entries. `/admin/forms` provides a permission-gated per-service field editor; each save appends a new demo form version. Supported field types are short/long text, number, email, phone, date, select, and checkbox. Form publication remains demo-only and is not connected to order entry until the later service/forms backend milestone.
 - All new flow copy is in `src/messages/en.json`; mock data resets with **Reset demo data**.
 
 ## Public entry points
@@ -37,13 +38,13 @@ Responsive Next.js portal with public, partner, and admin route groups.
 ## Client demo run sheet
 
 1. Run `make demo` from the repository root. Confirm the browser address is `http://localhost:3000` and leave the API mode set to **Mock demo**.
-2. Start at `/`, show service categories and partner plans, then submit a sample application at `/apply`. Use the generated status link to show the applicant-side progress page.
+2. Start at `/`, show the active service catalogue grouped by category and the partner plans, then submit a sample application at `/apply`. Use the generated status link to show the applicant-side progress page.
 3. Open `/admin/login`, choose the partner review staff shortcut, enter any non-empty password and demo authenticator code `123456`. In Applications, review a seeded case and use the available review action.
 4. Sign in at `/login` as the master distributor. The dashboard summarizes wallet, orders, and support. Visit Services to place a sample customer order, then Wallet to submit a top-up request.
 5. In Leads, add a prospect with consent and move it through the pipeline. In Learning and marketing kit, mark a module complete and download an outreach template.
 6. Open Invoice builder, calculate both local and inter-state GST examples, and print the draft preview. In Lead pages, create and publish a page, open its public link, and submit a sample enquiry; confirm the result appears in Leads.
 7. Show Customers, Support, Team, Notices, Commissions, and Payouts. Use the search and notification controls in the portal header.
-8. Return to the admin workspace to demonstrate the order queue, top-up approvals, report CSV download, and audit trail. Finish by choosing **Reset demo data**.
+8. Return to the admin workspace to demonstrate the order queue, service create/edit/activation at `/admin/services`, a versioned service form at `/admin/forms`, top-up approvals, report CSV download, and audit trail. Finish by choosing **Reset demo data**.
 
 The demo accounts, simulated actions, and boundaries are documented in the repository's `docs/DEMO.md`. Invite email, 2FA, payments, tokenized customer links, and document storage shown in mock mode are browser simulations.
 

@@ -25,6 +25,7 @@ const routeScreens = [
   { path: '/admin/plans', image: 'admin-plans' },
   { path: '/admin/orders', image: 'admin-orders' },
   { path: '/admin/services', image: 'admin-services' },
+  { path: '/admin/forms', image: 'admin-forms' },
   { path: '/admin/commissions', image: 'admin-commissions' },
   { path: '/admin/wallet/topups', image: 'admin-topups' },
   { path: '/admin/wallet-requests' },
@@ -588,6 +589,88 @@ test('A5 plan screens fit the supported viewports', async ({ browser }) => {
       localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
     });
     for (const path of ['/plans', '/admin/plans']) {
+      const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+      expect(response?.status(), `${width}px ${path} response`).toBe(200);
+      await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+        `${width}px ${path} horizontal overflow`,
+      ).toBe(false);
+      const unlabeledButtons = await page
+        .locator('button')
+        .evaluateAll((buttons) =>
+          buttons
+            .map((button) => button.getAttribute('aria-label') ?? button.textContent?.trim() ?? '')
+            .filter((label) => !label),
+        );
+      expect(unlabeledButtons, `${width}px ${path} accessible button names`).toEqual([]);
+    }
+    await page.close();
+  }
+});
+
+test('A6 public services reflect the catalogue and admin can configure services and versioned forms', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  });
+  page.on('dialog', (dialog) => dialog.accept());
+
+  await page.goto('/services');
+  await expect(page.getByRole('heading', { name: 'Utility bill payments' })).toBeVisible();
+  await expect(page.getByText('Bill payments').first()).toBeVisible();
+
+  await page.goto('/admin/services');
+  await expect(page.locator('h1', { hasText: 'Service catalogue' })).toBeVisible();
+  await page.getByLabel('Service name').fill('A6 Local Permit Help');
+  await page.getByLabel('Service key').fill('a6_local_permit');
+  await page.getByLabel('Category').fill('Local registrations');
+  await page.getByLabel('Base price (₹)').fill('250.00');
+  await page.getByLabel('Internal cost (₹)').fill('125.00');
+  await page.getByLabel('GST rate (bps)').fill('1800');
+  await page.getByLabel('Required documents').fill('Identity proof, Application form');
+  await page.getByLabel('Turnaround time (hours)').fill('72');
+  await page.getByRole('button', { name: 'Add service' }).click();
+  await expect(page.locator('.success-message')).toContainText('Service created');
+
+  const serviceRow = page.getByRole('row').filter({ hasText: 'A6 Local Permit Help' });
+  await expect(serviceRow).toContainText('Local registrations');
+  await serviceRow.getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Turnaround time (hours)').fill('48');
+  await page.getByRole('button', { name: 'Save service' }).click();
+  await expect(page.locator('.success-message')).toContainText('Service updated');
+
+  await page.goto('/admin/forms');
+  await expect(page.locator('h1', { hasText: 'Form builder' })).toBeVisible();
+  await page.getByLabel('Service to configure').selectOption('a6_local_permit');
+  await page.getByRole('button', { name: 'Add field' }).click();
+  await page.getByLabel('Field key').last().fill('permit_number');
+  await page.getByLabel('Field label').last().fill('Permit number');
+  await page.getByLabel('Field type').last().selectOption('text');
+  await page.getByLabel('Required field').last().check();
+  await page.getByRole('button', { name: 'Save new form version' }).click();
+  await expect(page.locator('.success-message')).toContainText('version 2');
+
+  await page.goto('/admin/services');
+  const updatedServiceRow = page.getByRole('row').filter({ hasText: 'A6 Local Permit Help' });
+  await updatedServiceRow.getByRole('button', { name: 'Deactivate' }).click();
+  await expect(page.locator('.success-message')).toContainText('Service deactivated');
+  await page.goto('/services');
+  await expect(page.getByRole('heading', { name: 'A6 Local Permit Help' })).toHaveCount(0);
+});
+
+test('A6 service and form screens fit the supported viewports', async ({ browser }) => {
+  for (const width of [375, 768, 1280]) {
+    const page = await browser.newPage({ viewport: { width, height: 900 } });
+    await page.addInitScript(() => {
+      localStorage.setItem('franchise-crm-api-mode', 'mock');
+      localStorage.setItem('franchise-crm-mock-error-rate', '0');
+      localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+    });
+    for (const path of ['/services', '/admin/services', '/admin/forms']) {
       const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
       expect(response?.status(), `${width}px ${path} response`).toBe(200);
       await expect(page.locator('h1').first(), `${width}px ${path} heading`).toBeVisible();

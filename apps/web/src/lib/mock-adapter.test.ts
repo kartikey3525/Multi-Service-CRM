@@ -372,6 +372,105 @@ test('public plan catalogue and admin plan creation, editing, validation, and vi
   );
 });
 
+test('service catalogue, admin configuration, categories, and versioned service forms are permissioned and audited', async () => {
+  const publicCatalog = await call('/services');
+  assert.equal(publicCatalog.status, 200);
+  const publicItems = (publicCatalog.body as { items: Array<Record<string, unknown>> }).items;
+  assert.ok(publicItems.some((service) => service.name === 'PAN card services'));
+  assert.ok(publicItems.every((service) => !('costPaise' in service)));
+
+  assert.equal((await call('/admin/services')).status, 401);
+  assert.equal((await call('/admin/forms')).status, 401);
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  assert.equal((await call('/admin/services')).status, 403);
+  assert.equal((await call('/admin/forms')).status, 403);
+  localStorage.setItem('franchise-crm-demo-user', '64a700000000000000000002');
+  assert.equal((await call('/admin/services')).status, 403);
+  assert.equal((await call('/admin/forms')).status, 403);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  const adminServices = await call('/admin/services');
+  assert.equal(adminServices.status, 200);
+  const services = (adminServices.body as { items: Array<{ _id: string; name: string }> }).items;
+  const pan = services.find((service) => service.name === 'PAN card services');
+  assert.ok(pan);
+
+  const invalidService = await call('/admin/services', 'POST', {
+    name: 'Bad cost',
+    category: 'Citizen services',
+    basePricePaise: 10,
+    costPaise: 20,
+    gstRateBps: 1800,
+    requiredDocuments: ['PAN'],
+    turnaroundHours: 24,
+    active: true,
+  });
+  assert.equal(invalidService.status, 400);
+  const createdService = await call('/admin/services', 'POST', {
+    key: 'demo_certificate',
+    name: 'Demo certificate help',
+    category: 'Citizen services',
+    basePricePaise: 125_000,
+    costPaise: 80_000,
+    gstRateBps: 1800,
+    requiredDocuments: ['Identity proof', 'Address proof'],
+    turnaroundHours: 48,
+    active: true,
+  });
+  assert.equal(createdService.status, 201);
+  const createdId = (createdService.body as { service: { _id: string } }).service._id;
+  const createdServiceForms = (
+    (await call('/admin/forms')).body as { items: Array<{ serviceId: string }> }
+  ).items.filter((form) => form.serviceId === createdId);
+  assert.equal(createdServiceForms.length, 1, 'new services start with one form version');
+
+  const disabled = await call(`/admin/services/${createdId}`, 'PATCH', { active: false });
+  assert.equal(disabled.status, 200);
+  const publicAfterDisable = await call('/services');
+  assert.ok(
+    !(publicAfterDisable.body as { items: Array<{ _id: string }> }).items.some(
+      (service) => service._id === createdId,
+    ),
+  );
+
+  const formList = await call('/admin/forms');
+  assert.equal(formList.status, 200);
+  const forms = (formList.body as { items: Array<{ serviceId: string }> }).items;
+  assert.ok(forms.some((form) => form.serviceId === pan?._id));
+  const badForm = await call(`/admin/forms/${pan?._id}`, 'PUT', {
+    fields: [
+      { key: 'customer_name', label: 'Name', type: 'text', required: true },
+      { key: 'customer_name', label: 'Again', type: 'email', required: false },
+    ],
+  });
+  assert.equal(badForm.status, 400);
+  const formUpdate = await call(`/admin/forms/${pan?._id}`, 'PUT', {
+    fields: [
+      { key: 'pan_number', label: 'PAN number', type: 'text', required: true },
+      { key: 'date_of_birth', label: 'Date of birth', type: 'date', required: true },
+      {
+        key: 'applicant_type',
+        label: 'Applicant type',
+        type: 'select',
+        required: true,
+        options: ['Individual', 'Business'],
+      },
+    ],
+  });
+  assert.equal(formUpdate.status, 200);
+  assert.equal((formUpdate.body as { version: number }).version, 2);
+  const savedForm = await call(`/admin/forms/${pan?._id}`);
+  assert.equal(savedForm.status, 200);
+  assert.equal((savedForm.body as { form: { fields: unknown[] } }).form.fields.length, 3);
+  const audit = await call('/admin/audit');
+  const actions = (audit.body as { items: Array<{ action: string }> }).items.map(
+    (event) => event.action,
+  );
+  assert.ok(actions.includes('service.created'));
+  assert.ok(actions.includes('service.updated'));
+  assert.ok(actions.includes('service.form_saved'));
+});
+
 test('mock partner can create an order which debits integer paise and appends immutable history', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
   const services = await call('/services');

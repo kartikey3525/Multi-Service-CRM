@@ -1,4 +1,4 @@
-import { AdminWorkspace } from '../../../../components/admin-workspace';
+import { AdminServices } from '../../../../components/admin-services';
 export default function Page() {
-  return <AdminWorkspace view="services" />;
+  return <AdminServices />;
 }

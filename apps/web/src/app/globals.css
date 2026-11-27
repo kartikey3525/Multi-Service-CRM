@@ -742,6 +742,172 @@ svg {
   font-size: 11px;
   font-weight: 700;
 }
+.catalogue-group {
+  margin: 0 0 28px;
+}
+.catalogue-group > h2 {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+.service-card h3 {
+  grid-column: 2;
+  margin: 4px 0 7px;
+  font-size: 18px;
+}
+.service-meta {
+  grid-column: 2;
+  margin: 10px 0;
+  padding-left: 18px;
+  color: var(--subtle);
+  font-size: 13px;
+}
+.service-action {
+  grid-column: 2;
+  width: fit-content;
+  color: var(--brand);
+  font-weight: 700;
+  text-decoration: none;
+}
+.service-state,
+.workspace-panel {
+  margin: 18px 0;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  background: white;
+  box-shadow: var(--shadow-sm);
+}
+.workspace-panel h2 {
+  margin: 0 0 18px;
+  font-size: 20px;
+}
+.admin-page {
+  padding-bottom: 60px;
+}
+.a6-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.a6-form-grid label,
+.a6-service-select,
+.a6-field-card label {
+  display: grid;
+  gap: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+.a6-form-grid input,
+.a6-service-select select,
+.a6-field-card input,
+.a6-field-card select {
+  width: 100%;
+  min-height: 42px;
+  padding: 9px 11px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  color: var(--ink);
+}
+.a6-form-actions,
+.a6-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.a6-form-actions {
+  grid-column: 1 / -1;
+}
+.a6-actions .button {
+  padding: 8px 10px;
+}
+.table-scroll {
+  overflow-x: auto;
+}
+.a6-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.a6-table th,
+.a6-table td {
+  padding: 11px 9px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+.a6-table th {
+  color: var(--subtle);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.a6-table td small {
+  display: block;
+  color: var(--subtle);
+}
+.a6-service-select {
+  max-width: 520px;
+}
+.form-version {
+  margin: 16px 0;
+  color: var(--subtle);
+  font-size: 14px;
+}
+.a6-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0;
+}
+.a6-field-card {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.a6-field-card legend {
+  padding: 0 6px;
+  font-weight: 700;
+}
+.a6-checkbox {
+  display: flex !important;
+  align-items: center;
+  gap: 8px !important;
+}
+.a6-checkbox input {
+  width: 18px;
+  min-height: 18px;
+}
+.error-message,
+.success-message {
+  margin: 12px 0;
+  padding: 12px 15px;
+  border-radius: 9px;
+}
+.error-message {
+  border: 1px solid #edc7c2;
+  background: #fff5f3;
+  color: #852f25;
+}
+.success-message {
+  border: 1px solid #b9dfca;
+  background: #f1fbf5;
+  color: #21613c;
+}
+.error-message p {
+  margin: 0 0 8px;
+}
+.empty-state {
+  padding: 18px;
+  border: 1px dashed var(--line);
+  border-radius: 10px;
+  color: var(--subtle);
+}
 .public-cta {
   display: flex;
   align-items: center;
@@ -1920,6 +2086,19 @@ td pre {
 }
 
 @media (max-width: 680px) {
+  .a6-form-grid,
+  .a6-fields {
+    grid-template-columns: 1fr;
+  }
+  .workspace-panel {
+    padding: 15px;
+  }
+  .service-card {
+    padding: 17px;
+  }
+  .service-meta {
+    overflow-wrap: anywhere;
+  }
   .partner-growth-grid {
     grid-template-columns: 1fr;
   }

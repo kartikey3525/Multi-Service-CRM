@@ -30,6 +30,7 @@ import {
   demoOrders,
   demoPayouts,
   demoServices,
+  type DemoServiceRecord,
   demoTickets,
   demoTopups,
   demoWallets,
@@ -97,8 +98,8 @@ function requiredPermission(path: string, method: string): string | null {
     return method === 'GET' ? 'tickets.read' : 'tickets.manage';
   if (path.startsWith('/v1/admin/ledger/adjustments')) return 'wallet.adjust';
   if (path.startsWith('/v1/admin/ledger')) return 'wallet.read';
-  if (path.startsWith('/v1/admin/services'))
-    return method === 'GET' ? 'services.read' : 'services.manage';
+  if (path.startsWith('/v1/admin/services')) return 'services.manage';
+  if (path.startsWith('/v1/admin/forms')) return method === 'GET' ? 'forms.read' : 'forms.manage';
   if (path.startsWith('/v1/admin/plans')) return method === 'GET' ? 'plans.read' : 'plans.manage';
   if (path.startsWith('/v1/admin/audit')) return 'audit.read';
   if (path.startsWith('/v1/notifications') || path.startsWith('/v1/search')) return 'identity.me';
@@ -132,6 +133,7 @@ function requiredPermission(path: string, method: string): string | null {
   if (path.startsWith('/v1/partner/commissions')) return 'commissions.read';
   if (path.startsWith('/v1/partner/tickets'))
     return method === 'GET' ? 'tickets.read' : 'tickets.manage';
+  if (path === '/v1/services' && method === 'GET') return null;
   if (path.startsWith('/v1/services')) return 'services.read';
   if (path.startsWith('/v1/admin/reports')) return 'reports.read';
   if (path.startsWith('/v1/admin/content'))
@@ -946,7 +948,259 @@ export async function mockApiFetch(
     writeAudit('settings.updated', 'settings', 'portal');
     return json({ settings });
   }
-  if (path === '/v1/services' && method === 'GET') return json({ items: readMockData().services });
+  if (path === '/v1/services' && method === 'GET') {
+    const items = readMockData()
+      .services.filter((service) => service.active)
+      .map((service) => ({
+        _id: service._id,
+        key: service.key,
+        name: service.name,
+        category: service.category,
+        active: service.active,
+        basePricePaise: service.basePricePaise,
+        gstRateBps: service.gstRateBps,
+        requiredDocuments: service.requiredDocuments,
+        turnaroundHours: service.turnaroundHours,
+        createdAt: service.createdAt,
+        updatedAt: service.updatedAt,
+      }));
+    return json({ items, total: items.length });
+  }
+  if (path === '/v1/admin/services' && method === 'GET') {
+    const items = readMockData().services;
+    return json({
+      items,
+      total: items.length,
+      categories: [...new Set(items.map((service) => service.category))].sort(),
+    });
+  }
+  if (path === '/v1/admin/services' && method === 'POST') {
+    const key = String(body.key ?? '')
+      .trim()
+      .toLowerCase();
+    const name = String(body.name ?? '').trim();
+    const category = String(body.category ?? '').trim();
+    const basePricePaise = Number(body.basePricePaise);
+    const costPaise = Number(body.costPaise);
+    const gstRateBps = Number(body.gstRateBps);
+    const requiredDocuments = Array.isArray(body.requiredDocuments)
+      ? body.requiredDocuments.map((value) => String(value).trim()).filter(Boolean)
+      : [];
+    const turnaroundHours = Number(body.turnaroundHours);
+    const active = body.active === undefined ? true : body.active;
+    if (
+      !/^[a-z][a-z0-9_]{2,39}$/.test(key) ||
+      name.length < 3 ||
+      name.length > 120 ||
+      category.length < 2 ||
+      category.length > 80 ||
+      !Number.isSafeInteger(basePricePaise) ||
+      basePricePaise < 0 ||
+      !Number.isSafeInteger(costPaise) ||
+      costPaise < 0 ||
+      costPaise > basePricePaise ||
+      !Number.isInteger(gstRateBps) ||
+      gstRateBps < 0 ||
+      gstRateBps > 2800 ||
+      !Array.isArray(body.requiredDocuments) ||
+      requiredDocuments.length > 20 ||
+      !Number.isSafeInteger(turnaroundHours) ||
+      turnaroundHours < 1 ||
+      turnaroundHours > 8760 ||
+      typeof active !== 'boolean'
+    )
+      return json(
+        {
+          message:
+            'Enter valid service details, integer prices, required documents, and turnaround hours.',
+        },
+        400,
+      );
+    if (readMockData().services.some((service) => service.key === key))
+      return json({ message: 'A service with this key already exists.' }, 409);
+    const now = new Date().toISOString();
+    const service = {
+      _id: mockId(),
+      key,
+      name,
+      category,
+      active,
+      basePricePaise,
+      costPaise,
+      gstRateBps,
+      requiredDocuments,
+      turnaroundHours,
+      createdAt: now,
+      updatedAt: now,
+    };
+    updateMockData((data) => ({
+      ...data,
+      services: [service, ...data.services],
+      serviceForms: [...data.serviceForms, createServiceForm(service)],
+    }));
+    writeAudit('service.created', 'service', service._id, { category: service.category });
+    return json({ service }, 201);
+  }
+  if (path.startsWith('/v1/admin/services/') && method === 'PATCH') {
+    const id = path.split('/').at(-1) ?? '';
+    const current = readMockData().services.find((item) => item._id === id);
+    if (!current) return json({ message: 'Service not found.' }, 404);
+    const updated = {
+      ...current,
+      key: body.key === undefined ? current.key : String(body.key).trim().toLowerCase(),
+      name: body.name === undefined ? current.name : String(body.name).trim(),
+      category: body.category === undefined ? current.category : String(body.category).trim(),
+      basePricePaise:
+        body.basePricePaise === undefined ? current.basePricePaise : Number(body.basePricePaise),
+      costPaise: body.costPaise === undefined ? current.costPaise : Number(body.costPaise),
+      gstRateBps: body.gstRateBps === undefined ? current.gstRateBps : Number(body.gstRateBps),
+      requiredDocuments:
+        body.requiredDocuments === undefined
+          ? current.requiredDocuments
+          : Array.isArray(body.requiredDocuments)
+            ? body.requiredDocuments.map((value) => String(value).trim()).filter(Boolean)
+            : (null as unknown as string[]),
+      turnaroundHours:
+        body.turnaroundHours === undefined ? current.turnaroundHours : Number(body.turnaroundHours),
+      active: body.active === undefined ? current.active : (body.active as boolean),
+      updatedAt: new Date().toISOString(),
+    };
+    if (
+      !/^[a-z][a-z0-9_]{2,39}$/.test(updated.key) ||
+      updated.name.length < 3 ||
+      updated.name.length > 120 ||
+      updated.category.length < 2 ||
+      updated.category.length > 80 ||
+      !Number.isSafeInteger(updated.basePricePaise) ||
+      updated.basePricePaise < 0 ||
+      !Number.isSafeInteger(updated.costPaise) ||
+      updated.costPaise < 0 ||
+      updated.costPaise > updated.basePricePaise ||
+      !Number.isInteger(updated.gstRateBps) ||
+      updated.gstRateBps < 0 ||
+      updated.gstRateBps > 2800 ||
+      !Array.isArray(updated.requiredDocuments) ||
+      updated.requiredDocuments.length > 20 ||
+      !Number.isSafeInteger(updated.turnaroundHours) ||
+      updated.turnaroundHours < 1 ||
+      updated.turnaroundHours > 8760 ||
+      typeof updated.active !== 'boolean'
+    )
+      return json(
+        {
+          message:
+            'Enter valid service details, integer prices, required documents, and turnaround hours.',
+        },
+        400,
+      );
+    if (
+      readMockData().services.some((service) => service._id !== id && service.key === updated.key)
+    )
+      return json({ message: 'A service with this key already exists.' }, 409);
+    updateMockData((data) => ({
+      ...data,
+      services: data.services.map((item) => (item._id === id ? updated : item)),
+    }));
+    writeAudit('service.updated', 'service', id, {
+      active: updated.active,
+      category: updated.category,
+    });
+    writeAudit('service.pricing_updated', 'service', id);
+    return json({ service: updated });
+  }
+  if (path === '/v1/admin/forms' && method === 'GET') {
+    const data = readMockData();
+    const items = data.serviceForms.map((form) => {
+      const service = data.services.find((item) => item._id === form.serviceId);
+      const current = form.versions.at(-1);
+      return {
+        serviceId: form.serviceId,
+        key: service?.key ?? '',
+        serviceName: service?.name ?? 'Removed service',
+        category: service?.category ?? '',
+        version: current?.version ?? 0,
+        fields: current?.fields ?? [],
+        versionCount: form.versions.length,
+      };
+    });
+    return json({ items, total: items.length });
+  }
+  if (path.startsWith('/v1/admin/forms/') && method === 'GET') {
+    const serviceId = path.split('/').at(-1) ?? '';
+    const form = readMockData().serviceForms.find((item) => item.serviceId === serviceId);
+    if (!form) return json({ message: 'Service form not found.' }, 404);
+    const current = form.versions.at(-1);
+    return current
+      ? json({ form: current, versionCount: form.versions.length })
+      : json({ message: 'Service form has no versions.' }, 404);
+  }
+  if (path.startsWith('/v1/admin/forms/') && method === 'PUT') {
+    const serviceId = path.split('/').at(-1) ?? '';
+    const form = readMockData().serviceForms.find((item) => item.serviceId === serviceId);
+    if (!form) return json({ message: 'Service form not found.' }, 404);
+    const fields = body.fields;
+    const validTypes = [
+      'text',
+      'textarea',
+      'number',
+      'email',
+      'phone',
+      'date',
+      'select',
+      'checkbox',
+    ];
+    if (!Array.isArray(fields) || fields.length < 1 || fields.length > 40)
+      return json({ message: 'Add between 1 and 40 fields to the service form.' }, 400);
+    const normalized = fields.map((value) => {
+      const field = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+      return {
+        key: String(field.key ?? '').trim(),
+        label: String(field.label ?? '').trim(),
+        type: String(field.type ?? '') as ServiceFormField['type'],
+        required: field.required as boolean,
+        options: Array.isArray(field.options)
+          ? field.options.map((option) => String(option).trim()).filter(Boolean)
+          : [],
+      };
+    });
+    const keys = normalized.map((field) => field.key);
+    const invalid = normalized.some(
+      (field) =>
+        !/^[a-z][a-z0-9_]{1,49}$/.test(field.key) ||
+        field.label.length < 2 ||
+        field.label.length > 100 ||
+        !validTypes.includes(field.type) ||
+        typeof field.required !== 'boolean' ||
+        field.options.length > 20 ||
+        (field.type === 'select' && field.options.length < 2) ||
+        (field.type !== 'select' && field.options.length > 0),
+    );
+    if (invalid || new Set(keys).size !== keys.length)
+      return json(
+        {
+          message:
+            'Use unique field keys, labels, supported types, and valid options for select fields.',
+        },
+        400,
+      );
+    const current = form.versions.at(-1);
+    const version = {
+      version: (current?.version ?? 0) + 1,
+      fields: normalized,
+      createdAt: new Date().toISOString(),
+    };
+    updateMockData((data) => ({
+      ...data,
+      serviceForms: data.serviceForms.map((item) =>
+        item.serviceId === serviceId ? { ...item, versions: [...item.versions, version] } : item,
+      ),
+    }));
+    writeAudit('service.form_saved', 'service_form', serviceId, {
+      version: version.version,
+      fieldCount: fields.length,
+    });
+    return json({ version: version.version, form: version });
+  }
   if (path === '/v1/plans' && method === 'GET') {
     const items = readMockData().plans.filter((plan) => plan.active);
     return json({ items, total: items.length });
@@ -1054,32 +1308,6 @@ export async function mockApiFetch(
     }));
     writeAudit('plan.updated', 'plan', id, { active: updated.active, tier: updated.tier });
     return json({ plan: updated });
-  }
-  if (path.startsWith('/v1/admin/services/') && method === 'PATCH') {
-    const id = path.split('/').at(-1) ?? '';
-    if (
-      !Number.isSafeInteger(body.basePricePaise) ||
-      Number(body.basePricePaise) < 0 ||
-      !Number.isInteger(body.gstRateBps) ||
-      Number(body.gstRateBps) < 0 ||
-      Number(body.gstRateBps) > 2800
-    )
-      return json({ message: 'Enter a valid price in paise and GST rate.' }, 400);
-    updateMockData((data) => ({
-      ...data,
-      services: data.services.map((item) =>
-        item._id === id
-          ? {
-              ...item,
-              basePricePaise: Number(body.basePricePaise),
-              gstRateBps: Number(body.gstRateBps),
-              updatedAt: new Date().toISOString(),
-            }
-          : item,
-      ),
-    }));
-    writeAudit('service.pricing_updated', 'service', id);
-    return json({ updated: true });
   }
   if (path === '/v1/orders' && method === 'GET') {
     const actor = currentDemoUser()!;
@@ -2209,6 +2437,15 @@ export function resetMockSession(): void {
 }
 
 type MockData = ReturnType<typeof initialMockData>;
+type ServiceFormField = {
+  key: string;
+  label: string;
+  type: 'text' | 'textarea' | 'number' | 'email' | 'phone' | 'date' | 'select' | 'checkbox';
+  required: boolean;
+  options?: string[];
+};
+type ServiceFormVersion = { version: number; fields: ServiceFormField[]; createdAt: string };
+type MockServiceForm = { serviceId: string; versions: ServiceFormVersion[] };
 type MockPartnerUser = {
   _id: string;
   partnerId: string;
@@ -2239,9 +2476,23 @@ function readMockData(): MockData {
   try {
     const raw = window.localStorage.getItem(dataKey);
     if (raw) {
-      const stored = JSON.parse(raw) as MockData;
-      if (stored.orders && stored.wallets && stored.ledger && stored.topups)
-        return { ...initialMockData(), ...stored };
+      const stored = JSON.parse(raw) as Partial<MockData>;
+      if (stored.orders && stored.wallets && stored.ledger && stored.topups) {
+        const seeded = initialMockData();
+        const services = stored.services ?? seeded.services;
+        const forms = stored.serviceForms ?? services.map((service) => createServiceForm(service));
+        const formServiceIds = new Set(forms.map((form) => form.serviceId));
+        return {
+          ...seeded,
+          ...stored,
+          serviceForms: [
+            ...forms,
+            ...services
+              .filter((service) => !formServiceIds.has(service._id))
+              .map((service) => createServiceForm(service)),
+          ],
+        };
+      }
     }
   } catch {
     /* malformed local demo data is reset to a clean seed */
@@ -2357,6 +2608,7 @@ function initialMockData() {
     ledger: demoLedger,
     orderEvents: demoOrderEvents,
     services: demoServices,
+    serviceForms: demoServices.map((service) => createServiceForm(service)),
     payouts: demoPayouts,
     commissions: demoCommissions,
     tickets: demoTickets,
@@ -2486,6 +2738,26 @@ function initialMockData() {
       expiresAt: doc.expiresAt ?? null,
       createdAt: '2026-11-20T10:00:00.000Z',
     })) as MockKycDocument[],
+  };
+}
+
+function createServiceForm(service: DemoServiceRecord): MockServiceForm {
+  const fields: ServiceFormField[] = [
+    { key: 'customer_name', label: 'Customer name', type: 'text', required: true },
+    { key: 'customer_mobile', label: 'Customer mobile', type: 'phone', required: true },
+    { key: 'service_reference', label: 'Service reference', type: 'text', required: false },
+  ];
+  if (service.requiredDocuments.length) {
+    fields.push({
+      key: 'documents_confirmed',
+      label: `Required documents ready: ${service.requiredDocuments.join(', ')}`,
+      type: 'checkbox',
+      required: true,
+    });
+  }
+  return {
+    serviceId: service._id,
+    versions: [{ version: 1, fields, createdAt: service.createdAt }],
   };
 }
 function updateMockData(transform: (current: MockData) => MockData): void {

@@ -17,7 +17,42 @@ import { demoPartners, demoUsers } from './demo-fixtures';
 const d = (day: number) => new Date(Date.UTC(2026, 8, day, 10)).toISOString();
 const objectId = (n: bigint) => n.toString(16).padStart(24, '0');
 
-export const demoServices: ServiceRecord[] = [
+export type DemoServiceRecord = ServiceRecord & {
+  costPaise: number;
+  requiredDocuments: string[];
+  turnaroundHours: number;
+};
+
+const serviceMetadata: Record<string, Omit<DemoServiceRecord, keyof ServiceRecord>> = {
+  utility_bills: {
+    costPaise: 25_000,
+    requiredDocuments: ['Latest utility bill'],
+    turnaroundHours: 4,
+  },
+  mobile_recharge: { costPaise: 5_000, requiredDocuments: ['Mobile number'], turnaroundHours: 1 },
+  pan_services: {
+    costPaise: 70_000,
+    requiredDocuments: ['Identity proof', 'Address proof'],
+    turnaroundHours: 48,
+  },
+  travel_booking: {
+    costPaise: 125_000,
+    requiredDocuments: ['Government ID', 'Travel dates'],
+    turnaroundHours: 24,
+  },
+  insurance: {
+    costPaise: 210_000,
+    requiredDocuments: ['Identity proof', 'Policy details'],
+    turnaroundHours: 72,
+  },
+  tax_filing: {
+    costPaise: 300_000,
+    requiredDocuments: ['PAN card', 'Income records'],
+    turnaroundHours: 120,
+  },
+};
+
+export const demoServices: DemoServiceRecord[] = [
   ['utility_bills', 'Utility bill payments', 'Bill payments', 45_000],
   ['mobile_recharge', 'Mobile and DTH recharge', 'Recharge', 10_000],
   ['pan_services', 'PAN card services', 'Citizen services', 125_000],
@@ -34,6 +69,7 @@ export const demoServices: ServiceRecord[] = [
   gstRateBps: 1800,
   createdAt: d(1),
   updatedAt: d(20),
+  ...serviceMetadata[String(key)]!,
 }));
 
 const orderStatuses = [

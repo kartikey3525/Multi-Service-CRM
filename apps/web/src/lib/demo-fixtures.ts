@@ -23,6 +23,8 @@ export const demoUsers: Record<'admin' | 'partner', DemoUser> = {
       'wallet.adjust',
       'services.read',
       'services.manage',
+      'forms.read',
+      'forms.manage',
       'plans.read',
       'plans.manage',
       'commissions.read',
