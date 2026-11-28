@@ -21,6 +21,7 @@ import { TerritoryModel, ApplicationModel, type ApplicationStatus } from './mode
 import { pinMatchesPrefixes } from './territories';
 import type { Actor } from '../../common/actor';
 import { PartnersRepository } from './partners.repository';
+import { PlanApplicationInvoiceService } from '../billing/application-invoice.service';
 
 export interface NewApplication {
   applicantName: string;
@@ -39,6 +40,8 @@ export class ApplicationsService {
   constructor(
     @Inject(RateLimitService) private readonly rateLimits: RateLimitService,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
+    @Inject(PlanApplicationInvoiceService)
+    private readonly planInvoices: PlanApplicationInvoiceService,
   ) {}
 
   async territories(state?: string) {
@@ -311,12 +314,17 @@ export class ApplicationsService {
     return { updated: true };
   }
 
-  async approve(applicationId: string, actor: Actor, parentId?: string) {
+  async approve(
+    applicationId: string,
+    actor: Actor,
+    approval: { parentId?: string | undefined; planId: string; amountPaise: number },
+  ) {
     if (!Types.ObjectId.isValid(applicationId))
       throw new BadRequestException('Invalid application ID.');
     const actorUserId = actor.userId;
     const session = await mongoose.startSession();
     let partnerCode = '';
+    let invoiceId = '';
     try {
       await session.withTransaction(async () => {
         const application = await ApplicationModel.findOne({
@@ -337,19 +345,19 @@ export class ApplicationsService {
               ? 'distributor'
               : undefined;
         if (requiredParentTier) {
-          if (!parentId || !Types.ObjectId.isValid(parentId))
+          if (!approval.parentId || !Types.ObjectId.isValid(approval.parentId))
             throw new BadRequestException('Select an active partner at the required higher tier.');
           const parent = await this.partners
             .findPartnerByFilter(
               actor,
-              { _id: parentId, tier: requiredParentTier, status: 'active' },
+              { _id: approval.parentId, tier: requiredParentTier, status: 'active' },
               'applications.review',
             )
             .session(session);
           if (!parent) throw new BadRequestException('The selected parent partner is unavailable.');
           parentPath = parent.path;
           resolvedParentId = parent._id;
-        } else if (parentId) {
+        } else if (approval.parentId) {
           throw new BadRequestException('Master distributors are top-level partners.');
         }
 
@@ -417,6 +425,16 @@ export class ApplicationsService {
           },
           session,
         );
+        const draftInvoice = await this.planInvoices.createDraftForApproval(
+          actor,
+          String(partnerId),
+          String(application._id),
+          approval.planId,
+          approval.amountPaise,
+          application.requestedTier,
+          session,
+        );
+        invoiceId = String(draftInvoice._id);
         await this.partners.createPartnerUser(
           actor,
           { partnerId, userId: user._id, role: 'owner', staffPermissions: [], status: 'active' },
@@ -465,7 +483,12 @@ export class ApplicationsService {
               action: 'application.approved',
               entity: 'application',
               entityId: applicationId,
-              after: { status: 'approved', partnerId: String(partnerId), partnerCode: code },
+              after: {
+                status: 'approved',
+                partnerId: String(partnerId),
+                partnerCode: code,
+                invoiceId,
+              },
               createdAt: new Date(),
             },
           ],
@@ -476,7 +499,7 @@ export class ApplicationsService {
     } finally {
       await session.endSession();
     }
-    return { approved: true, partnerCode, status: 'pending_payment' as const };
+    return { approved: true, partnerCode, invoiceId, status: 'pending_payment' as const };
   }
 }
 

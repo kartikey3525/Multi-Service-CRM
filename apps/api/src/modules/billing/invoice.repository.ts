@@ -49,6 +49,31 @@ export class InvoiceRepository {
     return created;
   }
 
+  async createApplicationDraftInvoice(
+    actor: Actor,
+    invoice: InvoiceRecord,
+    session: ClientSession,
+  ) {
+    const scoped = SCOPE_BYPASS(actor, Permission.applicationsReview, {
+      partnerId: invoice.partnerId,
+      applicationId: invoice.applicationId,
+    });
+    if (invoice.kind !== 'plan' || invoice.status !== 'draft' || !invoice.applicationId)
+      throw new ConflictException('Application draft invoices require a plan and application.');
+    const [created] = await InvoiceModel.create(
+      [
+        {
+          ...invoice,
+          partnerId: scoped.partnerId as Types.ObjectId,
+          applicationId: scoped.applicationId as Types.ObjectId,
+        },
+      ],
+      { session },
+    );
+    if (!created) throw new Error('Application draft invoice insert returned no document.');
+    return created.toObject();
+  }
+
   listInvoices(actor: Actor, filter: Filter = {}) {
     this.requirePermission(actor, Permission.invoicesRead);
     return InvoiceModel.find(

@@ -19,7 +19,11 @@ import type { ApplicationStatus } from './models';
 
 type RequestWithActor = Request & { actor?: Actor };
 const decisionSchema = z.object({ reason: z.string().trim().min(5).max(1000) });
-const approvalSchema = z.object({ parentId: z.string().optional() });
+const approvalSchema = z.object({
+  parentId: z.string().optional(),
+  planId: z.string().regex(/^[a-f\d]{24}$/i),
+  amountPaise: z.number().int().nonnegative().safe(),
+});
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const parsed = schema.safeParse(value);
@@ -73,7 +77,7 @@ export class AdminApplicationsController {
   @RequirePermission(Permission.applicationsReview, 'admin')
   approve(@Param('id') id: string, @Body() body: unknown, @Req() request: RequestWithActor) {
     if (!request.actor) throw new BadRequestException('Reviewer identity is missing.');
-    return this.applications.approve(id, request.actor, parse(approvalSchema, body).parentId);
+    return this.applications.approve(id, request.actor, parse(approvalSchema, body));
   }
 
   @Post(':id/reject')

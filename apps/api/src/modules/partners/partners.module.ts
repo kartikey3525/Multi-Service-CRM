@@ -6,9 +6,10 @@ import { ApplicationsService } from './applications.service';
 import { AdminPartnersController } from './admin-partners.controller';
 import { PartnerNetworkController } from './partner-network.controller';
 import { PartnerDataModule } from './partner-data.module';
+import { BillingModule } from '../billing/billing.module';
 
 @Module({
-  imports: [IdentityModule, PartnerDataModule],
+  imports: [IdentityModule, PartnerDataModule, BillingModule],
   controllers: [
     ApplicationsController,
     AdminApplicationsController,

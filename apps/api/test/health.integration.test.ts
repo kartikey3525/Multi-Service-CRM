@@ -40,11 +40,13 @@ test(
       { AuditModel, EmailOutboxModel, PasswordResetModel, RoleModel, UserModel },
       { ApplicationModel, KycDocumentModel, PartnerModel, PartnerUserModel, TerritoryModel },
       { PaymentService },
+      { PlanModel },
     ] = await Promise.all([
       import('../src/app.module'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/billing/payment.service'),
+      import('../src/modules/billing/models'),
     ]);
     parsedUri.pathname = `/${databaseName}`;
 
@@ -85,6 +87,17 @@ test(
       assert.equal(available.body.available, true);
 
       const applicationEmail = `application-${randomUUID()}@example.test`;
+      const applicationPlan = await PlanModel.create({
+        key: `application-${randomUUID()}`,
+        name: 'Integration approval plan',
+        tier: 'master_distributor',
+        priceMinPaise: 80_000,
+        priceMaxPaise: 120_000,
+        idQuota: null,
+        gstRateBp: 1_800,
+        features: {},
+        active: true,
+      });
       const applicationCsrf = await request(app.getHttpServer())
         .get('/api/v1/auth/csrf')
         .expect(200);
@@ -227,7 +240,7 @@ test(
         .post(`/api/v1/admin/applications/${queuedApplication._id}/approve`)
         .set('Cookie', adminCookies)
         .set('X-CSRF-Token', adminCsrf)
-        .send({})
+        .send({ planId: String(applicationPlan._id), amountPaise: 100_000 })
         .expect(201);
       assert.equal(applicationApproval.body.status, 'pending_payment');
       const createdPartner = await PartnerModel.findOne({ email: applicationEmail }).lean();
@@ -235,6 +248,49 @@ test(
       assert.equal(createdPartner.tier, 'master_distributor');
       assert.deepEqual(createdPartner.path.map(String), [String(createdPartner._id)]);
       assert.ok(await PartnerUserModel.exists({ partnerId: createdPartner._id, role: 'owner' }));
+      const approvalInvoice = await InvoiceModel.findOne({
+        applicationId: queuedApplication._id,
+      }).lean();
+      assert.ok(approvalInvoice);
+      assert.equal(String(approvalInvoice.partnerId), String(createdPartner._id));
+      assert.equal(String(approvalInvoice.planId), String(applicationPlan._id));
+      assert.equal(approvalInvoice.kind, 'plan');
+      assert.equal(approvalInvoice.status, 'draft');
+      assert.equal(approvalInvoice.subtotalPaise, 100_000);
+      assert.equal(approvalInvoice.taxPaise, 18_000);
+      assert.equal(approvalInvoice.totalPaise, 118_000);
+      assert.equal(approvalInvoice.issuedAt, undefined);
+      await request(app.getHttpServer())
+        .post(`/api/v1/admin/applications/${queuedApplication._id}/approve`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ planId: String(applicationPlan._id), amountPaise: 100_000 })
+        .expect(409);
+      assert.equal(await InvoiceModel.countDocuments({ applicationId: queuedApplication._id }), 1);
+      const invalidApplication = await ApplicationModel.create({
+        applicantName: 'Out of band applicant',
+        email: `out-of-band-${randomUUID()}@example.test`,
+        mobile: '+919876543212',
+        businessName: 'Out of band business',
+        legalType: 'Sole proprietorship',
+        city: 'New Delhi',
+        state: 'Delhi',
+        pin: '110001',
+        requestedTier: 'master_distributor',
+        emailVerificationTokenHash: randomUUID(),
+        emailVerificationExpiresAt: new Date(Date.now() + 60_000),
+        emailVerifiedAt: new Date(),
+        status: 'submitted',
+      });
+      await request(app.getHttpServer())
+        .post(`/api/v1/admin/applications/${invalidApplication._id}/approve`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({ planId: String(applicationPlan._id), amountPaise: 79_999 })
+        .expect(400);
+      assert.equal(await PartnerModel.countDocuments({ applicationId: invalidApplication._id }), 0);
+      assert.equal(await UserModel.countDocuments({ email: invalidApplication.email }), 0);
+      assert.equal(await InvoiceModel.countDocuments({ applicationId: invalidApplication._id }), 0);
 
       const billingActor: Actor = {
         userId: String(admin._id),
@@ -466,6 +522,17 @@ test(
         emailVerifiedAt: new Date(),
         status: 'submitted',
       });
+      const childPlan = await PlanModel.create({
+        key: `application-${randomUUID()}`,
+        name: 'Integration distributor plan',
+        tier: 'distributor',
+        priceMinPaise: 80_000,
+        priceMaxPaise: 120_000,
+        idQuota: null,
+        gstRateBp: 1_800,
+        features: {},
+        active: true,
+      });
       await request(app.getHttpServer())
         .post(`/api/v1/admin/applications/${String(childApplication._id)}/approve`)
         .set('Cookie', adminCookies)
@@ -476,7 +543,11 @@ test(
         .post(`/api/v1/admin/applications/${String(childApplication._id)}/approve`)
         .set('Cookie', adminCookies)
         .set('X-CSRF-Token', adminCsrf)
-        .send({ parentId: String(createdPartner._id) });
+        .send({
+          parentId: String(createdPartner._id),
+          planId: String(childPlan._id),
+          amountPaise: 100_000,
+        });
       assert.equal(childApproval.status, 201, JSON.stringify(childApproval.body));
       assert.equal(childApproval.body.status, 'pending_payment');
       const childPartner = await PartnerModel.findOne({ email: childEmail }).lean();

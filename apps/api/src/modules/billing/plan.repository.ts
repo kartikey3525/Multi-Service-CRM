@@ -1,5 +1,6 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
+import type { ClientSession } from 'mongoose';
 import type { Actor } from '../../common/actor';
 import { PlanModel, type PlanRecord } from './models';
 
@@ -23,6 +24,19 @@ export class PlanRepository {
     this.requirePermission(actor);
     return PlanModel.findOne({ _id: planId, active: true })
       .select('_id key name tier priceMinPaise priceMaxPaise idQuota gstRateBp')
+      .lean<PlanCatalogRow>();
+  }
+
+  async findActivePlanForApplication(
+    actor: Actor,
+    planId: string,
+    session: ClientSession,
+  ): Promise<PlanCatalogRow | null> {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.applicationsReview))
+      throw new ForbiddenException('Permission denied.');
+    return PlanModel.findOne({ _id: planId, active: true })
+      .select('_id key name tier priceMinPaise priceMaxPaise idQuota gstRateBp')
+      .session(session)
       .lean<PlanCatalogRow>();
   }
 

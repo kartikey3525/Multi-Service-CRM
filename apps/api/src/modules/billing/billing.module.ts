@@ -8,6 +8,7 @@ import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 import { PlanRepository } from './plan.repository';
 import { PlanQuoteService } from './plan-quote.service';
 import { PartnerDataModule } from '../partners/partner-data.module';
+import { PlanApplicationInvoiceService } from './application-invoice.service';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule],
@@ -16,10 +17,11 @@ import { PartnerDataModule } from '../partners/partner-data.module';
     InvoiceRepository,
     PlanRepository,
     PlanQuoteService,
+    PlanApplicationInvoiceService,
     InvoiceNumberService,
     InvoiceLifecycleService,
     PaymentService,
   ],
-  exports: [InvoiceNumberService],
+  exports: [InvoiceNumberService, PlanApplicationInvoiceService],
 })
 export class BillingModule {}

@@ -33,13 +33,14 @@ export interface InvoiceRecord {
   partnerId: Types.ObjectId;
   orderId?: Types.ObjectId;
   planId?: Types.ObjectId;
+  applicationId?: Types.ObjectId;
   lines: InvoiceLineRecord[];
   subtotalPaise: number;
   taxPaise: number;
   totalPaise: number;
   status: InvoiceStatus;
   pdfKey?: string;
-  issuedAt: Date;
+  issuedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -130,7 +131,8 @@ const invoiceSchema = new Schema<InvoiceRecord>(
     totalPaise: { type: Number, required: true, min: 0, validate: integerPaise },
     status: { type: String, enum: ['draft', 'issued', 'paid', 'void'], required: true },
     pdfKey: String,
-    issuedAt: { type: Date, required: true },
+    applicationId: Schema.Types.ObjectId,
+    issuedAt: Date,
   },
   { timestamps: true, collection: 'invoices' },
 );
@@ -140,6 +142,10 @@ invoiceSchema.index(
 );
 invoiceSchema.index({ partnerId: 1, issuedAt: -1 }, { name: 'invoices_partner_issued' });
 invoiceSchema.index({ partnerId: 1, status: 1, issuedAt: -1 }, { name: 'invoices_partner_status' });
+invoiceSchema.index(
+  { applicationId: 1 },
+  { unique: true, sparse: true, name: 'invoices_application_unique' },
+);
 invoiceSchema.pre('validate', function validateTotals() {
   const subtotal = this.lines.reduce((sum, line) => sum + line.quantity * line.unitPaise, 0);
   if (!Number.isSafeInteger(subtotal) || subtotal !== this.subtotalPaise)
