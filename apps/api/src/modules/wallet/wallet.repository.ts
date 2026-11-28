@@ -1,8 +1,22 @@
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
+import { AuditModel } from '../identity/models';
 import { TopupModel, WalletModel, type TopupRecord } from './models';
+
+const maxSafePaise = Number.MAX_SAFE_INTEGER;
+
+function requireFinanceAdmin(actor: Actor) {
+  requirePermission(actor, Permission.walletTopupApprove);
+  if (actor.kind !== 'admin')
+    throw new ForbiddenException('Finance administrator access is required.');
+}
 
 function requirePermission(actor: Actor, permission: string) {
   if (!actor.permissions.has(permission))
@@ -46,6 +60,7 @@ export class WalletRepository {
         {
           ...input,
           partnerId: new Types.ObjectId(actor.partnerId),
+          requestedByUserId: new Types.ObjectId(actor.userId),
           status: 'pending',
         },
       ],
@@ -68,22 +83,104 @@ export class WalletRepository {
       .lean();
   }
 
-  async listPendingTopupsForFinance(actor: Actor, page: number, pageSize: number) {
-    requirePermission(actor, Permission.walletTopupApprove);
-    if (actor.kind !== 'admin')
-      throw new ForbiddenException('Finance administrator access is required.');
+  async listTopupsForFinance(
+    actor: Actor,
+    page: number,
+    pageSize: number,
+    status: 'all' | 'pending' | 'approved' | 'rejected',
+  ) {
+    requireFinanceAdmin(actor);
+    const statusFilter = status === 'all' ? {} : { status };
     const [items, total] = await Promise.all([
-      TopupModel.find(scopeToActor(actor, { status: 'pending' }, 'partnerId'))
+      TopupModel.find(scopeToActor(actor, statusFilter, 'partnerId'))
         .select(
-          '_id partnerId walletId amountPaise paymentDate reference status proofContentType proofSizeBytes createdAt',
+          '_id partnerId walletId amountPaise paymentDate reference status rejectionReason proofContentType proofSizeBytes requestedByUserId approvedByUserId approvedAt createdAt',
         )
         .sort({ createdAt: 1, _id: 1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)
         .lean(),
-      TopupModel.countDocuments(scopeToActor(actor, { status: 'pending' }, 'partnerId')),
+      TopupModel.countDocuments(scopeToActor(actor, statusFilter, 'partnerId')),
     ]);
     return { items, total };
+  }
+
+  async findTopupDetailsForFinance(actor: Actor, id: Types.ObjectId) {
+    requireFinanceAdmin(actor);
+    const topup = await TopupModel.findOne(scopeToActor(actor, { _id: id }, 'partnerId'))
+      .select('-proofFileKey')
+      .lean();
+    if (!topup) throw new NotFoundException('Top-up request not found.');
+    const history = await AuditModel.find({ entity: 'wallet_topup', entityId: String(id) })
+      .select('action actorUserId createdAt before after')
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+    return { topup, history };
+  }
+
+  async findWalletAfterApproval(
+    actor: Actor,
+    walletId: Types.ObjectId,
+    partnerId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    requireFinanceAdmin(actor);
+    return WalletModel.findOne(scopeToActor(actor, { _id: walletId, partnerId }, 'partnerId'))
+      .session(session)
+      .lean();
+  }
+
+  async findTopupForApproval(actor: Actor, id: Types.ObjectId, session: ClientSession) {
+    requireFinanceAdmin(actor);
+    return TopupModel.findOne(scopeToActor(actor, { _id: id }, 'partnerId'))
+      .session(session)
+      .lean();
+  }
+
+  async approvePendingTopup(actor: Actor, id: Types.ObjectId, session: ClientSession) {
+    requireFinanceAdmin(actor);
+    return TopupModel.findOneAndUpdate(
+      scopeToActor(actor, { _id: id, status: 'pending' }, 'partnerId'),
+      {
+        $set: {
+          status: 'approved',
+          approvedByUserId: new Types.ObjectId(actor.userId),
+          approvedAt: new Date(),
+        },
+      },
+      { returnDocument: 'after', runValidators: true, session },
+    ).lean();
+  }
+
+  async creditWalletForTopup(
+    actor: Actor,
+    input: {
+      walletId: Types.ObjectId;
+      partnerId: Types.ObjectId;
+      amountPaise: number;
+    },
+    session: ClientSession,
+  ) {
+    requireFinanceAdmin(actor);
+    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0)
+      throw new ConflictException('Top-up amount must be positive integer paise.');
+    const wallet = await WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: input.walletId,
+          partnerId: input.partnerId,
+          status: 'active',
+          balancePaise: { $lte: maxSafePaise - input.amountPaise },
+        },
+        'partnerId',
+      ),
+      { $inc: { balancePaise: input.amountPaise } },
+      { returnDocument: 'after', runValidators: true, session },
+    ).lean();
+    if (!wallet)
+      throw new ConflictException('Wallet is unavailable or the credited balance would overflow.');
+    return wallet;
   }
 
   async findTopupProofForFinance(actor: Actor, id: Types.ObjectId) {

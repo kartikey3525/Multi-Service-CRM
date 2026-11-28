@@ -43,6 +43,11 @@ const leadRateKey = 'franchise-crm-lead-rates';
 let lastMockId = 0n;
 const leadRateLimit = 3;
 const leadRateWindowMs = 60_000;
+const normalizeTopupReference = (reference: string) =>
+  reference
+    .trim()
+    .toLocaleLowerCase('en-US')
+    .replace(/[^a-z0-9]/g, '');
 type MockAdminUser = {
   _id: string;
   email: string;
@@ -2070,6 +2075,13 @@ export async function mockApiFetch(
       return json({ message: 'Enter a top-up amount in paise.' }, 400);
     if (!reference || !/^\d{4}-\d{2}-\d{2}$/.test(paymentDate) || !file || typeof file === 'string')
       return json({ message: 'Add the payment date, bank reference, and proof document.' }, 400);
+    const referenceKey = normalizeTopupReference(reference);
+    if (!referenceKey)
+      return json({ message: 'Bank reference must contain letters or numbers.' }, 400);
+    if (
+      readMockData().topups.some((item) => normalizeTopupReference(item.reference) === referenceKey)
+    )
+      return json({ message: 'This bank reference has already been submitted.' }, 409);
     if (file.size > 10 * 1024 * 1024)
       return json({ message: 'Payment proof must be 10 MB or smaller.' }, 413);
     if (!['application/pdf', 'image/jpeg', 'image/png'].includes(file.type))
@@ -2292,27 +2304,69 @@ export async function mockApiFetch(
   }
   if (path === '/v1/admin/wallet/topups' && method === 'GET') {
     const data = readMockData();
-    const items = data.topups.map((topup) => ({
+    const status = url.searchParams.get('status') ?? 'pending';
+    const filtered = data.topups.filter((topup) => status === 'all' || topup.status === status);
+    const items = filtered.map((topup) => ({
       ...topup,
       proofName: topup.proof?.name ?? '',
       partnerName: data.partners.find((partner) => partner.id === topup.partnerId)?.businessName,
     }));
     return json({ items, total: items.length, page: 1, pageSize: 100 });
   }
+  const topupDetailMatch = /^\/v1\/admin\/wallet\/topups\/([^/]+)$/.exec(path);
+  if (topupDetailMatch && method === 'GET') {
+    const data = readMockData();
+    const topup = data.topups.find((item) => item.id === topupDetailMatch[1]);
+    if (!topup) return json({ message: 'Top-up request not found.' }, 404);
+    const events = data.audit
+      .filter((event) => event.entity === 'wallet_topup' && event.entityId === topup.id)
+      .map((event) => ({
+        action: event.action,
+        actorUserId: event.actorUserId,
+        createdAt: event.createdAt,
+      }));
+    return json({
+      topup: {
+        ...topup,
+        partnerName:
+          data.partners.find((partner) => partner.id === topup.partnerId)?.businessName ??
+          'Partner account',
+        createdAt: topup.createdAt,
+        proof: topup.proof
+          ? { contentType: topup.proof.contentType, sizeBytes: topup.proof.sizeBytes }
+          : undefined,
+      },
+      history: events,
+    });
+  }
   if (path.startsWith('/v1/admin/wallet/topups/') && method === 'POST') {
     const id = path.split('/').at(-2) ?? '';
     const approved = path.endsWith('/approve');
     const data = readMockData();
     const topup = data.topups.find((item) => item.id === id);
-    if (!topup || topup.status !== 'pending')
-      return json({ message: 'Pending top-up request not found.' }, 409);
+    if (!topup) return json({ message: 'Pending top-up request not found.' }, 409);
+    if (approved && topup.status === 'approved') {
+      const priorEntry = data.ledger.find((entry) => entry.referenceId === topup.id);
+      const wallet = data.wallets.find((item) => item.partnerId === topup.partnerId);
+      return priorEntry && wallet
+        ? json({
+            replay: true,
+            topup: { id, status: 'approved' },
+            ledgerEntry: { id: priorEntry._id, amountPaise: priorEntry.amountPaise },
+            wallet: { balancePaise: wallet.balancePaise },
+          })
+        : json({ message: 'Approved top-up ledger state is incomplete.' }, 409);
+    }
+    if (topup.status !== 'pending')
+      return json({ message: 'Only pending top-ups can be reviewed.' }, 409);
     const reason = String(body.reason ?? '').trim();
     if (!approved && !reason) return json({ message: 'A rejection reason is required.' }, 400);
     if (
       approved &&
       data.topups.some(
         (item) =>
-          item.id !== id && item.status === 'approved' && item.reference === topup.reference,
+          item.id !== id &&
+          normalizeTopupReference(item.reference) === normalizeTopupReference(topup.reference),
       )
     )
       return json({ message: 'This bank reference has already been approved.' }, 409);
@@ -2369,7 +2423,20 @@ export async function mockApiFetch(
         ),
       }));
     writeAudit(`wallet.topup_${status}`, 'wallet_topup', id, approved ? {} : { reason });
-    return json({ status }, 201);
+    const updated = readMockData();
+    const entry = approved ? updated.ledger.find((item) => item.referenceId === id) : undefined;
+    const wallet = approved
+      ? updated.wallets.find((item) => item.partnerId === topup.partnerId)
+      : undefined;
+    return json(
+      {
+        replay: false,
+        topup: { id, status },
+        ...(entry ? { ledgerEntry: { id: entry._id, amountPaise: entry.amountPaise } } : {}),
+        ...(wallet ? { wallet: { balancePaise: wallet.balancePaise } } : {}),
+      },
+      201,
+    );
   }
   if (path.startsWith('/v1/files/kyc/applications/') && method === 'POST') {
     const id = path.split('/').at(-1) ?? '';

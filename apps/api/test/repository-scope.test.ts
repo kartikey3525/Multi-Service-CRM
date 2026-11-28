@@ -11,6 +11,7 @@ const partnerModels = new Set([
   'PaymentModel',
   'WalletModel',
   'TopupModel',
+  'LedgerEntryModel',
 ]);
 const queryMethod =
   /\b([\w$.]+)\.(?:find|findOne|findById|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|estimatedDocumentCount|exists|distinct|aggregate|where)\s*\(/g;
@@ -32,7 +33,7 @@ function sourceFiles(directory: string): SourceFile[] {
 
 function modelImports(source: string): string[] {
   const imported: string[] = [];
-  const importPattern = /import\s*\{([^}]+)\}\s*from\s*['"][^'"]*\/models['"]/g;
+  const importPattern = /import\s*\{([^}]+)\}\s*from\s*['"][^'"]*(?:\/models|\.models)['"]/g;
   for (const match of source.matchAll(importPattern)) {
     for (const item of match[1]!.split(',')) {
       const [original, alias] = item.trim().split(/\s+as\s+/);
@@ -147,6 +148,15 @@ test('scope guard fixture catches both an illegal model import and an unscoped r
   assert.deepEqual(architectureViolations([invoiceFixture]), [
     `${invoiceFixture.name}:2: InvoiceModel.find(`,
   ]);
+  const ledgerFixture = {
+    name: 'fixture.ledger.service.ts',
+    source:
+      "import { LedgerEntryModel } from '../wallet/ledger.models';\nLedgerEntryModel.find({ type: 'credit' });",
+  };
+  const ledgerViolations = architectureViolations([ledgerFixture]);
+  assert.equal(ledgerViolations.length, 2, ledgerViolations.join('\n'));
+  assert.match(ledgerViolations[0]!, /imports partner-scoped model/);
+  assert.match(ledgerViolations[1]!, /LedgerEntryModel\.find/);
 });
 
 test('repository query fixture rejects unscoped access and accepts scope or named bypass', () => {

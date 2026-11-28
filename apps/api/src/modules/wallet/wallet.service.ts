@@ -20,7 +20,10 @@ import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
 import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 import { PartnersRepository } from '../partners/partners.repository';
+import { normalizeTopupReference } from './topup-reference';
+import { LedgerService } from './ledger.service';
 import type { TopupRecord } from './models';
+import type { LedgerEntryRecord } from './ledger.models';
 import { WalletRepository } from './wallet.repository';
 
 export const WALLET_OBJECT_STORAGE = Symbol('WALLET_OBJECT_STORAGE');
@@ -57,6 +60,7 @@ const topupRequestSchema = z.object({
 const financeQueueQuery = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(25),
+  status: z.enum(['all', 'pending', 'approved', 'rejected']).default('pending'),
 });
 const topupRejectionSchema = z
   .object({
@@ -78,6 +82,7 @@ export class WalletService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(EmailOutboxRepository) private readonly emailOutbox: EmailOutboxRepository,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
+    @Inject(LedgerService) private readonly ledger: LedgerService,
     @Inject(WALLET_OBJECT_STORAGE) private readonly storage: S3Client,
   ) {}
 
@@ -97,8 +102,8 @@ export class WalletService {
   async listPendingTopupsForFinance(actor: Actor, query: unknown) {
     const parsed = financeQueueQuery.safeParse(query);
     if (!parsed.success) throw new BadRequestException('Top-up queue pagination is invalid.');
-    const { page, pageSize } = parsed.data;
-    const { items, total } = await this.wallets.listPendingTopupsForFinance(actor, page, pageSize);
+    const { page, pageSize, status } = parsed.data;
+    const { items, total } = await this.wallets.listTopupsForFinance(actor, page, pageSize, status);
     return {
       items: items.map((topup) => ({
         id: String(topup._id),
@@ -107,6 +112,10 @@ export class WalletService {
         amountPaise: topup.amountPaise,
         paymentDate: topup.paymentDate,
         reference: topup.reference,
+        requestedByUserId: topup.requestedByUserId ? String(topup.requestedByUserId) : null,
+        approvedByUserId: topup.approvedByUserId ? String(topup.approvedByUserId) : null,
+        approvedAt: topup.approvedAt ?? null,
+        rejectionReason: topup.rejectionReason ?? null,
         status: topup.status,
         proof: { contentType: topup.proofContentType, sizeBytes: topup.proofSizeBytes },
         createdAt: topup.createdAt,
@@ -114,6 +123,148 @@ export class WalletService {
       total,
       page,
       pageSize,
+    };
+  }
+
+  async getTopupDetailsForFinance(actor: Actor, topupId: string) {
+    if (!Types.ObjectId.isValid(topupId)) throw new BadRequestException('Invalid top-up ID.');
+    const result = await this.wallets.findTopupDetailsForFinance(
+      actor,
+      new Types.ObjectId(topupId),
+    );
+    const partner = await this.partners.findTopupReviewPartner(actor, result.topup.partnerId);
+    return {
+      topup: {
+        id: String(result.topup._id),
+        partnerId: String(result.topup.partnerId),
+        partnerName: partner?.businessName ?? 'Partner account',
+        walletId: String(result.topup.walletId),
+        amountPaise: result.topup.amountPaise,
+        paymentDate: result.topup.paymentDate,
+        reference: result.topup.reference,
+        status: result.topup.status,
+        proof: {
+          contentType: result.topup.proofContentType,
+          sizeBytes: result.topup.proofSizeBytes,
+        },
+        rejectionReason: result.topup.rejectionReason ?? null,
+        createdAt: result.topup.createdAt,
+      },
+      history: result.history.map((event) => ({
+        action: event.action,
+        actorUserId: String(event.actorUserId),
+        createdAt: event.createdAt,
+        before: event.before,
+        after: event.after,
+      })),
+    };
+  }
+
+  async approveTopupRequest(actor: Actor, request: Request, topupId: string) {
+    if (!Types.ObjectId.isValid(topupId)) throw new BadRequestException('Invalid top-up ID.');
+    const id = new Types.ObjectId(topupId);
+    const session = await mongoose.startSession();
+    let result:
+      | {
+          topup: TopupRecord & { _id: Types.ObjectId };
+          ledgerEntry: LedgerEntryRecord & { _id: Types.ObjectId };
+          balancePaise: number;
+          replay: boolean;
+        }
+      | undefined;
+    try {
+      await session.withTransaction(async () => {
+        const current = await this.wallets.findTopupForApproval(actor, id, session);
+        if (!current) throw new NotFoundException('Top-up request not found.');
+        if (current.status === 'rejected')
+          throw new ConflictException('Rejected top-ups cannot be approved.');
+        if (current.status === 'approved') {
+          const ledgerEntry = await this.ledger.findTopupCredit(actor, id, session);
+          const wallet = await this.wallets.findWalletAfterApproval(
+            actor,
+            current.walletId,
+            current.partnerId,
+            session,
+          );
+          if (!ledgerEntry || !wallet)
+            throw new ConflictException('Approved top-up ledger state is incomplete.');
+          result = {
+            topup: current as TopupRecord & { _id: Types.ObjectId },
+            ledgerEntry,
+            balancePaise: wallet.balancePaise,
+            replay: true,
+          };
+          return;
+        }
+        if (current.requestedByUserId && String(current.requestedByUserId) === actor.userId)
+          throw new ForbiddenException('The requester cannot approve their own top-up.');
+        const updated = await this.wallets.approvePendingTopup(actor, id, session);
+        if (!updated)
+          throw new ConflictException('Top-up request changed during review. Refresh and retry.');
+        const ledgerEntry = await this.ledger.postTopupCredit(actor, updated, session);
+        const contact = await this.partners.findTopupFinanceContact(
+          actor,
+          updated.partnerId,
+          session,
+        );
+        if (!contact?.email)
+          throw new ConflictException('Top-up partner email is unavailable for approval notice.');
+        await this.audit.record(
+          request,
+          {
+            action: 'wallet.topup_approved',
+            entity: 'wallet_topup',
+            entityId: String(updated._id),
+            before: { status: 'pending' },
+            after: {
+              status: 'approved',
+              partnerId: String(updated.partnerId),
+              amountPaise: updated.amountPaise,
+              ledgerEntryId: String(ledgerEntry._id),
+            },
+          },
+          session,
+        );
+        await this.emailOutbox.queueTopupApproval(
+          actor,
+          { to: contact.email, amountPaise: updated.amountPaise },
+          session,
+        );
+        const wallet = await this.wallets.findWalletAfterApproval(
+          actor,
+          updated.walletId,
+          updated.partnerId,
+          session,
+        );
+        if (!wallet) throw new ConflictException('Wallet disappeared during top-up approval.');
+        result = {
+          topup: updated as TopupRecord & { _id: Types.ObjectId },
+          ledgerEntry,
+          balancePaise: wallet.balancePaise,
+          replay: false,
+        };
+      });
+    } catch (error) {
+      const duplicate = error as { code?: number; keyPattern?: Record<string, unknown> };
+      if (duplicate.code === 11000 && duplicate.keyPattern?.referenceKey)
+        throw new ConflictException({
+          code: 'TOPUP_REFERENCE_DUPLICATE',
+          message: 'This payment reference has already been submitted.',
+        });
+      throw error;
+    } finally {
+      await session.endSession();
+    }
+    if (!result) throw new Error('Top-up approval transaction completed without a result.');
+    return {
+      replay: result.replay,
+      topup: { id: String(result.topup._id), status: result.topup.status },
+      ledgerEntry: {
+        id: String(result.ledgerEntry._id),
+        amountPaise: result.ledgerEntry.amountPaise,
+      },
+      wallet: { balancePaise: result.balancePaise },
+      balancePaise: result.balancePaise,
     };
   }
 
@@ -211,6 +362,9 @@ export class WalletService {
     const parsed = topupRequestSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Top-up details are invalid.');
     const paymentDate = new Date(`${parsed.data.paymentDate}T00:00:00.000Z`);
+    const referenceKey = normalizeTopupReference(parsed.data.reference);
+    if (!referenceKey)
+      throw new BadRequestException('Payment reference must contain letters or numbers.');
     if (
       Number.isNaN(paymentDate.getTime()) ||
       paymentDate.toISOString().slice(0, 10) !== parsed.data.paymentDate
@@ -251,6 +405,7 @@ export class WalletService {
             amountPaise: parsed.data.amountPaise,
             paymentDate,
             reference: parsed.data.reference,
+            referenceKey,
             proofFileKey,
             proofContentType: file.mimetype as 'application/pdf' | 'image/jpeg' | 'image/png',
             proofSizeBytes: file.size,
@@ -284,6 +439,11 @@ export class WalletService {
       } catch {
         // Preserve the persistence error; reconciliation can remove an orphaned private object.
       }
+      if ((error as { code?: number }).code === 11000)
+        throw new ConflictException({
+          code: 'TOPUP_REFERENCE_DUPLICATE',
+          message: 'This payment reference has already been submitted.',
+        });
       throw error;
     } finally {
       await session.endSession();

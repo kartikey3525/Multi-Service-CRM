@@ -2,88 +2,28 @@
 
 ## Purpose
 
-Partner wallets, top-ups, and append-only ledger.
+Partner wallets, private top-up requests, finance review, and append-only ledger posting.
 
 ## Public functions
 
-`GET /api/v1/partner/wallet` returns the authenticated partner's own wallet as
-`{ wallet }`. It requires a partner session with `wallet.read`; the controller
-does not accept a partner ID, and `WalletService` derives the ID from the
-authenticated actor. The service returns 404 when first-payment wallet
-provisioning has not created a wallet yet; reads never create or initialize
-wallets.
+`GET /api/v1/partner/wallet` returns the authenticated partner's wallet. It requires `wallet.read`, derives partner scope from the actor, and returns 404 without mutation if the first-payment activation transaction has not provisioned a wallet.
 
-`WalletRepository.findForActor` reads a partner wallet only after `wallet.read`
-and always applies `scopeToActor` to `partnerId`. The named
-`ensureForActivatedPartner` provisioning bypass is restricted to an admin with
-`payments.record`; it applies the actor scope and is used only inside the first
-plan-payment activation transaction.
+`POST /api/v1/partner/wallet/topups` accepts a positive integer-paise amount, payment date, bank reference, and genuine PDF/JPEG/PNG proof up to 10 MiB. It requires `wallet.topup_request`, an active partner and an initialized wallet. The reference key is trimmed, case-folded and reduced to ASCII letters/digits; the migration-backed unique index rejects duplicates across all requests. Proof stays in private object storage. `GET /api/v1/partner/wallet/topups` returns at most 100 actor-scoped records without proof object keys.
 
-`POST /api/v1/partner/wallet/topups` accepts `amountPaise`, `paymentDate`,
-`reference`, and one genuine PDF/JPEG/PNG proof file. It requires
-`wallet.topup_request`, an active partner session, and an initialized wallet.
-`GET /api/v1/partner/wallet/topups` requires `wallet.read` and returns at most
-100 of the actor's own request records. Both routes use `WalletRepository`;
-history and submission responses omit the private proof object key.
+`GET /api/v1/admin/wallet/topups` requires an admin with `wallet.topup_approve`, returns oldest requests first, and accepts bounded pagination plus `status=pending|approved|rejected|all`. `GET /api/v1/admin/wallet/topups/:id` returns finance review details and audit history. Both are explicit network-wide finance-admin views; partner-owned records and partner details are retrieved in repositories using `scopeToActor`. `GET /api/v1/admin/wallet/topups/:id/proof` streams the private file with `private, no-store` and `nosniff` headers. Each successful view appends an immutable `wallet.topup_proof_viewed` audit event.
 
-`GET /api/v1/admin/wallet/topups` is a read-only, pending-only finance queue.
-It requires an admin actor with `wallet.topup_approve`, returns oldest requests
-first, and accepts bounded `page`/`pageSize` query values (1–50 items per page).
-Queue metadata never includes storage keys or public URLs.
-`GET /api/v1/admin/wallet/topups/:id/proof` uses the same permission and streams
-the original private proof through the API with `private, no-store` and
-`nosniff` headers. Every successful proof read adds an immutable
-`wallet.topup_proof_viewed` audit event. Both operations query `TopupModel`
-only through `WalletRepository`; the named finance permission defines the
-intentional network-wide admin view, while partner actors are denied.
-`POST /api/v1/admin/wallet/topups/:id/reject` rejects one pending request with
-a required single-line reason. The pending-to-rejected update, audit event, and
-plain-text rejection notice in the global email outbox commit in one Mongo
-transaction. Rejected requests are terminal; the endpoint cannot approve a
-request, and rejection never changes wallet balances or ledger entries.
+`POST /api/v1/admin/wallet/topups/:id/reject` requires a trimmed single-line reason and transitions only pending requests. The status change, audit record, and plain-text email outbox row commit together. `POST /api/v1/admin/wallet/topups/:id/approve` requires the same finance permission and cannot approve a request created by the same user. The pending-to-approved compare-and-set, wallet credit, immutable `crm_immutable.ledger_entries` append, audit record, and approval notice enqueue commit in one MongoDB transaction. Approval credits exactly the recorded amount in safe integer paise. Retries return the existing ledger result without another credit, audit, or notice.
 
 ## Invariants
 
-Wallets are unique per partner. `balancePaise` and `heldPaise` are
-non-negative safe integer paise, with INR as the only currency. Initial wallet
-provisioning creates a zero-balance, zero-hold record and an audit entry in the
-same transaction as first partner activation. It does not create a ledger
-entry or move funds. Failed activation/payment transactions leave no wallet.
-The partner read endpoint returns only the actor's wallet and ignores
-caller-supplied partner IDs. A missing wallet produces 404 without mutation.
+Wallets are unique per partner. `balancePaise` and `heldPaise` are non-negative safe integer paise, with INR as the only currency. First activation provisions one zero-balance, zero-hold wallet and audit record in the existing plan-payment transaction; it does not move funds or create a ledger row.
 
-All balance changes go through LedgerService; ledger entries are immutable;
-idempotency keys are unique. The M4-01 slice does not yet implement ledger
-movement or top-up posting. M4-03 records a pending request and immutable audit
-event but does not change wallet balances. Proofs are written to the existing
-private object bucket without a public URL; failed Mongo persistence removes
-the uploaded object. M4-04 provides read-only finance queue/proof views. M4-05
-adds reasoned rejection and a queued partner notice, but does not post funds.
-Top-up approval remains unimplemented. The proposed M4-06 approval transaction
-is recorded in `docs/QUESTIONS.md` item 36 and is blocked until its ledger
-changes receive owner line-by-line review. Debit/credit APIs, reconciliation,
-and adjustment remain later B4 work.
+All balance changes go through `LedgerService`. Ledger entries are append-only in `crm_immutable`; runtime reads/appends go through `LedgerRepository` and are permission-checked and actor-scoped. The `crm_app` production role requires find+insert only on ledger entries; the migrator owns schema/index creation. Redis is not used for wallet or ledger state. No payment gateway, debits, adjustments, holds, tax rules, or reconciliation UI is introduced by M4-06.
+
+Top-up `referenceKey` migration preflights existing records for normalized collisions before backfill/index creation. A collision aborts before modifying records. `202611290017-topup-approval-ledger.js` adds the unique reference index and validated immutable ledger collection/indexes; applied migrations are not edited. The local migration was applied on 2026-11-28. Ledger review is pending: see [`docs/LEDGER_REVIEW_M4-06.md`](../../../../docs/LEDGER_REVIEW_M4-06.md). Gate B must not be accepted until the owner reviews the ledger diff line by line.
 
 ## Tests that protect this module
 
-`wallet.repository.test.ts` checks repository permission gates. The repository-
-scope test includes `WalletModel`. `wallet-migration.test.ts` checks integer-paise
-validation and the unique partner index. `payment-recording.integration.test.ts`
-verifies first activation creates exactly one audited zero wallet and a failed
-activation rolls it back. `wallet.integration.test.ts` checks the authenticated
-read endpoint, `wallet.read` denial, caller-supplied partner-ID isolation, and
-404 for an active partner without a wallet against real MongoDB.
-`wallet-topup-migration.test.ts` checks the top-ups validator and indexes;
-`wallet-topup.integration.test.ts` checks request permissions, private proof
-storage/response redaction, actor-scoped history, transactional audit, missing
-wallet handling, and object cleanup when persistence fails against MongoDB and
-the local object store. It also verifies the finance queue's pagination and
-metadata, role denial, authenticated private proof streaming, response headers,
-per-view audit writes, and unchanged top-up/wallet state against real MongoDB
-and the local object store. The integration also checks rejection permission,
-required-reason validation, concurrent single-transition behavior, atomic
-status/audit/outbox rollback, queued notice, and unchanged wallet balance. The
-rejection migration test verifies reversible validator extension without
-resetting existing constraints.
-Concurrency, ledger immutability, top-up posting, holds, and reconciliation
-remain later B4 acceptance work.
+`wallet.repository.test.ts` checks repository permissions; `repository-scope.test.ts` includes wallet, top-up, invoice, payment, and ledger models, rejects direct model imports, and verifies a deliberately unscoped ledger fixture is caught. `wallet-migration.test.ts` checks wallet validation and uniqueness. `wallet-topup-migration.test.ts` and `wallet-topup-approval-migration.test.ts` check validators, backfills, unique indexes, and collision preflight. `wallet.integration.test.ts` checks actor-derived reads and denial against MongoDB. `wallet-topup.integration.test.ts` checks private proof intake/reads, audit, finance scope, rejection rollback/concurrency, duplicate normalized references, approval permissions/details, concurrent approval/replay, integer-paise credit, exactly one ledger/audit/outbox record, and transaction rollback against real MongoDB and the local object store.
+
+The local real-Mongo integration passed 7/7 (`make api-test`). `pnpm exec playwright test e2e/wallet-topup-review.spec.ts --workers=1` passed 2/2, including a 768px layout regression and the filter/detail/approval flow. `pnpm exec playwright test e2e/ui-route-audit.spec.ts --workers=1` passed 3/3 and swept all listed routes at 375/768/1280/1728px. See [`docs/LEDGER_REVIEW_M4-06.md`](../../../../../docs/LEDGER_REVIEW_M4-06.md) for the pending owner review packet. Full Gate B review, adjustments, reconciliation, and switching the wallet UI to the live API remain outstanding.

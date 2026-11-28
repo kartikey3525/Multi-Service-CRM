@@ -16,6 +16,10 @@ export interface TopupRecord {
   amountPaise: number;
   paymentDate: Date;
   reference: string;
+  referenceKey: string;
+  requestedByUserId?: Types.ObjectId;
+  approvedByUserId?: Types.ObjectId;
+  approvedAt?: Date;
   status: 'pending' | 'approved' | 'rejected';
   rejectionReason?: string;
   proofFileKey: string;
@@ -60,6 +64,10 @@ const topupSchema = new Schema<TopupRecord>(
     },
     paymentDate: { type: Date, required: true },
     reference: { type: String, required: true, trim: true, maxlength: 120 },
+    referenceKey: { type: String, required: true, lowercase: true, trim: true },
+    requestedByUserId: { type: Schema.Types.ObjectId },
+    approvedByUserId: { type: Schema.Types.ObjectId },
+    approvedAt: Date,
     status: { type: String, enum: ['pending', 'approved', 'rejected'], required: true },
     rejectionReason: { type: String, trim: true, maxlength: 500 },
     proofFileKey: { type: String, required: true, select: false },
@@ -74,6 +82,7 @@ const topupSchema = new Schema<TopupRecord>(
 );
 topupSchema.index({ partnerId: 1, createdAt: -1 }, { name: 'topups_partner_created' });
 topupSchema.index({ status: 1, createdAt: 1 }, { name: 'topups_status_created' });
+topupSchema.index({ referenceKey: 1 }, { unique: true, name: 'topups_reference_unique' });
 
 export const TopupModel =
   (mongoose.models.WalletTopup as mongoose.Model<TopupRecord> | undefined) ??

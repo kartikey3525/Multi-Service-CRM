@@ -713,17 +713,40 @@ export function PartnerWorkspace({ view }: { view: string }) {
               <section className="card">
                 <h2>{messages.partner.wallet.requestsTitle}</h2>
                 {topups.length ? (
-                  <GenericTable
-                    rows={topups}
-                    columns={[
-                      'paymentDate',
-                      'reference',
-                      'amountPaise',
-                      'proofStatus',
-                      'status',
-                      'rejectionReason',
-                    ]}
-                  />
+                  <div className="table-scroll">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Payment date</th>
+                          <th scope="col">Bank reference</th>
+                          <th scope="col">Amount</th>
+                          <th scope="col">Proof</th>
+                          <th scope="col">Status</th>
+                          <th scope="col">Decision note</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {topups.map((topup) => (
+                          <tr key={String(topup.id ?? topup._id)}>
+                            <td>{when(topup.paymentDate ?? topup.createdAt)}</td>
+                            <td>{String(topup.reference ?? '—')}</td>
+                            <td>{money(topup.amountPaise)}</td>
+                            <td>
+                              <span className="status-badge private">
+                                {messages.partner.wallet.privateProof}
+                              </span>
+                            </td>
+                            <td>
+                              <span className={`status-badge ${String(topup.status)}`}>
+                                {label(topup.status)}
+                              </span>
+                            </td>
+                            <td>{String(topup.rejectionReason ?? '—')}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
                 ) : (
                   <p className="muted">{messages.partner.wallet.requestsEmpty}</p>
                 )}

@@ -855,7 +855,7 @@ test('approved wallet top-ups update balance through a new ledger credit and aud
   assert.equal(pending.paymentDate, '2026-11-26');
   assert.equal(pending.proof.visibility, 'private');
   assert.equal((await call(`/admin/wallet/topups/${pending.id}/approve`, 'POST')).status, 201);
-  assert.equal((await call(`/admin/wallet/topups/${pending.id}/approve`, 'POST')).status, 409);
+  assert.equal((await call(`/admin/wallet/topups/${pending.id}/approve`, 'POST')).status, 200);
   const approvalAudit = (await call('/admin/audit')).body as {
     items: Array<{ action: string; entityId: string }>;
   };
@@ -871,6 +871,12 @@ test('approved wallet top-ups update balance through a new ledger credit and aud
     original + 80_000,
   );
   const ledger = await call('/partner/wallet/ledger');
+  assert.equal(
+    (ledger.body as { items: Array<{ referenceId: string }> }).items.filter(
+      (entry) => entry.referenceId === pending.id,
+    ).length,
+    1,
+  );
   assert.ok(
     (ledger.body as { items: Array<{ referenceId: string; type: string }> }).items.some(
       (entry) => entry.referenceId === pending.id && entry.type === 'credit',

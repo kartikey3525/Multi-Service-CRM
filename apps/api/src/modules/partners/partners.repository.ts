@@ -46,11 +46,23 @@ export class PartnersRepository {
   }
 
   async findTopupRejectionContact(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    return this.findTopupFinanceContact(actor, partnerId, session);
+  }
+
+  async findTopupFinanceContact(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
     if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletTopupApprove))
       throw new ForbiddenException('Top-up review permission is required.');
     return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
       .select('email businessName')
       .session(session)
+      .lean();
+  }
+
+  async findTopupReviewPartner(actor: Actor, partnerId: Types.ObjectId) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletTopupApprove))
+      throw new ForbiddenException('Top-up review permission is required.');
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('businessName')
       .lean();
   }
 

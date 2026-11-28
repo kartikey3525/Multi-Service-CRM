@@ -183,6 +183,8 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [ledgerPartners, setLedgerPartners] = useState<Row[]>([]);
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerType, setLedgerType] = useState('');
+  const [topupDecision, setTopupDecision] = useState<{ row: Row; action: 'approve' | 'reject' }>();
+  const [topupReason, setTopupReason] = useState('');
 
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
@@ -199,7 +201,7 @@ export function AdminWorkspace({ view }: { view: string }) {
           apiGet<Row[]>('/v1/admin/partners'),
           apiGet<PageData>('/v1/admin/applications'),
           apiGet<PageData>('/v1/admin/orders'),
-          apiGet<PageData>('/v1/admin/wallet/topups'),
+          apiGet<PageData>('/v1/admin/wallet/topups?status=all'),
           apiGet<PageData>('/v1/admin/tickets'),
         ]);
         const counts = new Map<string, number>();
@@ -253,6 +255,9 @@ export function AdminWorkspace({ view }: { view: string }) {
         ]);
         setRows(result.items);
         setLedgerPartners(partners);
+      } else if (view === 'topups') {
+        const result = await apiGet<PageData>(`${config!.endpoint}?status=all`);
+        setRows(result.items);
       } else {
         const result = await apiGet<PageData | Row[]>(config!.endpoint);
         setRows(Array.isArray(result) ? result : result.items);
@@ -278,16 +283,16 @@ export function AdminWorkspace({ view }: { view: string }) {
       .catch(() => setPermissions([]));
   }, []);
 
-  async function decideTopup(row: Row, action: 'approve' | 'reject') {
-    const amount = money(row.amountPaise);
-    const reason = action === 'reject' ? window.prompt('Reason for declining this top-up?') : '';
-    if (action === 'reject' && !reason?.trim()) return;
-    if (
-      !window.confirm(
-        `${action === 'approve' ? 'Approve' : 'Decline'} this ${amount} top-up request?`,
-      )
-    )
-      return;
+  function decideTopup(row: Row, action: 'approve' | 'reject') {
+    setTopupReason('');
+    setTopupDecision({ row, action });
+  }
+
+  async function confirmTopupDecision() {
+    if (!topupDecision) return;
+    const { row, action } = topupDecision;
+    const reason = topupReason.trim();
+    if (action === 'reject' && !reason) return;
     const id = String(row.id ?? row._id ?? '');
     setBusyId(id);
     setError('');
@@ -301,6 +306,7 @@ export function AdminWorkspace({ view }: { view: string }) {
         `Top-up ${action === 'approve' ? 'approved' : 'declined'}; the action was recorded in the audit log.`,
       );
       await refresh();
+      setTopupDecision(undefined);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update top-up.');
     } finally {
@@ -1865,6 +1871,60 @@ export function AdminWorkspace({ view }: { view: string }) {
           )}
         </section>
       ) : null}
+      {topupDecision ? (
+        <div className="dialog-backdrop" role="presentation">
+          <section
+            className="confirmation-dialog topup-decision-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="topup-decision-title"
+          >
+            <p className="eyebrow">{messages.admin.wallet.reviewEyebrow}</p>
+            <h2 id="topup-decision-title">
+              {topupDecision.action === 'approve'
+                ? messages.admin.wallet.confirmApprovalTitle
+                : messages.admin.wallet.declineTitle}
+            </h2>
+            <p>
+              {topupDecision.action === 'approve'
+                ? `Approve ${money(topupDecision.row.amountPaise)} for ${String(topupDecision.row.partnerName ?? 'this partner')}? ${messages.admin.wallet.approvalImpact}`
+                : `Decline ${money(topupDecision.row.amountPaise)} for ${String(topupDecision.row.partnerName ?? 'this partner')}?`}
+            </p>
+            {topupDecision.action === 'reject' ? (
+              <label className="field">
+                <span>{messages.admin.wallet.decisionReason}</span>
+                <input
+                  value={topupReason}
+                  maxLength={500}
+                  onChange={(event) => setTopupReason(event.target.value)}
+                />
+              </label>
+            ) : null}
+            <div className="actions">
+              <button
+                className="button secondary"
+                onClick={() => setTopupDecision(undefined)}
+                disabled={Boolean(busyId)}
+              >
+                {messages.admin.wallet.cancel}
+              </button>
+              <button
+                className="button"
+                onClick={() => void confirmTopupDecision()}
+                disabled={
+                  Boolean(busyId) || (topupDecision.action === 'reject' && !topupReason.trim())
+                }
+              >
+                {busyId
+                  ? messages.admin.wallet.savingDecision
+                  : topupDecision.action === 'approve'
+                    ? messages.admin.wallet.confirmApproval
+                    : messages.admin.wallet.confirmDecline}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
     </main>
   );
 }
@@ -2189,6 +2249,26 @@ function WorkspaceTable({
   permissions: string[];
 }) {
   const [selectedOrderId, setSelectedOrderId] = useState('');
+  const [topupStatus, setTopupStatus] = useState('all');
+  const [selectedTopup, setSelectedTopup] = useState<{ topup: Row; history: Row[] }>();
+  const [topupDetailLoading, setTopupDetailLoading] = useState(false);
+  const [topupDetailError, setTopupDetailError] = useState('');
+
+  async function openTopup(row: Row) {
+    const id = String(row.id ?? row._id ?? '');
+    setTopupDetailLoading(true);
+    setTopupDetailError('');
+    try {
+      const detail = await apiGet<{ topup: Row; history: Row[] }>(`/v1/admin/wallet/topups/${id}`);
+      setSelectedTopup(detail);
+    } catch (cause) {
+      setTopupDetailError(
+        cause instanceof Error ? cause.message : 'Could not load top-up details.',
+      );
+    } finally {
+      setTopupDetailLoading(false);
+    }
+  }
   if (view === 'services')
     return (
       <div className="table-scroll">
@@ -2365,7 +2445,7 @@ function WorkspaceTable({
     );
   if (view === 'topups')
     return (
-      <>
+      <div className="topup-review-layout">
         <section className="partner-summary-grid" aria-label="Top-up queue summary">
           <article className="card">
             <h2>Pending decisions</h2>
@@ -2386,81 +2466,115 @@ function WorkspaceTable({
         <section className="card">
           <header className="section-heading">
             <div>
-              <p className="eyebrow">Finance operations</p>
-              <h2>Top-up review queue</h2>
+              <p className="eyebrow">{messages.admin.wallet.reviewEyebrow}</p>
+              <h2>{messages.admin.wallet.reviewQueueTitle}</h2>
             </div>
-            <p className="muted">
-              Check amount, transfer date, reference and proof before approving.
-            </p>
+            <p className="muted">{messages.admin.wallet.reviewDescription}</p>
           </header>
+          <label className="field topup-filter">
+            <span>{messages.admin.wallet.filterTopups}</span>
+            <select value={topupStatus} onChange={(event) => setTopupStatus(event.target.value)}>
+              <option value="all">{messages.admin.wallet.allRequests}</option>
+              <option value="pending">{messages.admin.wallet.pending}</option>
+              <option value="approved">{messages.admin.wallet.approved}</option>
+              <option value="rejected">{messages.admin.wallet.declined}</option>
+            </select>
+          </label>
           <div className="table-scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Partner</th>
-                  <th>Reference</th>
-                  <th>Requested</th>
-                  <th>Payment date</th>
-                  <th>Proof</th>
-                  <th>Status</th>
-                  <th>Decision note</th>
-                  <th>Actions</th>
+                  <th scope="col">{messages.admin.wallet.partner}</th>
+                  <th scope="col">{messages.admin.wallet.reference}</th>
+                  <th scope="col">{messages.admin.wallet.requested}</th>
+                  <th scope="col">{messages.admin.wallet.paymentDate}</th>
+                  <th scope="col">{messages.admin.wallet.proof}</th>
+                  <th scope="col">{messages.admin.wallet.status}</th>
+                  <th scope="col">{messages.admin.wallet.decisionNote}</th>
+                  <th scope="col">{messages.admin.wallet.actions}</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr key={String(row.id)}>
-                    <td>{String(row.partnerName ?? row.partnerId)}</td>
-                    <td>{String(row.reference ?? '—')}</td>
-                    <td>{money(row.amountPaise)}</td>
-                    <td>{date(row.paymentDate ?? row.createdAt)}</td>
-                    <td>
-                      {row.proofName
-                        ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
-                        : messages.admin.wallet.noProof}
-                    </td>
-                    <td>
-                      <span className={`status-badge ${String(row.status)}`}>
-                        {label(row.status)}
-                      </span>
-                    </td>
-                    <td>{String(row.rejectionReason ?? '—')}</td>
-                    <td>
-                      {row.status === 'pending' && permissions.includes('wallet.topup_approve') ? (
-                        <div className="actions">
-                          <button
-                            className="button small"
-                            disabled={
-                              busyId === row.id || !permissions.includes('wallet.topup_approve')
-                            }
-                            onClick={() => onTopup(row, 'approve')}
-                          >
-                            Approve
-                          </button>
+                {rows
+                  .filter(
+                    (row) =>
+                      topupStatus === 'all' ||
+                      row.status === (topupStatus === 'rejected' ? 'rejected' : topupStatus),
+                  )
+                  .map((row) => (
+                    <tr key={String(row.id)}>
+                      <td>{String(row.partnerName ?? row.partnerId)}</td>
+                      <td>{String(row.reference ?? '—')}</td>
+                      <td>{money(row.amountPaise)}</td>
+                      <td>{date(row.paymentDate ?? row.createdAt)}</td>
+                      <td>
+                        {row.proofName
+                          ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
+                          : messages.admin.wallet.noProof}
+                      </td>
+                      <td>
+                        <span className={`status-badge ${String(row.status)}`}>
+                          {label(row.status)}
+                        </span>
+                      </td>
+                      <td>{String(row.rejectionReason ?? '—')}</td>
+                      <td>
+                        <div className="actions topup-actions">
                           <button
                             className="button secondary small"
-                            disabled={
-                              busyId === row.id || !permissions.includes('wallet.topup_approve')
-                            }
-                            onClick={() => onTopup(row, 'reject')}
+                            onClick={() => void openTopup(row)}
                           >
-                            Decline
+                            {messages.admin.wallet.reviewDetails}
                           </button>
+                          {row.status === 'pending' &&
+                          permissions.includes('wallet.topup_approve') ? (
+                            <>
+                              <button
+                                className="button small"
+                                disabled={
+                                  busyId === row.id || !permissions.includes('wallet.topup_approve')
+                                }
+                                onClick={() => onTopup(row, 'approve')}
+                              >
+                                Approve
+                              </button>
+                              <button
+                                className="button secondary small"
+                                disabled={
+                                  busyId === row.id || !permissions.includes('wallet.topup_approve')
+                                }
+                                onClick={() => onTopup(row, 'reject')}
+                              >
+                                Decline
+                              </button>
+                            </>
+                          ) : row.status === 'pending' ? (
+                            <span className="muted">Pending review</span>
+                          ) : (
+                            <span className="muted">Decision recorded</span>
+                          )}
                         </div>
-                      ) : row.status === 'pending' ? (
-                        'Pending review'
-                      ) : (
-                        '—'
-                      )}
-                    </td>
-                  </tr>
-                ))}
-                {!rows.length ? (
+                      </td>
+                    </tr>
+                  ))}
+                {!rows.filter(
+                  (row) =>
+                    topupStatus === 'all' ||
+                    row.status === (topupStatus === 'rejected' ? 'rejected' : topupStatus),
+                ).length ? (
                   <tr>
                     <td colSpan={8}>
                       <div className="empty-state">
-                        <strong>{messages.admin.wallet.requestEmptyTitle}</strong>
-                        <span>{messages.admin.wallet.requestEmptyBody}</span>
+                        <strong>
+                          {topupStatus === 'all'
+                            ? messages.admin.wallet.requestEmptyTitle
+                            : 'No matching top-ups'}
+                        </strong>
+                        <span>
+                          {topupStatus === 'all'
+                            ? messages.admin.wallet.requestEmptyBody
+                            : 'Choose another status filter to review more requests.'}
+                        </span>
                       </div>
                     </td>
                   </tr>
@@ -2468,8 +2582,94 @@ function WorkspaceTable({
               </tbody>
             </table>
           </div>
+          {topupDetailLoading ? <p role="status">{messages.admin.wallet.loadingDetails}</p> : null}
+          {topupDetailError ? (
+            <p className="error" role="alert">
+              {topupDetailError}
+            </p>
+          ) : null}
         </section>
-      </>
+        {selectedTopup ? (
+          <aside
+            className="card topup-detail-panel"
+            role="complementary"
+            aria-label={messages.admin.wallet.topupDetails}
+          >
+            <div className="section-heading">
+              <div>
+                <p className="eyebrow">{label(selectedTopup.topup.status)}</p>
+                <h2>{String(selectedTopup.topup.reference ?? 'Top-up request')}</h2>
+              </div>
+              <button className="text-button" onClick={() => setSelectedTopup(undefined)}>
+                {messages.admin.wallet.closeDetails}
+              </button>
+            </div>
+            <dl className="topup-detail-list">
+              <div>
+                <dt>Partner</dt>
+                <dd>{String(selectedTopup.topup.partnerName ?? 'Partner account')}</dd>
+              </div>
+              <div>
+                <dt>Amount</dt>
+                <dd>{money(selectedTopup.topup.amountPaise)}</dd>
+              </div>
+              <div>
+                <dt>Payment date</dt>
+                <dd>{date(selectedTopup.topup.paymentDate)}</dd>
+              </div>
+              <div>
+                <dt>Request submitted</dt>
+                <dd>{date(selectedTopup.topup.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Proof</dt>
+                <dd>
+                  {String(
+                    (selectedTopup.topup.proof as { contentType?: string } | undefined)
+                      ?.contentType ?? 'No proof attached',
+                  )}{' '}
+                  · private
+                </dd>
+              </div>
+              {selectedTopup.topup.rejectionReason ? (
+                <div>
+                  <dt>Decision note</dt>
+                  <dd>{String(selectedTopup.topup.rejectionReason)}</dd>
+                </div>
+              ) : null}
+            </dl>
+            <h3>{messages.admin.wallet.reviewHistory}</h3>
+            {selectedTopup.history.length ? (
+              <ol className="topup-history">
+                {selectedTopup.history.map((entry, index) => (
+                  <li key={`${String(entry.action)}-${index}`}>
+                    <strong>{label(entry.action)}</strong>
+                    <span>{date(entry.createdAt)}</span>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="muted">
+                {messages.admin.wallet.requestSubmitted} · {date(selectedTopup.topup.createdAt)}
+              </p>
+            )}
+            {selectedTopup.topup.status === 'pending' &&
+            permissions.includes('wallet.topup_approve') ? (
+              <div className="actions topup-detail-actions">
+                <button className="button" onClick={() => onTopup(selectedTopup.topup, 'approve')}>
+                  {messages.admin.wallet.approveTopup}
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => onTopup(selectedTopup.topup, 'reject')}
+                >
+                  {messages.admin.wallet.declineTopup}
+                </button>
+              </div>
+            ) : null}
+          </aside>
+        ) : null}
+      </div>
     );
   if (view === 'orders')
     return (

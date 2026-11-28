@@ -53,6 +53,7 @@ test(
       { AuditModel, EmailOutboxModel, RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
       { WalletModel, TopupModel },
+      { LedgerEntryModel },
     ] = await Promise.all([
       import('../src/modules/wallet/admin-wallet-topups.controller'),
       import('../src/modules/wallet/wallet.controller'),
@@ -67,6 +68,7 @@ test(
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/wallet/models'),
+      import('../src/modules/wallet/ledger.models'),
     ]);
 
     const sessions = new Map<string, { userId: string; kind: 'partner' | 'admin' }>();
@@ -83,6 +85,7 @@ test(
         PartnerUserModel.init(),
         WalletModel.init(),
         TopupModel.init(),
+        LedgerEntryModel.init(),
       ]);
 
       const requestRole = await RoleModel.create({
@@ -194,6 +197,8 @@ test(
         providers: [
           WalletService,
           WalletRepository,
+          (await import('../src/modules/wallet/ledger.repository')).LedgerRepository,
+          (await import('../src/modules/wallet/ledger.service')).LedgerService,
           PartnersRepository,
           AuditService,
           EmailOutboxRepository,
@@ -304,12 +309,23 @@ test(
       );
       assert.equal(head.ContentType, 'application/pdf');
 
+      const duplicateReference = await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', ' utr private 001 ')
+        .attach('file', proof, { filename: 'duplicate.pdf', contentType: 'application/pdf' });
+      assert.equal(duplicateReference.status, 409, JSON.stringify(duplicateReference.body));
+      assert.equal(await TopupModel.countDocuments({ partnerId: owner.partner._id }), 1);
+
       await TopupModel.create({
         partnerId: outside.partner._id,
         walletId: outside.wallet._id,
         amountPaise: 2000,
         paymentDate: new Date('2026-11-28T00:00:00.000Z'),
         reference: 'OUTSIDE-REQUEST',
+        referenceKey: 'outside-request',
         status: 'pending',
         proofFileKey: `wallet-topups/${String(outside.partner._id)}/outside.pdf`,
         proofContentType: 'application/pdf',
@@ -460,6 +476,77 @@ test(
       );
       assert.equal(await TopupModel.countDocuments({ status: 'pending' }), 1);
       assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+
+      const approvalFixture = await TopupModel.create({
+        partnerId: owner.partner._id,
+        walletId: owner.wallet._id,
+        amountPaise: 2751,
+        paymentDate: new Date('2026-11-28T00:00:00.000Z'),
+        reference: 'UTR-APPROVE-001',
+        referenceKey: 'utrapprove001',
+        status: 'pending',
+        proofFileKey: `wallet-topups/${String(owner.partner._id)}/approval.pdf`,
+        proofContentType: 'application/pdf',
+        proofSizeBytes: proof.length,
+      });
+      const approvalUrl = `/api/v1/admin/wallet/topups/${String(approvalFixture._id)}/approve`;
+      await request(http).post(approvalUrl).expect(401);
+      await request(http).post(approvalUrl).set('x-test-session', ownerSession).expect(403);
+      await request(http).post(approvalUrl).set('x-test-session', limitedAdminSession).expect(403);
+      audit.record = async () => {
+        throw new Error('Injected approval audit failure.');
+      };
+      await request(http).post(approvalUrl).set('x-test-session', financeSession).expect(500);
+      audit.record = originalRecord;
+      assert.equal((await TopupModel.findById(approvalFixture._id).lean())?.status, 'pending');
+      assert.equal(await LedgerEntryModel.countDocuments({ referenceId: approvalFixture._id }), 0);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+      const originalQueueApproval = emailOutbox.queueTopupApproval.bind(emailOutbox);
+      emailOutbox.queueTopupApproval = async () => {
+        throw new Error('Injected approval notice persistence failure.');
+      };
+      await request(http).post(approvalUrl).set('x-test-session', financeSession).expect(500);
+      emailOutbox.queueTopupApproval = originalQueueApproval;
+      assert.equal((await TopupModel.findById(approvalFixture._id).lean())?.status, 'pending');
+      assert.equal(await LedgerEntryModel.countDocuments({ referenceId: approvalFixture._id }), 0);
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_approved' }), 0);
+      assert.equal(await EmailOutboxModel.countDocuments({ template: 'wallet_topup_approved' }), 0);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+      const approvalAttempts = await Promise.all([
+        request(http).post(approvalUrl).set('x-test-session', financeSession),
+        request(http).post(approvalUrl).set('x-test-session', financeSession),
+      ]);
+      assert.deepEqual(approvalAttempts.map((response) => response.status).sort(), [200, 201]);
+      const approved = approvalAttempts.find((response) => response.status === 201)!;
+      assert.equal(approved.body.topup.status, 'approved');
+      assert.equal(approved.body.ledgerEntry.amountPaise, 2751);
+      assert.equal(approved.body.wallet.balancePaise, 101516);
+      const retriedApproval = await request(http)
+        .post(approvalUrl)
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(retriedApproval.body.ledgerEntry.id, approved.body.ledgerEntry.id);
+      assert.equal((await TopupModel.findById(approvalFixture._id).lean())?.status, 'approved');
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 101516);
+      assert.equal(await LedgerEntryModel.countDocuments({ referenceId: approvalFixture._id }), 1);
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_approved' }), 1);
+      assert.equal(await EmailOutboxModel.countDocuments({ template: 'wallet_topup_approved' }), 1);
+      const approvedQueue = await request(http)
+        .get(`${queueUrl}?status=approved`)
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(approvedQueue.body.total, 1);
+      await request(http)
+        .get(`${queueUrl}/${String(approvalFixture._id)}`)
+        .set('x-test-session', financeSession)
+        .expect(200)
+        .expect((response) =>
+          assert.equal(response.body.topup.partnerName, owner.partner.businessName),
+        );
+      await request(http)
+        .get(`${queueUrl}/${String(approvalFixture._id)}`)
+        .set('x-test-session', ownerSession)
+        .expect(403);
     } finally {
       await app?.close();
       try {
@@ -469,6 +556,7 @@ test(
         // A failed cleanup leaves only the unique test fixture object in private storage.
       }
       await mongoose.connection.dropDatabase();
+      await mongoose.connection.useDb(immutableDatabaseName).dropDatabase();
       await mongoose.disconnect();
     }
   },

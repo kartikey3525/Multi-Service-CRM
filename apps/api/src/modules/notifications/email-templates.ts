@@ -93,5 +93,18 @@ export function renderEmail(
       ].join('\n'),
     };
   }
+  if (template === 'wallet_topup_approved') {
+    const amount = formatRupees(requiredText(variables, 'amountPaise'));
+    return {
+      subject: 'Your wallet top-up was approved',
+      text: [
+        'Your wallet top-up request was approved and credited to your available wallet balance.',
+        '',
+        `Amount credited: ${amount}.`,
+        '',
+        'Sign in to Service Network to review your wallet statement.',
+      ].join('\n'),
+    };
+  }
   throw new Error(`Unsupported email template: ${template}`);
 }
