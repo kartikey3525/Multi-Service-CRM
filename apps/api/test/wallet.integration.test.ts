@@ -1,0 +1,196 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { Module } from '@nestjs/common';
+import { APP_GUARD, Reflector } from '@nestjs/core';
+import { NestFactory } from '@nestjs/core';
+import mongoose from 'mongoose';
+import type { NextFunction, Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import request from 'supertest';
+
+const testUri = process.env.MONGODB_TEST_URI;
+
+test(
+  'partner wallet endpoint requires wallet.read and exposes only the authenticated partner wallet',
+  { skip: testUri ? false : 'Set MONGODB_TEST_URI to a test-only MongoDB replica set.' },
+  async () => {
+    if (!testUri) throw new Error('MONGODB_TEST_URI is required.');
+    const parsedUri = new URL(testUri);
+    assert.match(parsedUri.pathname, /(?:^|_)test(?:_|$)/i);
+    parsedUri.pathname = `/crm_test_wallet_${randomUUID().replaceAll('-', '')}`;
+
+    const [
+      { WalletController },
+      { WalletService },
+      { WalletRepository },
+      { PermissionGuard },
+      { SessionService },
+      { PartnersRepository },
+      { RoleModel, UserModel },
+      { PartnerModel, PartnerUserModel },
+      { WalletModel },
+    ] = await Promise.all([
+      import('../src/modules/wallet/wallet.controller'),
+      import('../src/modules/wallet/wallet.service'),
+      import('../src/modules/wallet/wallet.repository'),
+      import('../src/modules/identity/permission.guard'),
+      import('../src/modules/identity/session.service'),
+      import('../src/modules/partners/partners.repository'),
+      import('../src/modules/identity/models'),
+      import('../src/modules/partners/models'),
+      import('../src/modules/wallet/models'),
+    ]);
+
+    const sessions = new Map<string, { userId: string; kind: 'partner' }>();
+    let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+    try {
+      await mongoose.connect(parsedUri.toString());
+      await Promise.all([
+        RoleModel.init(),
+        UserModel.init(),
+        PartnerModel.init(),
+        PartnerUserModel.init(),
+        WalletModel.init(),
+      ]);
+
+      const walletRole = await RoleModel.create({
+        key: `wallet-reader-${randomUUID()}`,
+        name: 'Wallet reader',
+        kind: 'partner',
+        permissions: ['wallet.read'],
+        system: false,
+      });
+      const limitedRole = await RoleModel.create({
+        key: `wallet-limited-${randomUUID()}`,
+        name: 'Wallet limited',
+        kind: 'partner',
+        permissions: [],
+        system: false,
+      });
+
+      const createPartner = async (roleId: mongoose.Types.ObjectId, label: string) => {
+        const user = await UserModel.create({
+          email: `${label}-${randomUUID()}@example.test`,
+          name: label,
+          passwordHash: 'not-used-by-test-session',
+          kind: 'partner',
+          status: 'active',
+          roleIds: [roleId],
+          totpEnabled: true,
+          failedLogins: 0,
+        });
+        const partner = await PartnerModel.create({
+          code: `WAL-${randomUUID().slice(0, 8)}`,
+          path: [],
+          tier: 'retailer',
+          status: 'active',
+          applicationId: new mongoose.Types.ObjectId(),
+          ownerUserId: user._id,
+          businessName: label,
+          legalType: 'Sole proprietorship',
+          mobile: '+919876543210',
+          email: user.email,
+          city: 'New Delhi',
+          state: 'Delhi',
+          pin: '110001',
+        });
+        partner.path = [partner._id];
+        await partner.save();
+        await PartnerUserModel.create({
+          partnerId: partner._id,
+          userId: user._id,
+          role: 'owner',
+          staffPermissions: [],
+          status: 'active',
+        });
+        return { user, partner };
+      };
+
+      const owner = await createPartner(walletRole._id, 'Wallet owner');
+      const limited = await createPartner(limitedRole._id, 'Limited owner');
+      const outside = await createPartner(walletRole._id, 'Outside owner');
+      await WalletModel.create({
+        partnerId: owner.partner._id,
+        balancePaise: 12345,
+        heldPaise: 450,
+        currency: 'INR',
+        status: 'active',
+      });
+      await WalletModel.create({
+        partnerId: outside.partner._id,
+        balancePaise: 998877,
+        heldPaise: 0,
+        currency: 'INR',
+        status: 'active',
+      });
+
+      const ownerSession = 'wallet-owner-session';
+      const limitedSession = 'wallet-limited-session';
+      sessions.set(ownerSession, { userId: String(owner.user._id), kind: 'partner' });
+      sessions.set(limitedSession, { userId: String(limited.user._id), kind: 'partner' });
+
+      class WalletTestModule {}
+      Module({
+        controllers: [WalletController],
+        providers: [
+          WalletService,
+          WalletRepository,
+          PartnersRepository,
+          PermissionGuard,
+          Reflector,
+          { provide: APP_GUARD, useExisting: PermissionGuard },
+          {
+            provide: SessionService,
+            useValue: {
+              getRequestSession: async (req: ExpressRequest) => {
+                const value = sessions.get(req.header('x-test-session') ?? '');
+                return value ? { value: { ...value, stage: 'authenticated' } } : null;
+              },
+              assertCsrf: async () => undefined,
+            },
+          },
+        ],
+      })(WalletTestModule);
+
+      app = await NestFactory.create(WalletTestModule, { logger: false });
+      app.use((req: ExpressRequest, _res: ExpressResponse, next: NextFunction) => {
+        (req as ExpressRequest & { ip: string }).ip = '198.51.100.19';
+        next();
+      });
+      app.setGlobalPrefix('api');
+      await app.init();
+      const http = app.getHttpServer();
+
+      await request(http).get('/api/v1/partner/wallet').expect(401);
+      const walletResponse = await request(http)
+        .get(`/api/v1/partner/wallet?partnerId=${String(outside.partner._id)}`)
+        .set('x-test-session', ownerSession)
+        .expect(200);
+      assert.equal(walletResponse.body.wallet.partnerId, String(owner.partner._id));
+      assert.equal(walletResponse.body.wallet.balancePaise, 12345);
+      assert.equal(walletResponse.body.wallet.heldPaise, 450);
+      assert.equal(walletResponse.body.wallet.currency, 'INR');
+      await request(http)
+        .get('/api/v1/partner/wallet')
+        .set('x-test-session', limitedSession)
+        .expect(403);
+      await request(http)
+        .get('/api/v1/partner/wallet')
+        .set('x-test-session', ownerSession)
+        .expect(200);
+
+      const { user: noWalletUser } = await createPartner(walletRole._id, 'No wallet owner');
+      const noWalletSession = 'wallet-missing-session';
+      sessions.set(noWalletSession, { userId: String(noWalletUser._id), kind: 'partner' });
+      await request(http)
+        .get('/api/v1/partner/wallet')
+        .set('x-test-session', noWalletSession)
+        .expect(404);
+    } finally {
+      await app?.close();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  },
+);
