@@ -59,8 +59,10 @@ event but does not change wallet balances. Proofs are written to the existing
 private object bucket without a public URL; failed Mongo persistence removes
 the uploaded object. M4-04 provides read-only finance queue/proof views. M4-05
 adds reasoned rejection and a queued partner notice, but does not post funds.
-Top-up approval, debit/credit APIs, reconciliation, and adjustment remain
-later B4 work.
+Top-up approval remains unimplemented. The proposed M4-06 approval transaction
+is recorded in `docs/QUESTIONS.md` item 36 and is blocked until its ledger
+changes receive owner line-by-line review. Debit/credit APIs, reconciliation,
+and adjustment remain later B4 work.
 
 ## Tests that protect this module
 
