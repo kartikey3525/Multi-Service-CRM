@@ -1,0 +1,327 @@
+import 'reflect-metadata';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import test from 'node:test';
+import {
+  DeleteObjectCommand,
+  HeadObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
+import { Module } from '@nestjs/common';
+import { APP_GUARD, Reflector } from '@nestjs/core';
+import { NestFactory } from '@nestjs/core';
+import mongoose from 'mongoose';
+import type { NextFunction, Request as ExpressRequest, Response as ExpressResponse } from 'express';
+import request from 'supertest';
+
+const testUri = process.env.MONGODB_TEST_URI;
+const bucket = process.env.S3_BUCKET ?? 'crm-private-files';
+const storage = new S3Client({
+  endpoint: process.env.S3_ENDPOINT ?? 'http://storage:9000',
+  region: process.env.S3_REGION ?? 'us-east-1',
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.S3_ACCESS_KEY ?? 'local-development-only',
+    secretAccessKey: process.env.S3_SECRET_KEY ?? 'local-development-only',
+  },
+});
+
+test(
+  'partner top-up requests store private proof and expose only scoped request metadata',
+  { skip: testUri ? false : 'Set MONGODB_TEST_URI to a test-only MongoDB replica set.' },
+  async () => {
+    if (!testUri) throw new Error('MONGODB_TEST_URI is required.');
+    const parsedUri = new URL(testUri);
+    assert.match(parsedUri.pathname, /(?:^|_)test(?:_|$)/i);
+    const databaseName = `crm_test_wtu_${randomUUID().replaceAll('-', '').slice(0, 20)}`;
+    const immutableDatabaseName = `${databaseName}_immutable`;
+    process.env.MONGODB_IMMUTABLE_DATABASE = immutableDatabaseName;
+    parsedUri.pathname = `/${databaseName}`;
+
+    const [
+      { WalletController },
+      { WalletService },
+      { WalletRepository },
+      { WALLET_OBJECT_STORAGE },
+      { PermissionGuard },
+      { SessionService },
+      { PartnersRepository },
+      { AuditService },
+      { AuditModel, RoleModel, UserModel },
+      { PartnerModel, PartnerUserModel },
+      { WalletModel, TopupModel },
+    ] = await Promise.all([
+      import('../src/modules/wallet/wallet.controller'),
+      import('../src/modules/wallet/wallet.service'),
+      import('../src/modules/wallet/wallet.repository'),
+      import('../src/modules/wallet/wallet.service'),
+      import('../src/modules/identity/permission.guard'),
+      import('../src/modules/identity/session.service'),
+      import('../src/modules/partners/partners.repository'),
+      import('../src/modules/identity/audit.service'),
+      import('../src/modules/identity/models'),
+      import('../src/modules/partners/models'),
+      import('../src/modules/wallet/models'),
+    ]);
+
+    const sessions = new Map<string, { userId: string; kind: 'partner' }>();
+    const uploadedKeys: string[] = [];
+    let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+    try {
+      await mongoose.connect(parsedUri.toString());
+      await Promise.all([
+        AuditModel.init(),
+        RoleModel.init(),
+        UserModel.init(),
+        PartnerModel.init(),
+        PartnerUserModel.init(),
+        WalletModel.init(),
+        TopupModel.init(),
+      ]);
+
+      const requestRole = await RoleModel.create({
+        key: `topup-request-${randomUUID()}`,
+        name: 'Top-up requester',
+        kind: 'partner',
+        permissions: ['wallet.read', 'wallet.topup_request'],
+        system: false,
+      });
+      const limitedRole = await RoleModel.create({
+        key: `topup-limited-${randomUUID()}`,
+        name: 'Top-up limited',
+        kind: 'partner',
+        permissions: ['wallet.read'],
+        system: false,
+      });
+
+      const createPartner = async (roleId: mongoose.Types.ObjectId, label: string) => {
+        const user = await UserModel.create({
+          email: `${label}-${randomUUID()}@example.test`,
+          name: label,
+          passwordHash: 'not-used-by-test-session',
+          kind: 'partner',
+          status: 'active',
+          roleIds: [roleId],
+          totpEnabled: true,
+          failedLogins: 0,
+        });
+        const partner = await PartnerModel.create({
+          code: `TOP-${randomUUID().slice(0, 8)}`,
+          path: [],
+          tier: 'retailer',
+          status: 'active',
+          applicationId: new mongoose.Types.ObjectId(),
+          ownerUserId: user._id,
+          businessName: label,
+          legalType: 'Sole proprietorship',
+          mobile: '+919876543210',
+          email: user.email,
+          city: 'New Delhi',
+          state: 'Delhi',
+          pin: '110001',
+        });
+        partner.path = [partner._id];
+        await partner.save();
+        await PartnerUserModel.create({
+          partnerId: partner._id,
+          userId: user._id,
+          role: 'owner',
+          staffPermissions: [],
+          status: 'active',
+        });
+        const wallet = await WalletModel.create({
+          partnerId: partner._id,
+          balancePaise: 98765,
+          heldPaise: 0,
+          currency: 'INR',
+          status: 'active',
+        });
+        return { user, partner, wallet };
+      };
+
+      const owner = await createPartner(requestRole._id, 'Top-up owner');
+      const limited = await createPartner(limitedRole._id, 'Limited owner');
+      const outside = await createPartner(requestRole._id, 'Outside owner');
+      const noWallet = await createPartner(requestRole._id, 'No-wallet owner');
+      await WalletModel.deleteOne({ _id: noWallet.wallet._id });
+      const ownerSession = 'topup-owner-session';
+      const limitedSession = 'topup-limited-session';
+      const noWalletSession = 'topup-no-wallet-session';
+      sessions.set(ownerSession, { userId: String(owner.user._id), kind: 'partner' });
+      sessions.set(limitedSession, { userId: String(limited.user._id), kind: 'partner' });
+      sessions.set(noWalletSession, { userId: String(noWallet.user._id), kind: 'partner' });
+
+      class WalletTopupTestModule {}
+      Module({
+        controllers: [WalletController],
+        providers: [
+          WalletService,
+          WalletRepository,
+          PartnersRepository,
+          AuditService,
+          PermissionGuard,
+          Reflector,
+          { provide: APP_GUARD, useExisting: PermissionGuard },
+          {
+            provide: WALLET_OBJECT_STORAGE,
+            useValue: {
+              send: async (command: unknown) => {
+                if (command instanceof PutObjectCommand && command.input.Key)
+                  uploadedKeys.push(command.input.Key);
+                return storage.send(command as never);
+              },
+            } as unknown as S3Client,
+          },
+          {
+            provide: SessionService,
+            useValue: {
+              getRequestSession: async (req: ExpressRequest) => {
+                const value = sessions.get(req.header('x-test-session') ?? '');
+                return value ? { value: { ...value, stage: 'authenticated' } } : null;
+              },
+              assertCsrf: async () => undefined,
+            },
+          },
+        ],
+      })(WalletTopupTestModule);
+
+      app = await NestFactory.create(WalletTopupTestModule, { logger: false });
+      app.use((req: ExpressRequest, _res: ExpressResponse, next: NextFunction) => {
+        (req as ExpressRequest & { ip: string }).ip = '198.51.100.23';
+        next();
+      });
+      app.setGlobalPrefix('api');
+      await app.init();
+      const http = app.getHttpServer();
+
+      const proof = Buffer.from('%PDF-1.7\nprivate test proof\n%%EOF');
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-NO-SESSION')
+        .attach('file', proof, { filename: 'proof.pdf', contentType: 'application/pdf' })
+        .expect(401);
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', limitedSession)
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-NO-PERMISSION')
+        .attach('file', proof, { filename: 'proof.pdf', contentType: 'application/pdf' })
+        .expect(403);
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .field('amountPaise', '15.5')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-FRACTION')
+        .attach('file', proof, { filename: 'proof.pdf', contentType: 'application/pdf' })
+        .expect(400);
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-BAD-PDF')
+        .attach('file', Buffer.from('not a pdf'), {
+          filename: 'proof.pdf',
+          contentType: 'application/pdf',
+        })
+        .expect(400);
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', noWalletSession)
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-NO-WALLET')
+        .attach('file', proof, { filename: 'proof.pdf', contentType: 'application/pdf' })
+        .expect(404);
+
+      const created = await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .field('amountPaise', '1500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', '  UTR-PRIVATE-001  ')
+        .attach('file', proof, { filename: 'proof.pdf', contentType: 'application/pdf' })
+        .expect(201);
+      assert.equal(created.body.topup.amountPaise, 1500);
+      assert.equal(created.body.topup.reference, 'UTR-PRIVATE-001');
+      assert.equal(created.body.topup.status, 'pending');
+      assert.equal(created.body.topup.proof.contentType, 'application/pdf');
+      assert.equal('proofFileKey' in created.body.topup, false);
+      assert.equal(JSON.stringify(created.body).includes('http'), false);
+
+      const stored = await TopupModel.findOne({ partnerId: owner.partner._id })
+        .select('+proofFileKey')
+        .lean();
+      assert.ok(stored);
+      assert.equal(stored.amountPaise, 1500);
+      assert.equal(stored.reference, 'UTR-PRIVATE-001');
+      assert.match(stored.proofFileKey, /^wallet-topups\//);
+      assert.equal(stored.proofFileKey.includes('http'), false);
+      const head = await storage.send(
+        new HeadObjectCommand({ Bucket: bucket, Key: stored.proofFileKey }),
+      );
+      assert.equal(head.ContentType, 'application/pdf');
+
+      await TopupModel.create({
+        partnerId: outside.partner._id,
+        walletId: outside.wallet._id,
+        amountPaise: 2000,
+        paymentDate: new Date('2026-11-28T00:00:00.000Z'),
+        reference: 'OUTSIDE-REQUEST',
+        status: 'pending',
+        proofFileKey: `wallet-topups/${String(outside.partner._id)}/outside.pdf`,
+        proofContentType: 'application/pdf',
+        proofSizeBytes: 10,
+      });
+      const history = await request(http)
+        .get('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .expect(200);
+      assert.equal(history.body.total, 1);
+      assert.equal(history.body.items[0].reference, 'UTR-PRIVATE-001');
+      assert.equal('proofFileKey' in history.body.items[0], false);
+      assert.equal(await TopupModel.countDocuments({ partnerId: owner.partner._id }), 1);
+      assert.equal(await TopupModel.countDocuments({ partnerId: outside.partner._id }), 1);
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_requested' }), 1);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+
+      const audit = app.get(AuditService);
+      const originalRecord = audit.record.bind(audit);
+      audit.record = async () => {
+        throw new Error('Injected audit persistence failure.');
+      };
+      await request(http)
+        .post('/api/v1/partner/wallet/topups')
+        .set('x-test-session', ownerSession)
+        .field('amountPaise', '2500')
+        .field('paymentDate', '2026-11-28')
+        .field('reference', 'UTR-ROLLBACK-001')
+        .attach('file', proof, { filename: 'rollback.pdf', contentType: 'application/pdf' })
+        .expect(500);
+      audit.record = originalRecord;
+      const failedUploadKey = uploadedKeys.at(-1);
+      assert.ok(failedUploadKey);
+      await assert.rejects(
+        storage.send(new HeadObjectCommand({ Bucket: bucket, Key: failedUploadKey })),
+      );
+      assert.equal(await TopupModel.countDocuments({ partnerId: owner.partner._id }), 1);
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_requested' }), 1);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+    } finally {
+      await app?.close();
+      try {
+        for (const key of uploadedKeys)
+          await storage.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      } catch {
+        // A failed cleanup leaves only the unique test fixture object in private storage.
+      }
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  },
+);

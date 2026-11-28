@@ -19,6 +19,13 @@ and always applies `scopeToActor` to `partnerId`. The named
 `payments.record`; it applies the actor scope and is used only inside the first
 plan-payment activation transaction.
 
+`POST /api/v1/partner/wallet/topups` accepts `amountPaise`, `paymentDate`,
+`reference`, and one genuine PDF/JPEG/PNG proof file. It requires
+`wallet.topup_request`, an active partner session, and an initialized wallet.
+`GET /api/v1/partner/wallet/topups` requires `wallet.read` and returns at most
+100 of the actor's own request records. Both routes use `WalletRepository`;
+history and submission responses omit the private proof object key.
+
 ## Invariants
 
 Wallets are unique per partner. `balancePaise` and `heldPaise` are
@@ -31,7 +38,11 @@ caller-supplied partner IDs. A missing wallet produces 404 without mutation.
 
 All balance changes go through LedgerService; ledger entries are immutable;
 idempotency keys are unique. The M4-01 slice does not yet implement ledger
-movement, top-up posting, debit/credit APIs, reconciliation, or adjustment.
+movement or top-up posting. M4-03 records a pending request and immutable audit
+event but does not change wallet balances. Proofs are written to the existing
+private object bucket without a public URL; failed Mongo persistence removes
+the uploaded object. Admin review, top-up approval/rejection, debit/credit APIs,
+reconciliation, and adjustment remain later B4 work.
 
 ## Tests that protect this module
 
@@ -42,5 +53,10 @@ verifies first activation creates exactly one audited zero wallet and a failed
 activation rolls it back. `wallet.integration.test.ts` checks the authenticated
 read endpoint, `wallet.read` denial, caller-supplied partner-ID isolation, and
 404 for an active partner without a wallet against real MongoDB.
+`wallet-topup-migration.test.ts` checks the top-ups validator and indexes;
+`wallet-topup.integration.test.ts` checks request permissions, private proof
+storage/response redaction, actor-scoped history, transactional audit, missing
+wallet handling, and object cleanup when persistence fails against MongoDB and
+the local object store.
 Concurrency, ledger immutability, top-up posting, holds, and reconciliation
 remain later B4 acceptance work.

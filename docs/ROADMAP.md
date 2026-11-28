@@ -71,7 +71,7 @@ The frontend demo foundation/public/auth/admin/partner work is present in commit
 | B1        | [x] code; owner accepted Gate A; commit `15a6987`; staging deferred                                                                                                           |
 | B2        | [x] implemented subset; commits `a6c7a35`, `f1aff40`; deferred items above                                                                                                    |
 | B3        | [ ] M3-01–M3-12 local checks recorded; M3-03–M3-12 scope proposals pending owner confirmation; plan-ID allocation remains unresolved; B3 remains open; see `STATUS.md`        |
-| B4–B10    | [ ] B4 in progress: M4-01 and M4-02 complete; Gate B remains due at end of B4. B5–B10 not started                                                                             |
+| B4–B10    | [ ] B4 in progress: M4-01–M4-03 complete; Gate B remains due at end of B4. B5–B10 not started                                                                                 |
 | C1–C5     | [ ] Not started                                                                                                                                                               |
 
 ## Archive: old IDs to new numbering
@@ -119,7 +119,7 @@ The frontend demo foundation/public/auth/admin/partner work is present in commit
 | M3-12    | B3; agent-proposed full application-to-login billing acceptance; scope and evidence recorded 2026-11-28; see `STATUS.md`                                    |
 | M4-01    | B4; complete — zero-balance wallet initialization on first plan-payment activation plus wallet screen polish; local Mongo/route evidence in `STATUS.md`     |
 | M4-02    | B4; complete — authenticated, actor-scoped partner wallet read endpoint; local Mongo integration evidence in `STATUS.md`                                    |
-| M4-03    | B4; not started                                                                                                                                             |
+| M4-03    | B4; complete — partner top-up request intake with private proof and actor-scoped history; local Mongo/storage evidence in `STATUS.md`                       |
 | M4-04    | B4; not started                                                                                                                                             |
 | M4-05    | B4; not started                                                                                                                                             |
 | M4-06    | B4; not started                                                                                                                                             |

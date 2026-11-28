@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
-import { WalletModel } from './models';
+import { TopupModel, WalletModel, type TopupRecord } from './models';
 
 function requirePermission(actor: Actor, permission: string) {
   if (!actor.permissions.has(permission))
@@ -22,6 +22,50 @@ export class WalletRepository {
   async findForActor(actor: Actor, partnerId: string) {
     requirePermission(actor, Permission.walletRead);
     return WalletModel.findOne(scopeToActor(actor, { partnerId }, 'partnerId')).lean();
+  }
+
+  async findWalletForTopupRequest(actor: Actor) {
+    requirePermission(actor, Permission.walletTopupRequest);
+    if (actor.kind !== 'partner' || !actor.partnerId)
+      throw new ForbiddenException('An active partner membership is required.');
+    return WalletModel.findOne(
+      scopeToActor(actor, { partnerId: new Types.ObjectId(actor.partnerId) }, 'partnerId'),
+    ).lean();
+  }
+
+  async createTopupRequest(
+    actor: Actor,
+    input: Omit<TopupRecord, 'partnerId' | 'status' | 'createdAt' | 'updatedAt'>,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.walletTopupRequest);
+    if (actor.kind !== 'partner' || !actor.partnerId)
+      throw new ForbiddenException('An active partner membership is required.');
+    const [topup] = await TopupModel.create(
+      [
+        {
+          ...input,
+          partnerId: new Types.ObjectId(actor.partnerId),
+          status: 'pending',
+        },
+      ],
+      { session },
+    );
+    if (!topup) throw new Error('Top-up request was not persisted.');
+    return topup;
+  }
+
+  async listTopupRequests(actor: Actor) {
+    requirePermission(actor, Permission.walletRead);
+    if (actor.kind !== 'partner' || !actor.partnerId)
+      throw new ForbiddenException('An active partner membership is required.');
+    return TopupModel.find(
+      scopeToActor(actor, { partnerId: new Types.ObjectId(actor.partnerId) }, 'partnerId'),
+    )
+      .select('-proofFileKey')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean();
   }
 
   async ensureForActivatedPartner(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
