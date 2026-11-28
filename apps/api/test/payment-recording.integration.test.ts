@@ -32,7 +32,9 @@ test(
       { SessionService },
       { PartnersRepository },
       { AuditModel, RoleModel, UserModel },
-      { InvoiceModel, PaymentModel, NumberSequenceModel },
+      { InvoiceModel, PaymentModel, NumberSequenceModel, PlanModel },
+      { PlanRepository },
+      { PlanQuoteService },
     ] = await Promise.all([
       import('../src/modules/billing/billing.controller'),
       import('../src/modules/billing/invoice.repository'),
@@ -44,6 +46,8 @@ test(
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/identity/models'),
       import('../src/modules/billing/models'),
+      import('../src/modules/billing/plan.repository'),
+      import('../src/modules/billing/plan-quote.service'),
     ]);
 
     const now = new Date('2026-11-27T12:00:00.000Z');
@@ -63,13 +67,20 @@ test(
         InvoiceModel.init(),
         PaymentModel.init(),
         NumberSequenceModel.init(),
+        PlanModel.init(),
       ]);
 
       const financeRole = await RoleModel.create({
         key: `payment-finance-${randomUUID()}`,
         name: 'Integration Finance',
         kind: 'admin',
-        permissions: ['invoices.read', 'invoices.issue', 'payments.read', 'payments.record'],
+        permissions: [
+          'invoices.read',
+          'invoices.issue',
+          'payments.read',
+          'payments.record',
+          'plans.read',
+        ],
         system: false,
       });
       const limitedRole = await RoleModel.create({
@@ -83,7 +94,7 @@ test(
         key: `payment-partner-${randomUUID()}`,
         name: 'Integration Partner',
         kind: 'partner',
-        permissions: ['invoices.read', 'payments.read'],
+        permissions: ['invoices.read', 'payments.read', 'plans.read'],
         system: false,
       });
       const financeUser = await UserModel.create({
@@ -129,6 +140,8 @@ test(
         controllers: [BillingController, AdminBillingController],
         providers: [
           InvoiceRepository,
+          PlanRepository,
+          PlanQuoteService,
           PaymentService,
           InvoiceLifecycleService,
           AuditService,
@@ -158,6 +171,7 @@ test(
               ) => ({
                 _id: partnerId,
                 path: [partnerId],
+                status: 'active',
               }),
               expandPartnerPath: async () => [ownPartnerId, childPartnerId],
             },
@@ -173,6 +187,83 @@ test(
       app.setGlobalPrefix('api');
       await app.init();
       const http = app.getHttpServer();
+
+      const activePlan = await PlanModel.create({
+        key: `quote-${randomUUID()}`,
+        name: 'Quote test plan',
+        tier: 'retailer',
+        priceMinPaise: 1,
+        priceMaxPaise: 20_000,
+        idQuota: 5,
+        gstRateBp: 1_800,
+        features: {},
+        active: true,
+      });
+      const inactivePlan = await PlanModel.create({
+        key: `inactive-${randomUUID()}`,
+        name: 'Inactive test plan',
+        tier: 'retailer',
+        priceMinPaise: 1,
+        priceMaxPaise: 20_000,
+        idQuota: 5,
+        gstRateBp: 1_800,
+        features: {},
+        active: false,
+      });
+      const plansBeforeQuote = await PlanModel.countDocuments();
+      const partnerPlans = await request(http)
+        .get('/api/v1/billing/plans')
+        .set('x-test-session', partnerSession)
+        .expect(200);
+      assert.deepEqual(
+        partnerPlans.body.map((plan: { _id: string }) => plan._id),
+        [String(activePlan._id)],
+      );
+      const quote = await request(http)
+        .post(`/api/v1/billing/plans/${String(activePlan._id)}/quote`)
+        .set('x-test-session', partnerSession)
+        .send({ amountPaise: 3 })
+        .expect(200);
+      assert.deepEqual(quote.body, {
+        planId: String(activePlan._id),
+        planName: activePlan.name,
+        tier: 'retailer',
+        amountPaise: 3,
+        gstRateBp: 1_800,
+        gstPaise: 1,
+        totalPaise: 4,
+        currency: 'INR',
+      });
+      await request(http)
+        .post(`/api/v1/billing/plans/${String(activePlan._id)}/quote`)
+        .set('x-test-session', partnerSession)
+        .send({ amountPaise: 1 })
+        .expect(200);
+      await request(http)
+        .post(`/api/v1/billing/plans/${String(activePlan._id)}/quote`)
+        .set('x-test-session', partnerSession)
+        .send({ amountPaise: 20_000 })
+        .expect(200);
+      await request(http)
+        .post(`/api/v1/billing/plans/${String(activePlan._id)}/quote`)
+        .set('x-test-session', partnerSession)
+        .send({ amountPaise: 20_001 })
+        .expect(400);
+      await request(http)
+        .post(`/api/v1/billing/plans/${String(inactivePlan._id)}/quote`)
+        .set('x-test-session', partnerSession)
+        .send({ amountPaise: 1 })
+        .expect(404);
+      await request(http)
+        .get('/api/v1/billing/plans')
+        .set('x-test-session', limitedSession)
+        .expect(403);
+      await request(http)
+        .post(`/api/v1/billing/plans/${String(activePlan._id)}/quote`)
+        .set('x-test-session', limitedSession)
+        .send({ amountPaise: 3 })
+        .expect(403);
+      assert.equal(await PlanModel.countDocuments(), plansBeforeQuote);
 
       const emptyPartnerSummary = await request(http)
         .get('/api/v1/billing/invoices/summary')

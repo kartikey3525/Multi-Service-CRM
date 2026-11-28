@@ -5,11 +5,20 @@ import { BillingController, AdminBillingController } from './billing.controller'
 import { PaymentService } from './payment.service';
 import { IdentityModule } from '../identity/identity.module';
 import { InvoiceLifecycleService } from './invoice-lifecycle.service';
+import { PlanRepository } from './plan.repository';
+import { PlanQuoteService } from './plan-quote.service';
 
 @Module({
   imports: [IdentityModule],
   controllers: [BillingController, AdminBillingController],
-  providers: [InvoiceRepository, InvoiceNumberService, InvoiceLifecycleService, PaymentService],
+  providers: [
+    InvoiceRepository,
+    PlanRepository,
+    PlanQuoteService,
+    InvoiceNumberService,
+    InvoiceLifecycleService,
+    PaymentService,
+  ],
   exports: [InvoiceNumberService],
 })
 export class BillingModule {}

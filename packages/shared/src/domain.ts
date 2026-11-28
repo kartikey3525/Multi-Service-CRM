@@ -313,6 +313,44 @@ export const InvoiceSummarySchema = z
   });
 export type InvoiceSummary = z.infer<typeof InvoiceSummarySchema>;
 
+export const BillingPlanTierSchema = z.enum(['master_distributor', 'distributor', 'retailer']);
+export const BillingPlanCatalogItemSchema = z
+  .object({
+    _id: id,
+    key: z.string().min(1),
+    name: z.string().min(1),
+    tier: BillingPlanTierSchema,
+    priceMinPaise: paise.nonnegative(),
+    priceMaxPaise: paise.nonnegative(),
+    idQuota: paise.nonnegative().nullable(),
+    gstRateBp: paise.nonnegative(),
+  })
+  .refine((plan) => plan.priceMaxPaise >= plan.priceMinPaise, {
+    message: 'Plan price maximum cannot be below its minimum.',
+  });
+export type BillingPlanCatalogItem = z.infer<typeof BillingPlanCatalogItemSchema>;
+
+export const PlanQuoteInputSchema = z.object({ amountPaise: paise.nonnegative() }).strict();
+export type PlanQuoteInput = z.infer<typeof PlanQuoteInputSchema>;
+
+export const PlanQuoteSchema = z
+  .object({
+    planId: id,
+    planName: z.string().min(1),
+    tier: BillingPlanTierSchema,
+    amountPaise: paise.nonnegative(),
+    gstRateBp: paise.nonnegative(),
+    gstPaise: paise.nonnegative(),
+    totalPaise: paise.nonnegative(),
+    currency: z.literal('INR'),
+  })
+  .superRefine((quote, context) => {
+    if (BigInt(quote.amountPaise) + BigInt(quote.gstPaise) !== BigInt(quote.totalPaise)) {
+      context.addIssue({ code: 'custom', message: 'Quote total must equal amount plus GST.' });
+    }
+  });
+export type PlanQuote = z.infer<typeof PlanQuoteSchema>;
+
 export const LeadStage = {
   New: 'new',
   Contacted: 'contacted',

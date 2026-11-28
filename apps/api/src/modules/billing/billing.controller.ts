@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   NotFoundException,
   Param,
@@ -18,12 +19,35 @@ import { RequirePermission } from '../identity/identity.decorator';
 import { InvoiceRepository } from './invoice.repository';
 import { PaymentService } from './payment.service';
 import { InvoiceLifecycleService } from './invoice-lifecycle.service';
+import { PlanQuoteService } from './plan-quote.service';
 
 type BillingRequest = Request & { actor?: Actor };
 
 @Controller('v1/billing')
 export class BillingController {
-  constructor(@Inject(InvoiceRepository) private readonly invoices: InvoiceRepository) {}
+  constructor(
+    @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
+    @Inject(PlanQuoteService) private readonly plans: PlanQuoteService,
+  ) {}
+
+  @Get('plans')
+  @RequirePermission(Permission.plansRead)
+  async listPlans(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.plans.listActivePlans(request.actor);
+  }
+
+  @Post('plans/:planId/quote')
+  @HttpCode(200)
+  @RequirePermission(Permission.plansRead)
+  async quotePlan(
+    @Param('planId') planId: string,
+    @Body() body: unknown,
+    @Req() request: BillingRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.plans.quote(request.actor, planId, body);
+  }
 
   @Get('invoices')
   @RequirePermission(Permission.invoicesRead)
