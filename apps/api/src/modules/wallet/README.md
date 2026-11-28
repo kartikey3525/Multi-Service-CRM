@@ -36,6 +36,11 @@ the original private proof through the API with `private, no-store` and
 `wallet.topup_proof_viewed` audit event. Both operations query `TopupModel`
 only through `WalletRepository`; the named finance permission defines the
 intentional network-wide admin view, while partner actors are denied.
+`POST /api/v1/admin/wallet/topups/:id/reject` rejects one pending request with
+a required single-line reason. The pending-to-rejected update, audit event, and
+plain-text rejection notice in the global email outbox commit in one Mongo
+transaction. Rejected requests are terminal; the endpoint cannot approve a
+request, and rejection never changes wallet balances or ledger entries.
 
 ## Invariants
 
@@ -52,8 +57,10 @@ idempotency keys are unique. The M4-01 slice does not yet implement ledger
 movement or top-up posting. M4-03 records a pending request and immutable audit
 event but does not change wallet balances. Proofs are written to the existing
 private object bucket without a public URL; failed Mongo persistence removes
-the uploaded object. Admin review, top-up approval/rejection, debit/credit APIs,
-reconciliation, and adjustment remain later B4 work.
+the uploaded object. M4-04 provides read-only finance queue/proof views. M4-05
+adds reasoned rejection and a queued partner notice, but does not post funds.
+Top-up approval, debit/credit APIs, reconciliation, and adjustment remain
+later B4 work.
 
 ## Tests that protect this module
 
@@ -71,6 +78,10 @@ wallet handling, and object cleanup when persistence fails against MongoDB and
 the local object store. It also verifies the finance queue's pagination and
 metadata, role denial, authenticated private proof streaming, response headers,
 per-view audit writes, and unchanged top-up/wallet state against real MongoDB
-and the local object store.
+and the local object store. The integration also checks rejection permission,
+required-reason validation, concurrent single-transition behavior, atomic
+status/audit/outbox rollback, queued notice, and unchanged wallet balance. The
+rejection migration test verifies reversible validator extension without
+resetting existing constraints.
 Concurrency, ledger immutability, top-up posting, holds, and reconciliation
 remain later B4 acceptance work.

@@ -46,3 +46,23 @@ test('partner welcome email provides the partner name and sign-in link without c
   assert.match(email.text, /set your password|password reset/i);
   assert.doesNotMatch(email.text, /password:|temporary password|token=/i);
 });
+
+test('wallet top-up rejection email states the amount, reference, and finance reason as plain text', () => {
+  const email = renderEmail('wallet_topup_rejected', {
+    amountPaise: '123450',
+    reason: 'The proof does not match the transfer reference.',
+  });
+  assert.equal(email.subject, 'Update about your wallet top-up request');
+  assert.match(email.text, /₹1,234\.50/);
+  assert.match(email.text, /The proof does not match the transfer reference\./);
+  assert.doesNotMatch(email.text, /<html|undefined|token=/i);
+});
+
+test('wallet top-up rejection email rejects line breaks in user-controlled values', () => {
+  assert.throws(() =>
+    renderEmail('wallet_topup_rejected', {
+      amountPaise: '123450',
+      reason: 'Rejected\nOther header: forged',
+    }),
+  );
+});

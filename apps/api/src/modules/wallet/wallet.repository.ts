@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
@@ -93,6 +93,34 @@ export class WalletRepository {
     return TopupModel.findOne(scopeToActor(actor, { _id: id }, 'partnerId'))
       .select('+proofFileKey')
       .lean();
+  }
+
+  async findTopupForRejection(actor: Actor, id: Types.ObjectId, session: ClientSession) {
+    requirePermission(actor, Permission.walletTopupApprove);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Finance administrator access is required.');
+    return TopupModel.findOne(scopeToActor(actor, { _id: id }, 'partnerId'))
+      .session(session)
+      .lean();
+  }
+
+  async rejectPendingTopup(
+    actor: Actor,
+    id: Types.ObjectId,
+    reason: string,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.walletTopupApprove);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Finance administrator access is required.');
+    const rejected = await TopupModel.findOneAndUpdate(
+      scopeToActor(actor, { _id: id, status: 'pending' }, 'partnerId'),
+      { $set: { status: 'rejected', rejectionReason: reason } },
+      { returnDocument: 'after', runValidators: true, session },
+    ).lean();
+    if (!rejected)
+      throw new ConflictException('Only pending top-up requests can be rejected once.');
+    return rejected;
   }
 
   async ensureForActivatedPartner(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {

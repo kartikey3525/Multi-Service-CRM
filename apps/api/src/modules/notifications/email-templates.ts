@@ -78,5 +78,20 @@ export function renderEmail(
       ].join('\n'),
     };
   }
+  if (template === 'wallet_topup_rejected') {
+    const amount = formatRupees(requiredText(variables, 'amountPaise'));
+    const reason = requiredText(variables, 'reason');
+    return {
+      subject: 'Update about your wallet top-up request',
+      text: [
+        'Your wallet top-up request was rejected.',
+        '',
+        `Request amount: ${amount}.`,
+        `Reason: ${reason}`,
+        '',
+        'Contact your finance team if you need help with this request.',
+      ].join('\n'),
+    };
+  }
   throw new Error(`Unsupported email template: ${template}`);
 }

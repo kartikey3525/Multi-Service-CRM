@@ -1,4 +1,14 @@
-import { BadRequestException, Controller, Get, Inject, Param, Req, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Inject,
+  Param,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import type { Request, Response } from 'express';
 import type { Actor } from '../../common/actor';
@@ -35,5 +45,12 @@ export class AdminWalletTopupsController {
       'X-Content-Type-Options': 'nosniff',
     });
     response.send(proof.bytes);
+  }
+
+  @Post('v1/admin/wallet/topups/:id/reject')
+  @RequirePermission(Permission.walletTopupApprove, 'admin')
+  reject(@Param('id') id: string, @Body() body: unknown, @Req() request: WalletRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.wallets.rejectTopupRequest(request.actor, request, id, body);
   }
 }

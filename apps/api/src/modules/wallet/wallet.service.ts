@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Inject,
   Injectable,
@@ -17,6 +18,8 @@ import mongoose, { Types } from 'mongoose';
 import { z } from 'zod';
 import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
+import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
+import { PartnersRepository } from '../partners/partners.repository';
 import type { TopupRecord } from './models';
 import { WalletRepository } from './wallet.repository';
 
@@ -55,6 +58,16 @@ const financeQueueQuery = z.object({
   page: z.coerce.number().int().min(1).max(1_000_000).default(1),
   pageSize: z.coerce.number().int().min(1).max(50).default(25),
 });
+const topupRejectionSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .refine((reason) => !/[\r\n]/.test(reason)),
+  })
+  .strict();
 
 @Injectable()
 export class WalletService {
@@ -63,6 +76,8 @@ export class WalletService {
   constructor(
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(EmailOutboxRepository) private readonly emailOutbox: EmailOutboxRepository,
+    @Inject(PartnersRepository) private readonly partners: PartnersRepository,
     @Inject(WALLET_OBJECT_STORAGE) private readonly storage: S3Client,
   ) {}
 
@@ -125,6 +140,70 @@ export class WalletService {
       bytes,
       contentType: topup.proofContentType,
       sizeBytes: topup.proofSizeBytes,
+    };
+  }
+
+  async rejectTopupRequest(actor: Actor, request: Request, topupId: string, body: unknown) {
+    const parsed = topupRejectionSchema.safeParse(body);
+    if (!parsed.success)
+      throw new BadRequestException('A single-line rejection reason is required.');
+    if (!Types.ObjectId.isValid(topupId)) throw new BadRequestException('Invalid top-up ID.');
+    const id = new Types.ObjectId(topupId);
+    const session = await mongoose.startSession();
+    let rejected: Awaited<ReturnType<WalletRepository['rejectPendingTopup']>> | undefined;
+    try {
+      await session.withTransaction(async () => {
+        const current = await this.wallets.findTopupForRejection(actor, id, session);
+        if (!current) throw new NotFoundException('Top-up request not found.');
+        if (current.status !== 'pending')
+          throw new ConflictException('Only pending top-up requests can be rejected once.');
+        const contact = await this.partners.findTopupRejectionContact(
+          actor,
+          current.partnerId,
+          session,
+        );
+        if (!contact?.email)
+          throw new ConflictException('Top-up partner email is unavailable for rejection notice.');
+        const updated = await this.wallets.rejectPendingTopup(
+          actor,
+          id,
+          parsed.data.reason,
+          session,
+        );
+        await this.audit.record(
+          request,
+          {
+            action: 'wallet.topup_rejected',
+            entity: 'wallet_topup',
+            entityId: String(updated._id),
+            before: { status: current.status },
+            after: {
+              status: updated.status,
+              partnerId: String(updated.partnerId),
+              amountPaise: updated.amountPaise,
+              reason: parsed.data.reason,
+            },
+          },
+          session,
+        );
+        await this.emailOutbox.queueTopupRejection(
+          actor,
+          { to: contact.email, amountPaise: updated.amountPaise, reason: parsed.data.reason },
+          session,
+        );
+        rejected = updated;
+      });
+    } finally {
+      await session.endSession();
+    }
+    if (!rejected) throw new Error('Top-up rejection transaction completed without a result.');
+    return {
+      rejected: true,
+      topup: {
+        id: String(rejected._id),
+        status: rejected.status,
+        rejectionReason: rejected.rejectionReason,
+      },
     };
   }
 

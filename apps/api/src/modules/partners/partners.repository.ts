@@ -45,6 +45,15 @@ export class PartnersRepository {
       .lean();
   }
 
+  async findTopupRejectionContact(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletTopupApprove))
+      throw new ForbiddenException('Top-up review permission is required.');
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('email businessName')
+      .session(session)
+      .lean();
+  }
+
   countPartners(actor: Actor, filter: Filter, permission = 'partners.read') {
     this.requireRead(actor, permission);
     return PartnerModel.countDocuments(scopeToActor(actor, filter, 'parentId'));

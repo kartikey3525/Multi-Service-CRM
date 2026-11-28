@@ -7,6 +7,35 @@ import { EmailOutboxModel } from '../identity/models';
 /** Repository for global system email queue records, which are not partner-owned data. */
 @Injectable()
 export class EmailOutboxRepository {
+  queueTopupRejection(
+    actor: Actor,
+    input: { to: string; amountPaise: number; reason: string },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletTopupApprove))
+      throw new ForbiddenException(
+        'Top-up review permission is required to queue rejection notice.',
+      );
+    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0)
+      throw new Error('Top-up rejection notice amount must be positive integer paise.');
+    return EmailOutboxModel.create(
+      [
+        {
+          to: input.to,
+          template: 'wallet_topup_rejected',
+          variables: {
+            amountPaise: String(input.amountPaise),
+            reason: input.reason,
+          },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+        },
+      ],
+      { session },
+    );
+  }
+
   queuePartnerWelcome(
     actor: Actor,
     input: { to: string; partnerName: string; loginUrl: string },

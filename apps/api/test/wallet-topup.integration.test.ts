@@ -49,7 +49,8 @@ test(
       { SessionService },
       { PartnersRepository },
       { AuditService },
-      { AuditModel, RoleModel, UserModel },
+      { EmailOutboxRepository },
+      { AuditModel, EmailOutboxModel, RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
       { WalletModel, TopupModel },
     ] = await Promise.all([
@@ -62,6 +63,7 @@ test(
       import('../src/modules/identity/session.service'),
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/identity/audit.service'),
+      import('../src/modules/notifications/email-outbox.repository'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/wallet/models'),
@@ -74,6 +76,7 @@ test(
       await mongoose.connect(parsedUri.toString());
       await Promise.all([
         AuditModel.init(),
+        EmailOutboxModel.init(),
         RoleModel.init(),
         UserModel.init(),
         PartnerModel.init(),
@@ -193,6 +196,7 @@ test(
           WalletRepository,
           PartnersRepository,
           AuditService,
+          EmailOutboxRepository,
           PermissionGuard,
           Reflector,
           { provide: APP_GUARD, useExisting: PermissionGuard },
@@ -392,6 +396,69 @@ test(
       );
       assert.equal(await TopupModel.countDocuments({ partnerId: owner.partner._id }), 1);
       assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_requested' }), 1);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+
+      const rejectionUrl = `/api/v1/admin/wallet/topups/${String(stored._id)}/reject`;
+      await request(http).post(rejectionUrl).send({ reason: 'Proof mismatch.' }).expect(401);
+      await request(http)
+        .post(rejectionUrl)
+        .set('x-test-session', ownerSession)
+        .send({ reason: 'Proof mismatch.' })
+        .expect(403);
+      await request(http)
+        .post(rejectionUrl)
+        .set('x-test-session', limitedAdminSession)
+        .send({ reason: 'Proof mismatch.' })
+        .expect(403);
+      await request(http)
+        .post(rejectionUrl)
+        .set('x-test-session', financeSession)
+        .send({ reason: '   ' })
+        .expect(400);
+      const emailOutbox = app.get(EmailOutboxRepository);
+      const originalQueueRejection = emailOutbox.queueTopupRejection.bind(emailOutbox);
+      emailOutbox.queueTopupRejection = async () => {
+        throw new Error('Injected outbox persistence failure.');
+      };
+      await request(http)
+        .post(rejectionUrl)
+        .set('x-test-session', financeSession)
+        .send({ reason: 'The proof does not match the transfer reference.' })
+        .expect(500);
+      emailOutbox.queueTopupRejection = originalQueueRejection;
+      assert.equal((await TopupModel.findById(stored._id).lean())?.status, 'pending');
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_rejected' }), 0);
+      assert.equal(await EmailOutboxModel.countDocuments({ template: 'wallet_topup_rejected' }), 0);
+      const rejectionAttempts = await Promise.all([
+        request(http)
+          .post(rejectionUrl)
+          .set('x-test-session', financeSession)
+          .send({ reason: '  The proof does not match the transfer reference.  ' }),
+        request(http)
+          .post(rejectionUrl)
+          .set('x-test-session', financeSession)
+          .send({ reason: '  The proof does not match the transfer reference.  ' }),
+      ]);
+      assert.deepEqual(rejectionAttempts.map((attempt) => attempt.status).sort(), [201, 409]);
+      await request(http)
+        .post(`/api/v1/admin/wallet/topups/${new mongoose.Types.ObjectId()}/reject`)
+        .set('x-test-session', financeSession)
+        .send({ reason: 'Proof mismatch.' })
+        .expect(404);
+      const rejected = await TopupModel.findById(stored._id).lean();
+      assert.equal(rejected?.status, 'rejected');
+      assert.equal(rejected?.rejectionReason, 'The proof does not match the transfer reference.');
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_rejected' }), 1);
+      const rejectionEmails = await EmailOutboxModel.find({
+        to: owner.partner.email,
+        template: 'wallet_topup_rejected',
+      }).lean();
+      assert.equal(rejectionEmails.length, 1);
+      assert.equal(
+        rejectionEmails[0]?.variables.reason,
+        'The proof does not match the transfer reference.',
+      );
+      assert.equal(await TopupModel.countDocuments({ status: 'pending' }), 1);
       assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
     } finally {
       await app?.close();

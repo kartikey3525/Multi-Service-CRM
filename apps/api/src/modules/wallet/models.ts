@@ -17,6 +17,7 @@ export interface TopupRecord {
   paymentDate: Date;
   reference: string;
   status: 'pending' | 'approved' | 'rejected';
+  rejectionReason?: string;
   proofFileKey: string;
   proofContentType: 'application/pdf' | 'image/jpeg' | 'image/png';
   proofSizeBytes: number;
@@ -60,6 +61,7 @@ const topupSchema = new Schema<TopupRecord>(
     paymentDate: { type: Date, required: true },
     reference: { type: String, required: true, trim: true, maxlength: 120 },
     status: { type: String, enum: ['pending', 'approved', 'rejected'], required: true },
+    rejectionReason: { type: String, trim: true, maxlength: 500 },
     proofFileKey: { type: String, required: true, select: false },
     proofContentType: {
       type: String,
