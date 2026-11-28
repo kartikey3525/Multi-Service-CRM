@@ -5,7 +5,12 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DeleteObjectCommand, PutObjectCommand, type S3Client } from '@aws-sdk/client-s3';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { randomUUID } from 'node:crypto';
 import type { Request } from 'express';
 import mongoose, { Types } from 'mongoose';
@@ -46,6 +51,10 @@ const topupRequestSchema = z.object({
   paymentDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   reference: z.string().trim().min(1).max(120),
 });
+const financeQueueQuery = z.object({
+  page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+  pageSize: z.coerce.number().int().min(1).max(50).default(25),
+});
 
 @Injectable()
 export class WalletService {
@@ -68,6 +77,55 @@ export class WalletService {
   async listTopupRequests(actor: Actor) {
     const items = await this.wallets.listTopupRequests(actor);
     return { items, total: items.length, page: 1, pageSize: 100 };
+  }
+
+  async listPendingTopupsForFinance(actor: Actor, query: unknown) {
+    const parsed = financeQueueQuery.safeParse(query);
+    if (!parsed.success) throw new BadRequestException('Top-up queue pagination is invalid.');
+    const { page, pageSize } = parsed.data;
+    const { items, total } = await this.wallets.listPendingTopupsForFinance(actor, page, pageSize);
+    return {
+      items: items.map((topup) => ({
+        id: String(topup._id),
+        partnerId: String(topup.partnerId),
+        walletId: String(topup.walletId),
+        amountPaise: topup.amountPaise,
+        paymentDate: topup.paymentDate,
+        reference: topup.reference,
+        status: topup.status,
+        proof: { contentType: topup.proofContentType, sizeBytes: topup.proofSizeBytes },
+        createdAt: topup.createdAt,
+      })),
+      total,
+      page,
+      pageSize,
+    };
+  }
+
+  async retrieveTopupProof(request: Request, actor: Actor, topupId: string) {
+    if (!Types.ObjectId.isValid(topupId)) throw new BadRequestException('Invalid top-up ID.');
+    const topup = await this.wallets.findTopupProofForFinance(actor, new Types.ObjectId(topupId));
+    if (!topup) throw new NotFoundException('Top-up request not found.');
+    const object = await this.storage.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: topup.proofFileKey }),
+    );
+    if (!object.Body) throw new NotFoundException('Top-up proof is unavailable.');
+    const bytes = Buffer.from(await object.Body.transformToByteArray());
+    await this.audit.record(request, {
+      action: 'wallet.topup_proof_viewed',
+      entity: 'wallet_topup',
+      entityId: String(topup._id),
+      after: {
+        partnerId: String(topup.partnerId),
+        contentType: topup.proofContentType,
+        sizeBytes: topup.proofSizeBytes,
+      },
+    });
+    return {
+      bytes,
+      contentType: topup.proofContentType,
+      sizeBytes: topup.proofSizeBytes,
+    };
   }
 
   async requestTopup(actor: Actor, request: Request, body: unknown, file: TopupProofFile) {

@@ -1,13 +1,14 @@
 import { Module } from '@nestjs/common';
 import { S3Client } from '@aws-sdk/client-s3';
 import { IdentityModule } from '../identity/identity.module';
+import { AdminWalletTopupsController } from './admin-wallet-topups.controller';
 import { WalletController } from './wallet.controller';
 import { WalletRepository } from './wallet.repository';
 import { WALLET_OBJECT_STORAGE, WalletService } from './wallet.service';
 
 @Module({
   imports: [IdentityModule],
-  controllers: [WalletController],
+  controllers: [WalletController, AdminWalletTopupsController],
   providers: [
     WalletRepository,
     WalletService,

@@ -40,6 +40,7 @@ test(
     parsedUri.pathname = `/${databaseName}`;
 
     const [
+      { AdminWalletTopupsController },
       { WalletController },
       { WalletService },
       { WalletRepository },
@@ -52,6 +53,7 @@ test(
       { PartnerModel, PartnerUserModel },
       { WalletModel, TopupModel },
     ] = await Promise.all([
+      import('../src/modules/wallet/admin-wallet-topups.controller'),
       import('../src/modules/wallet/wallet.controller'),
       import('../src/modules/wallet/wallet.service'),
       import('../src/modules/wallet/wallet.repository'),
@@ -65,7 +67,7 @@ test(
       import('../src/modules/wallet/models'),
     ]);
 
-    const sessions = new Map<string, { userId: string; kind: 'partner' }>();
+    const sessions = new Map<string, { userId: string; kind: 'partner' | 'admin' }>();
     const uploadedKeys: string[] = [];
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
     try {
@@ -91,6 +93,20 @@ test(
         key: `topup-limited-${randomUUID()}`,
         name: 'Top-up limited',
         kind: 'partner',
+        permissions: ['wallet.read'],
+        system: false,
+      });
+      const financeRole = await RoleModel.create({
+        key: `topup-finance-${randomUUID()}`,
+        name: 'Top-up finance reviewer',
+        kind: 'admin',
+        permissions: ['wallet.topup_approve'],
+        system: false,
+      });
+      const limitedAdminRole = await RoleModel.create({
+        key: `topup-admin-limited-${randomUUID()}`,
+        name: 'Top-up limited admin',
+        kind: 'admin',
         permissions: ['wallet.read'],
         system: false,
       });
@@ -145,16 +161,33 @@ test(
       const outside = await createPartner(requestRole._id, 'Outside owner');
       const noWallet = await createPartner(requestRole._id, 'No-wallet owner');
       await WalletModel.deleteOne({ _id: noWallet.wallet._id });
+      const createAdmin = async (roleId: mongoose.Types.ObjectId, label: string) =>
+        UserModel.create({
+          email: `${label}-${randomUUID()}@example.test`,
+          name: label,
+          passwordHash: 'not-used-by-test-session',
+          kind: 'admin',
+          status: 'active',
+          roleIds: [roleId],
+          totpEnabled: true,
+          failedLogins: 0,
+        });
+      const financeAdmin = await createAdmin(financeRole._id, 'Top-up finance');
+      const limitedAdmin = await createAdmin(limitedAdminRole._id, 'Limited admin');
       const ownerSession = 'topup-owner-session';
       const limitedSession = 'topup-limited-session';
       const noWalletSession = 'topup-no-wallet-session';
+      const financeSession = 'topup-finance-session';
+      const limitedAdminSession = 'topup-limited-admin-session';
       sessions.set(ownerSession, { userId: String(owner.user._id), kind: 'partner' });
       sessions.set(limitedSession, { userId: String(limited.user._id), kind: 'partner' });
       sessions.set(noWalletSession, { userId: String(noWallet.user._id), kind: 'partner' });
+      sessions.set(financeSession, { userId: String(financeAdmin._id), kind: 'admin' });
+      sessions.set(limitedAdminSession, { userId: String(limitedAdmin._id), kind: 'admin' });
 
       class WalletTopupTestModule {}
       Module({
-        controllers: [WalletController],
+        controllers: [WalletController, AdminWalletTopupsController],
         providers: [
           WalletService,
           WalletRepository,
@@ -288,6 +321,54 @@ test(
       assert.equal(await TopupModel.countDocuments({ partnerId: owner.partner._id }), 1);
       assert.equal(await TopupModel.countDocuments({ partnerId: outside.partner._id }), 1);
       assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_requested' }), 1);
+      assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
+
+      const queueUrl = '/api/v1/admin/wallet/topups';
+      await request(http).get(queueUrl).expect(401);
+      await request(http).get(queueUrl).set('x-test-session', ownerSession).expect(403);
+      await request(http).get(queueUrl).set('x-test-session', limitedAdminSession).expect(403);
+      const queue = await request(http)
+        .get(`${queueUrl}?page=1&pageSize=1`)
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(queue.body.total, 2);
+      assert.equal(queue.body.page, 1);
+      assert.equal(queue.body.pageSize, 1);
+      assert.equal(queue.body.items.length, 1);
+      assert.equal(queue.body.items[0].reference, 'UTR-PRIVATE-001');
+      assert.equal('proofFileKey' in queue.body.items[0], false);
+      assert.equal('proofUrl' in queue.body.items[0], false);
+      const secondQueuePage = await request(http)
+        .get(`${queueUrl}?page=2&pageSize=1`)
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(secondQueuePage.body.total, 2);
+      assert.equal(secondQueuePage.body.items[0].reference, 'OUTSIDE-REQUEST');
+      await request(http)
+        .get(`${queueUrl}?page=1&pageSize=51`)
+        .set('x-test-session', financeSession)
+        .expect(400);
+
+      const proofUrl = `${queueUrl}/${String(stored._id)}/proof`;
+      await request(http).get(proofUrl).expect(401);
+      await request(http).get(proofUrl).set('x-test-session', ownerSession).expect(403);
+      await request(http).get(proofUrl).set('x-test-session', limitedAdminSession).expect(403);
+      const viewedProof = await request(http)
+        .get(proofUrl)
+        .set('x-test-session', financeSession)
+        .expect(200);
+      assert.equal(viewedProof.headers['content-type'], 'application/pdf');
+      assert.match(String(viewedProof.headers['cache-control']), /private/);
+      assert.match(String(viewedProof.headers['cache-control']), /no-store/);
+      assert.equal(viewedProof.headers['x-content-type-options'], 'nosniff');
+      assert.equal(viewedProof.body.toString(), proof.toString());
+      await request(http).get(proofUrl).set('x-test-session', financeSession).expect(200);
+      await request(http)
+        .get(`${queueUrl}/${new mongoose.Types.ObjectId()}/proof`)
+        .set('x-test-session', financeSession)
+        .expect(404);
+      assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_proof_viewed' }), 2);
+      assert.equal(await TopupModel.countDocuments({ status: 'pending' }), 2);
       assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 98765);
 
       const audit = app.get(AuditService);

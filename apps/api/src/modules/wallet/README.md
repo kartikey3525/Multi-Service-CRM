@@ -26,6 +26,17 @@ plan-payment activation transaction.
 100 of the actor's own request records. Both routes use `WalletRepository`;
 history and submission responses omit the private proof object key.
 
+`GET /api/v1/admin/wallet/topups` is a read-only, pending-only finance queue.
+It requires an admin actor with `wallet.topup_approve`, returns oldest requests
+first, and accepts bounded `page`/`pageSize` query values (1–50 items per page).
+Queue metadata never includes storage keys or public URLs.
+`GET /api/v1/admin/wallet/topups/:id/proof` uses the same permission and streams
+the original private proof through the API with `private, no-store` and
+`nosniff` headers. Every successful proof read adds an immutable
+`wallet.topup_proof_viewed` audit event. Both operations query `TopupModel`
+only through `WalletRepository`; the named finance permission defines the
+intentional network-wide admin view, while partner actors are denied.
+
 ## Invariants
 
 Wallets are unique per partner. `balancePaise` and `heldPaise` are
@@ -57,6 +68,9 @@ read endpoint, `wallet.read` denial, caller-supplied partner-ID isolation, and
 `wallet-topup.integration.test.ts` checks request permissions, private proof
 storage/response redaction, actor-scoped history, transactional audit, missing
 wallet handling, and object cleanup when persistence fails against MongoDB and
-the local object store.
+the local object store. It also verifies the finance queue's pagination and
+metadata, role denial, authenticated private proof streaming, response headers,
+per-view audit writes, and unchanged top-up/wallet state against real MongoDB
+and the local object store.
 Concurrency, ledger immutability, top-up posting, holds, and reconciliation
 remain later B4 acceptance work.

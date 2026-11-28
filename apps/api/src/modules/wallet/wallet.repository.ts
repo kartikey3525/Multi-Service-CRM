@@ -68,6 +68,33 @@ export class WalletRepository {
       .lean();
   }
 
+  async listPendingTopupsForFinance(actor: Actor, page: number, pageSize: number) {
+    requirePermission(actor, Permission.walletTopupApprove);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Finance administrator access is required.');
+    const [items, total] = await Promise.all([
+      TopupModel.find(scopeToActor(actor, { status: 'pending' }, 'partnerId'))
+        .select(
+          '_id partnerId walletId amountPaise paymentDate reference status proofContentType proofSizeBytes createdAt',
+        )
+        .sort({ createdAt: 1, _id: 1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .lean(),
+      TopupModel.countDocuments(scopeToActor(actor, { status: 'pending' }, 'partnerId')),
+    ]);
+    return { items, total };
+  }
+
+  async findTopupProofForFinance(actor: Actor, id: Types.ObjectId) {
+    requirePermission(actor, Permission.walletTopupApprove);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Finance administrator access is required.');
+    return TopupModel.findOne(scopeToActor(actor, { _id: id }, 'partnerId'))
+      .select('+proofFileKey')
+      .lean();
+  }
+
   async ensureForActivatedPartner(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
     return WalletModel.findOneAndUpdate(
       SCOPE_BYPASS(

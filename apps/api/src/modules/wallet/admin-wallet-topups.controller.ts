@@ -1,0 +1,39 @@
+import { BadRequestException, Controller, Get, Inject, Param, Req, Res } from '@nestjs/common';
+import { Permission } from '@franchise-crm/shared';
+import type { Request, Response } from 'express';
+import type { Actor } from '../../common/actor';
+import { RequirePermission } from '../identity/identity.decorator';
+import { WalletService } from './wallet.service';
+
+type WalletRequest = Request & { actor?: Actor };
+
+@Controller()
+export class AdminWalletTopupsController {
+  constructor(@Inject(WalletService) private readonly wallets: WalletService) {}
+
+  @Get('v1/admin/wallet/topups')
+  @RequirePermission(Permission.walletTopupApprove, 'admin')
+  listPending(@Req() request: WalletRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.wallets.listPendingTopupsForFinance(request.actor, request.query);
+  }
+
+  @Get('v1/admin/wallet/topups/:id/proof')
+  @RequirePermission(Permission.walletTopupApprove, 'admin')
+  async viewProof(
+    @Param('id') id: string,
+    @Req() request: WalletRequest,
+    @Res() response: Response,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    const proof = await this.wallets.retrieveTopupProof(request, request.actor, id);
+    response.set({
+      'Content-Type': proof.contentType,
+      'Content-Length': String(proof.sizeBytes),
+      'Content-Disposition': 'attachment; filename="wallet-topup-proof"',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    response.send(proof.bytes);
+  }
+}
