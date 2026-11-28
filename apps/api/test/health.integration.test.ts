@@ -320,7 +320,7 @@ test(
         .set('X-CSRF-Token', adminCsrf)
         .send({
           amountPaise: 118_000,
-          method: 'bank transfer',
+          method: 'bank_transfer',
           reference: '  M3-02-UTR-001  ',
           paidAt: '2026-11-27T10:00:00.000Z',
           proofFileKey: 'private/billing-proof/integration-001.pdf',
@@ -355,7 +355,7 @@ test(
         .set('X-CSRF-Token', adminCsrf)
         .send({
           amountPaise: 58_999,
-          method: 'bank transfer',
+          method: 'bank_transfer',
           reference: 'M3-02-WRONG-AMOUNT',
           paidAt: '2026-11-27T10:00:00.000Z',
         })
@@ -368,7 +368,7 @@ test(
         .set('X-CSRF-Token', adminCsrf)
         .send({
           amountPaise: 59_000,
-          method: 'UPI',
+          method: 'upi',
           reference: 'm3-02-utr-001',
           paidAt: '2026-11-27T10:00:00.000Z',
         })
@@ -402,7 +402,7 @@ test(
             .set('X-CSRF-Token', adminCsrf)
             .send({
               amountPaise: 11_800,
-              method: index === 0 ? 'bank transfer' : 'UPI',
+              method: index === 0 ? 'bank_transfer' : 'upi',
               reference: ' M3-02-CONCURRENT-UTR ',
               paidAt: '2026-11-27T10:00:00.000Z',
             })
@@ -473,7 +473,7 @@ test(
         .get('/api/v1/auth/me')
         .set('Cookie', invitedPartnerCookies)
         .expect(200);
-      assert.equal(invitedPartnerProfile.body.user.partner.status, 'pending_payment');
+      assert.equal(invitedPartnerProfile.body.user.partner.status, 'active');
       const encryptionKey = process.env.FIELD_ENCRYPTION_KEY ?? 'integration-test-field-key';
       const sensitiveFields = {
         pan: 'ABCDE1234F',
@@ -692,7 +692,7 @@ test(
           String(invoice._id),
           {
             amountPaise: 23_600,
-            method: 'bank transfer',
+            method: 'bank_transfer',
             reference: `M3-02-SCOPE-${suffix}`,
             paidAt: '2026-11-27T11:00:00.000Z',
           },
@@ -735,7 +735,7 @@ test(
         .set('X-CSRF-Token', 'partner-csrf')
         .send({
           amountPaise: 35_400,
-          method: 'bank transfer',
+          method: 'bank_transfer',
           reference: 'M3-02-PARTNER-FORBIDDEN',
           paidAt: '2026-11-27T11:00:00.000Z',
         })

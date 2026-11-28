@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   Req,
 } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { PaymentService } from './payment.service';
 import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 import { PlanQuoteService } from './plan-quote.service';
 import { PlanManagementService } from './plan-management.service';
+import { PaymentInstructionsService } from './payment-instructions.service';
 
 type BillingRequest = Request & { actor?: Actor };
 
@@ -149,5 +151,27 @@ export class AdminPlanController {
   ) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.plans.update(request.actor, request, planId, body);
+  }
+}
+
+@Controller('v1/admin/billing/payment-instructions')
+export class AdminBillingInstructionsController {
+  constructor(
+    @Inject(PaymentInstructionsService)
+    private readonly paymentInstructions: PaymentInstructionsService,
+  ) {}
+
+  @Get()
+  @RequirePermission(Permission.invoicesIssue, 'admin')
+  async getInstructions(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.paymentInstructions.get(request.actor);
+  }
+
+  @Put()
+  @RequirePermission(Permission.invoicesIssue, 'admin')
+  async updateInstructions(@Body() body: unknown, @Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.paymentInstructions.update(request.actor, request, body);
   }
 }

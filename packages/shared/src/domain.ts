@@ -402,6 +402,35 @@ export const PlanManagementRecordSchema = z
   });
 export type PlanManagementRecord = z.infer<typeof PlanManagementRecordSchema>;
 
+const configText = (maximum: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(maximum)
+    .regex(/^[^\r\n]+$/, 'Line breaks are not allowed.');
+
+export const BillingPaymentInstructionsSchema = z
+  .object({
+    beneficiaryName: configText(120),
+    bankName: configText(100),
+    accountNumber: z
+      .string()
+      .trim()
+      .regex(/^\d{6,34}$/),
+    ifscCode: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9]{6,20}$/),
+    upiVpa: z
+      .string()
+      .trim()
+      .regex(/^[^\s@]{1,64}@[a-zA-Z0-9.-]{2,64}$/),
+  })
+  .strict();
+export type BillingPaymentInstructions = z.infer<typeof BillingPaymentInstructionsSchema>;
+
 export const PlanQuoteInputSchema = z.object({ amountPaise: paise.nonnegative() }).strict();
 export type PlanQuoteInput = z.infer<typeof PlanQuoteInputSchema>;
 

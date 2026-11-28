@@ -38,6 +38,28 @@ test('plans and invoices reject fractional paise and invalid invoice totals', as
   assert.match(invoiceError?.errors.totalPaise?.message ?? '', /subtotal plus tax/);
 });
 
+test('plans permit an unset ID quota and reject fractional quotas', async () => {
+  const plan = new PlanModel({
+    key: 'no-quota',
+    name: 'No quota',
+    tier: 'retailer',
+    priceMinPaise: 10_000,
+    priceMaxPaise: 20_000,
+    idQuota: null,
+    gstRateBp: 1_800,
+    features: {},
+    active: true,
+  });
+  await assert.doesNotReject(plan.validate());
+
+  plan.idQuota = 1.5;
+  const error = await plan.validate().then(
+    () => null,
+    (validationError: { errors: Record<string, unknown> }) => validationError,
+  );
+  assert.ok(error?.errors.idQuota);
+});
+
 test('payments persist a globally unique normalized reference key', () => {
   const methodPath = PaymentModel.schema.path('method') as { enumValues?: string[] };
   assert.deepEqual(methodPath.enumValues, ['bank_transfer', 'upi', 'cheque']);

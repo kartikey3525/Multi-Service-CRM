@@ -1,5 +1,9 @@
 import mongoose, { Schema, Types } from 'mongoose';
-import { PaymentMethodValues, type PaymentMethod } from '@franchise-crm/shared';
+import {
+  PaymentMethodValues,
+  type BillingPaymentInstructions,
+  type PaymentMethod,
+} from '@franchise-crm/shared';
 
 export type BillingTier = 'master_distributor' | 'distributor' | 'retailer';
 export type InvoiceKind = 'plan' | 'order' | 'credit_note';
@@ -68,6 +72,13 @@ export interface NumberSequenceRecord {
   updatedAt: Date;
 }
 
+export interface BillingPaymentInstructionsRecord extends BillingPaymentInstructions {
+  _id: 'payment_instructions';
+  updatedBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 const integerPaise = {
   validator: (value: number) => Number.isSafeInteger(value) && value >= 0,
   message: 'Money must be a non-negative safe integer number of paise.',
@@ -84,7 +95,16 @@ const planSchema = new Schema<PlanRecord>(
     tier: { type: String, enum: ['master_distributor', 'distributor', 'retailer'], required: true },
     priceMinPaise: { type: Number, required: true, min: 0, validate: integerPaise },
     priceMaxPaise: { type: Number, required: true, min: 0, validate: integerPaise },
-    idQuota: { type: Number, default: null, min: 0, validate: integerPaise },
+    idQuota: {
+      type: Number,
+      default: null,
+      min: 0,
+      validate: {
+        validator: (value: number | null) =>
+          value === null || (Number.isSafeInteger(value) && value >= 0),
+        message: 'ID quota must be null or a non-negative safe integer.',
+      },
+    },
     gstRateBp: { type: Number, required: true, min: 0, validate: basisPoints },
     features: { type: Schema.Types.Mixed, required: true, default: {} },
     active: { type: Boolean, required: true, default: true },
@@ -185,6 +205,19 @@ sequenceSchema.index(
   { unique: true, name: 'number_sequences_key_fy_unique' },
 );
 
+const billingPaymentInstructionsSchema = new Schema<BillingPaymentInstructionsRecord>(
+  {
+    _id: { type: String, default: 'payment_instructions' },
+    beneficiaryName: { type: String, required: true, trim: true },
+    bankName: { type: String, required: true, trim: true },
+    accountNumber: { type: String, required: true, trim: true },
+    ifscCode: { type: String, required: true, trim: true, uppercase: true },
+    upiVpa: { type: String, required: true, trim: true },
+    updatedBy: { type: Schema.Types.ObjectId, required: true },
+  },
+  { timestamps: true, collection: 'billing_settings', strict: 'throw' },
+);
+
 function model<T>(name: string, schema: Schema<T>, collection: string) {
   return (
     (mongoose.models[name] as mongoose.Model<T> | undefined) ??
@@ -199,4 +232,9 @@ export const NumberSequenceModel = model<NumberSequenceRecord>(
   'NumberSequence',
   sequenceSchema,
   'number_sequences',
+);
+export const BillingPaymentInstructionsModel = model<BillingPaymentInstructionsRecord>(
+  'BillingPaymentInstructions',
+  billingPaymentInstructionsSchema,
+  'billing_settings',
 );

@@ -5,6 +5,7 @@ import {
   BillingController,
   AdminBillingController,
   AdminPlanController,
+  AdminBillingInstructionsController,
 } from './billing.controller';
 import { PaymentService } from './payment.service';
 import { IdentityModule } from '../identity/identity.module';
@@ -14,15 +15,24 @@ import { PlanQuoteService } from './plan-quote.service';
 import { PartnerDataModule } from '../partners/partner-data.module';
 import { PlanApplicationInvoiceService } from './application-invoice.service';
 import { PlanManagementService } from './plan-management.service';
+import { PaymentInstructionsRepository } from './payment-instructions.repository';
+import { PaymentInstructionsService } from './payment-instructions.service';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule],
-  controllers: [BillingController, AdminBillingController, AdminPlanController],
+  controllers: [
+    BillingController,
+    AdminBillingController,
+    AdminPlanController,
+    AdminBillingInstructionsController,
+  ],
   providers: [
     InvoiceRepository,
     PlanRepository,
     PlanQuoteService,
     PlanManagementService,
+    PaymentInstructionsRepository,
+    PaymentInstructionsService,
     PlanApplicationInvoiceService,
     InvoiceNumberService,
     InvoiceLifecycleService,

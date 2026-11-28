@@ -12,6 +12,8 @@ import mongoose from 'mongoose';
 import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
 import { InvoiceRepository } from './invoice.repository';
+import { PaymentInstructionsService } from './payment-instructions.service';
+import { PartnersRepository } from '../partners/partners.repository';
 import { financialYearFor } from './invoice-number.service';
 import type { InvoiceStatus } from './models';
 
@@ -26,11 +28,15 @@ export class InvoiceLifecycleService {
   constructor(
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PaymentInstructionsService)
+    private readonly paymentInstructions: PaymentInstructionsService,
+    @Inject(PartnersRepository) private readonly partners: PartnersRepository,
   ) {}
 
   async issueDraft(actor: Actor, request: Request, invoiceId: string) {
     this.assertFinanceAdmin(actor);
     this.assertObjectId(invoiceId);
+    await this.paymentInstructions.requireConfigured(actor);
     const issuedAt = new Date();
     const financialYear = financialYearFor(issuedAt);
     await this.invoices.ensureInvoiceSequence(financialYear);
@@ -46,6 +52,16 @@ export class InvoiceLifecycleService {
           );
         if (!invoiceTransitionAllowed(before.status, 'issued'))
           throw new ConflictException(`Invoice cannot transition from ${before.status} to issued.`);
+        const configuredInstructions = await this.paymentInstructions.requireConfigured(
+          actor,
+          session,
+        );
+        const contact = await this.partners.findInvoicePaymentContact(
+          actor,
+          before.partnerId,
+          session,
+        );
+        if (!contact) throw new NotFoundException('Invoice partner not found.');
         const sequence = await this.invoices.incrementInvoiceSequence(financialYear, session);
         const number = `${financialYear}/${String(sequence).padStart(6, '0')}`;
         const after = await this.invoices.issueDraftInvoice(
@@ -57,6 +73,13 @@ export class InvoiceLifecycleService {
           session,
         );
         if (!after) throw new ConflictException('Invoice is no longer a draft.');
+        await this.paymentInstructions.queueForInvoice(
+          actor,
+          { email: contact.email, applicantName: contact.businessName },
+          { number: after.number, totalPaise: after.totalPaise },
+          configuredInstructions,
+          session,
+        );
         await this.audit.record(
           request,
           {

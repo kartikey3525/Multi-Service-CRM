@@ -3,36 +3,11 @@ import mongoose from 'mongoose';
 import nodemailer from 'nodemailer';
 import { loadConfig } from './config';
 import { EmailOutboxModel } from './modules/identity/models';
+import { renderEmail } from './modules/notifications/email-templates';
 
 const maximumAttempts = 5;
 const idleDelayMs = 2_000;
 let stopping = false;
-
-function renderEmail(
-  template: string,
-  variables: Record<string, string>,
-): { subject: string; text: string } {
-  if (template === 'password_reset') {
-    const resetUrl = variables.resetUrl ?? '';
-    return {
-      subject: 'Reset your Service Network password',
-      text: `A password reset was requested for your account. Use this link within one hour:\n\n${resetUrl}\n\nIf you did not request this, you can ignore this message.`,
-    };
-  }
-  if (template === 'application_verify') {
-    return {
-      subject: 'Verify your partner application email',
-      text: `Hello ${variables.applicantName ?? 'there'},\n\nVerify your email to submit your partner application:\n\n${variables.verificationUrl ?? ''}\n\nThis link expires in 24 hours. If you did not start this application, you can ignore this message.`,
-    };
-  }
-  if (template === 'application_status') {
-    return {
-      subject: 'Update about your partner application',
-      text: `Hello ${variables.applicantName ?? 'there'},\n\nYour application status is ${variables.status ?? 'updated'}.\n\n${variables.reason ?? ''}\n\nReply to this email if you need help.`,
-    };
-  }
-  throw new Error(`Unsupported email template: ${template}`);
-}
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

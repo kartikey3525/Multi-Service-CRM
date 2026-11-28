@@ -24,6 +24,15 @@ export class PartnersRepository {
     return PartnerModel.findOne(scopeToActor(actor, filter, '_id'));
   }
 
+  async findInvoicePaymentContact(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.invoicesIssue))
+      throw new ForbiddenException('Invoice issue permission is required.');
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('email businessName')
+      .session(session)
+      .lean();
+  }
+
   countPartners(actor: Actor, filter: Filter, permission = 'partners.read') {
     this.requireRead(actor, permission);
     return PartnerModel.countDocuments(scopeToActor(actor, filter, 'parentId'));

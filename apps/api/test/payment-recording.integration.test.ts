@@ -23,7 +23,7 @@ test(
     parsedUri.pathname = `/${databaseName}`;
 
     const [
-      { BillingController, AdminBillingController },
+      { BillingController, AdminBillingController, AdminBillingInstructionsController },
       { InvoiceRepository },
       { PaymentService },
       { InvoiceLifecycleService },
@@ -31,11 +31,19 @@ test(
       { PermissionGuard },
       { SessionService },
       { PartnersRepository },
-      { AuditModel, RoleModel, UserModel },
+      { AuditModel, EmailOutboxModel, RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
-      { InvoiceModel, PaymentModel, NumberSequenceModel, PlanModel },
+      {
+        BillingPaymentInstructionsModel,
+        InvoiceModel,
+        PaymentModel,
+        NumberSequenceModel,
+        PlanModel,
+      },
       { PlanRepository },
       { PlanQuoteService },
+      { PaymentInstructionsRepository },
+      { PaymentInstructionsService },
     ] = await Promise.all([
       import('../src/modules/billing/billing.controller'),
       import('../src/modules/billing/invoice.repository'),
@@ -50,6 +58,8 @@ test(
       import('../src/modules/billing/models'),
       import('../src/modules/billing/plan.repository'),
       import('../src/modules/billing/plan-quote.service'),
+      import('../src/modules/billing/payment-instructions.repository'),
+      import('../src/modules/billing/payment-instructions.service'),
     ]);
 
     const now = new Date('2026-11-27T12:00:00.000Z');
@@ -63,6 +73,7 @@ test(
       await mongoose.connect(parsedUri.toString());
       await Promise.all([
         AuditModel.init(),
+        EmailOutboxModel.init(),
         RoleModel.init(),
         UserModel.init(),
         PartnerModel.init(),
@@ -71,6 +82,7 @@ test(
         PaymentModel.init(),
         NumberSequenceModel.init(),
         PlanModel.init(),
+        BillingPaymentInstructionsModel.init(),
       ]);
 
       const financeRole = await RoleModel.create({
@@ -187,11 +199,17 @@ test(
       sessions.set(partnerSession, { userId: String(partnerUser._id), kind: 'partner' });
       class PaymentTestModule {}
       Module({
-        controllers: [BillingController, AdminBillingController],
+        controllers: [
+          BillingController,
+          AdminBillingController,
+          AdminBillingInstructionsController,
+        ],
         providers: [
           InvoiceRepository,
           PlanRepository,
           PlanQuoteService,
+          PaymentInstructionsRepository,
+          PaymentInstructionsService,
           PaymentService,
           InvoiceLifecycleService,
           AuditService,
@@ -220,6 +238,72 @@ test(
       app.setGlobalPrefix('api');
       await app.init();
       const http = app.getHttpServer();
+
+      await request(http)
+        .get('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', financeSession)
+        .expect(404);
+      await request(http)
+        .get('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', limitedSession)
+        .expect(403);
+      await request(http)
+        .get('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', partnerSession)
+        .expect(403);
+      const unconfiguredInvoice = await InvoiceModel.create({
+        number: `DRAFT-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'plan',
+        partnerId: ownPartnerId,
+        lines: [{ description: 'Configuration guard', quantity: 1, unitPaise: 100, gstRateBp: 0 }],
+        subtotalPaise: 100,
+        taxPaise: 0,
+        totalPaise: 100,
+        status: 'draft',
+      });
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(unconfiguredInvoice._id)}/issue`)
+        .set('x-test-session', financeSession)
+        .expect(400);
+      assert.equal((await InvoiceModel.findById(unconfiguredInvoice._id).lean())?.status, 'draft');
+      assert.equal(await NumberSequenceModel.countDocuments(), 0);
+      await InvoiceModel.deleteOne({ _id: unconfiguredInvoice._id });
+      const instructions = {
+        beneficiaryName: 'Service Network Pvt Ltd',
+        bankName: 'Example Bank',
+        accountNumber: '001234567890',
+        ifscCode: 'ABCD0123456',
+        upiVpa: 'payments@example',
+      };
+      await request(http)
+        .put('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', limitedSession)
+        .send(instructions)
+        .expect(403);
+      await request(http)
+        .put('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', partnerSession)
+        .send(instructions)
+        .expect(403);
+      await request(http)
+        .put('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', financeSession)
+        .send({ ...instructions, unexpected: 'no' })
+        .expect(400);
+      await request(http)
+        .put('/api/v1/admin/billing/payment-instructions')
+        .set('x-test-session', financeSession)
+        .send(instructions)
+        .expect(200, instructions);
+      const storedInstructions =
+        await BillingPaymentInstructionsModel.findById('payment_instructions').lean();
+      assert.ok(storedInstructions);
+      assert.equal(String(storedInstructions.updatedBy), String(financeUser._id));
+      assert.equal(
+        await AuditModel.countDocuments({ action: 'billing.payment_instructions.updated' }),
+        1,
+      );
 
       const activePlan = await PlanModel.create({
         key: `quote-${randomUUID()}`,
@@ -362,6 +446,15 @@ test(
       assert.equal(issueResponse.body.status, 'issued');
       assert.match(issueResponse.body.number, /^2026-27\/\d{6}$/);
       assert.notEqual(issueResponse.body.number, draftInvoice.number);
+      const queuedInstructionEmails = await EmailOutboxModel.find({
+        template: 'plan_invoice_payment_instructions',
+      }).lean();
+      assert.equal(queuedInstructionEmails.length, 1);
+      const ownPartnerContact = await PartnerModel.findById(ownPartnerId).lean();
+      assert.equal(queuedInstructionEmails[0]?.to, ownPartnerContact?.email);
+      assert.equal(queuedInstructionEmails[0]?.variables.invoiceNumber, issueResponse.body.number);
+      assert.equal(queuedInstructionEmails[0]?.variables.amountPaise, '11800');
+      assert.equal(queuedInstructionEmails[0]?.variables.accountNumber, instructions.accountNumber);
       await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(draftInvoice._id)}/issue`)
         .set('x-test-session', financeSession)
@@ -375,6 +468,10 @@ test(
       );
       assert.equal(
         await NumberSequenceModel.countDocuments({ key: 'invoice', financialYear: '2026-27' }),
+        1,
+      );
+      assert.equal(
+        await EmailOutboxModel.countDocuments({ template: 'plan_invoice_payment_instructions' }),
         1,
       );
 
