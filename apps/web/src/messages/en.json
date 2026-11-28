@@ -648,7 +648,11 @@
       "requestEmptyTitle": "No top-up requests",
       "requestEmptyBody": "Partner funding requests will appear here when submitted.",
       "privateProof": "private",
-      "noProof": "No proof attached"
+      "noProof": "No proof attached",
+      "downloadPrivateProof": "Download private proof",
+      "downloadingProof": "Downloading proof…",
+      "proofDownloadFailed": "Could not retrieve the private proof. Try again.",
+      "unsupportedProofType": "This proof file type cannot be downloaded."
     },
     "partners": {
       "title": "Partners",

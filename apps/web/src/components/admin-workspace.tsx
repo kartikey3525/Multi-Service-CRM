@@ -7,6 +7,7 @@ import { Money } from '@franchise-crm/shared';
 import { OrderDetailPanel } from './order-detail';
 import { DashboardMetrics, MetricCard } from './dashboard-primitives';
 import messages from '../messages/en.json';
+import { isDemoMode } from '../lib/demo-mode';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type PageData = { items: Row[]; total?: number };
@@ -2248,11 +2249,16 @@ function WorkspaceTable({
   onPayoutPaid: (row: Row) => void;
   permissions: string[];
 }) {
+  const [demoMode, setDemoMode] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [topupStatus, setTopupStatus] = useState('all');
   const [selectedTopup, setSelectedTopup] = useState<{ topup: Row; history: Row[] }>();
   const [topupDetailLoading, setTopupDetailLoading] = useState(false);
   const [topupDetailError, setTopupDetailError] = useState('');
+  const [proofDownloading, setProofDownloading] = useState(false);
+  const [proofDownloadError, setProofDownloadError] = useState('');
+
+  useEffect(() => setDemoMode(isDemoMode()), []);
 
   async function openTopup(row: Row) {
     const id = String(row.id ?? row._id ?? '');
@@ -2267,6 +2273,37 @@ function WorkspaceTable({
       );
     } finally {
       setTopupDetailLoading(false);
+    }
+  }
+
+  async function downloadTopupProof(row: Row) {
+    const id = String(row.id ?? row._id ?? '');
+    setProofDownloading(true);
+    setProofDownloadError('');
+    try {
+      const blob = await apiDownload(`/v1/admin/wallet/topups/${id}/proof`);
+      const extensions: Record<string, string> = {
+        'application/pdf': 'pdf',
+        'image/jpeg': 'jpg',
+        'image/png': 'png',
+      };
+      const extension = extensions[blob.type];
+      if (!extension) throw new Error(messages.admin.wallet.unsupportedProofType);
+
+      const objectUrl = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = `wallet-topup-proof.${extension}`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+    } catch (cause) {
+      setProofDownloadError(
+        cause instanceof Error ? cause.message : messages.admin.wallet.proofDownloadFailed,
+      );
+    } finally {
+      setProofDownloading(false);
     }
   }
   if (view === 'services')
@@ -2508,9 +2545,18 @@ function WorkspaceTable({
                       <td>{money(row.amountPaise)}</td>
                       <td>{date(row.paymentDate ?? row.createdAt)}</td>
                       <td>
-                        {row.proofName
-                          ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
-                          : messages.admin.wallet.noProof}
+                        {row.proofName || row.proof ? (
+                          <span>
+                            {String(
+                              row.proofName ??
+                                (row.proof as { contentType?: string }).contentType ??
+                                messages.admin.wallet.proof,
+                            )}{' '}
+                            · {messages.admin.wallet.privateProof}
+                          </span>
+                        ) : (
+                          messages.admin.wallet.noProof
+                        )}
                       </td>
                       <td>
                         <span className={`status-badge ${String(row.status)}`}>
@@ -2624,11 +2670,9 @@ function WorkspaceTable({
               <div>
                 <dt>Proof</dt>
                 <dd>
-                  {String(
-                    (selectedTopup.topup.proof as { contentType?: string } | undefined)
-                      ?.contentType ?? 'No proof attached',
-                  )}{' '}
-                  · private
+                  {(selectedTopup.topup.proof as { contentType?: string } | undefined)?.contentType
+                    ? `${String((selectedTopup.topup.proof as { contentType: string }).contentType)} · ${messages.admin.wallet.privateProof}`
+                    : messages.admin.wallet.noProof}
                 </dd>
               </div>
               {selectedTopup.topup.rejectionReason ? (
@@ -2653,6 +2697,28 @@ function WorkspaceTable({
                 {messages.admin.wallet.requestSubmitted} · {date(selectedTopup.topup.createdAt)}
               </p>
             )}
+            {!demoMode &&
+            (selectedTopup.topup.proof as { contentType?: string; sizeBytes?: number } | undefined)
+              ?.contentType ? (
+              <div className="topup-proof-download">
+                <button
+                  className="button secondary"
+                  disabled={proofDownloading}
+                  aria-busy={proofDownloading}
+                  onClick={() => void downloadTopupProof(selectedTopup.topup)}
+                >
+                  {messages.admin.wallet.downloadPrivateProof}
+                </button>
+                {proofDownloading ? (
+                  <p role="status">{messages.admin.wallet.downloadingProof}</p>
+                ) : null}
+                {proofDownloadError ? (
+                  <p className="error" role="alert">
+                    {proofDownloadError}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             {selectedTopup.topup.status === 'pending' &&
             permissions.includes('wallet.topup_approve') ? (
               <div className="actions topup-detail-actions">

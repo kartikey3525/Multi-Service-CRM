@@ -234,3 +234,19 @@ Verification on 2026-11-28:
 - No full accessibility audit or manual browser inspection was performed. Playwright’s accessible-name and landmark assertions are limited checks, not a full accessibility audit.
 
 M4-06 owner review and Gate B remain pending. The partner wallet statement is deliberately unavailable in live API mode until ledger read access has received owner line-by-line review; the finance/admin ledger UI is still not switched to the live API.
+
+## M4-08 finance top-up private proof download (2026-11-28)
+
+Preconditions verified: branch `frontend-demo` was clean at M4-07 commit `bc7074f`; M4-08 was the next unchecked B4 task. Gate B remains unreviewed because the M4-06 owner line-by-line ledger review is pending. The nine development Compose services were running; all eight services with health checks were healthy, while Mongo Express has no health check. A read-only Mongo query confirmed `202611290017-topup-approval-ledger.js` in `crm.migration_changelog` and zero wallet, top-up, and immutable-ledger records. Local data and named volumes were not changed. The M4-08 gap, scope, acceptance criteria, and assumptions are recorded as agent-proposed, pending owner confirmation in `QUESTIONS.md` item 38.
+
+The live finance top-up detail panel now offers a private proof download only when proof metadata is present. It uses the existing authenticated `/v1/admin/wallet/topups/:id/proof` endpoint, downloads through a temporary object URL with a generic MIME-derived filename, and revokes that URL. The existing API checks finance permission and writes the immutable proof-view audit record. Live queue rows now show API-returned proof MIME metadata instead of incorrectly displaying “No proof attached”; requests without a proof show that empty state and no download control. Retrieval failures are announced inline. No API, repository, migration, storage, approval/rejection, wallet, ledger, or commission behavior changed.
+
+Verification on 2026-11-28:
+
+- Test-first Playwright initially failed because the detail panel had no proof-download control. Final `pnpm exec playwright test e2e/admin-topup-proof-live.spec.ts e2e/wallet-topup-review.spec.ts --workers=1` passed 5/5 for authenticated private download, retrieval failure, missing-proof state, demo-mode separation, and the existing finance review flow. The download/detail interaction also checked no horizontal overflow at 375px.
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build` passed. Shared tests passed 27/27, API unit tests passed 51 with 7 Mongo-only tests skipped in the default unit run, and web tests passed 40/40; workspace builds completed.
+- `pnpm exec playwright test e2e/ui-route-audit.spec.ts --workers=1` passed 3/3. The route sweep checked 375, 768, 1280, and 1728px layouts, landmarks, control names, overflow, and browser console/page errors.
+- Read-only `docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml ps` confirmed the existing stack. HTTP checks returned 200 for `http://localhost/`, `http://localhost/api/health`, `http://localhost:8025/`, and `http://localhost:8081/`. No rebuild, migration, Mongo integration suite, or authorization probe was run; this task changed only web behavior, and the authorization probe appends immutable audit data.
+- The premium UI strict static audit was run to `/tmp/m4-08-frontend-audit.json`; it exited 2 with 74 repository-wide findings (60 violations and 14 unresolved). Findings include existing native select/date and form conventions in multiple untouched workflows, including other sections of `admin-workspace.tsx`; the M4-08 proof action itself was not flagged. No full assistive-technology audit or separate manual browser inspection was performed; browser checks used Playwright.
+
+No ledger or commission source was changed. M4-06 owner review and Gate B remain pending; M4-09 or later work must not cross Gate B without that review and owner approval.

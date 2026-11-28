@@ -50,6 +50,7 @@ test('finance filters the top-up queue, reviews request history, and confirms ap
   await expect(detail.getByRole('heading', { name: 'BANK-901' })).toBeVisible();
   await expect(detail.getByText('Kapoor Business Services')).toBeVisible();
   await expect(detail.getByText('Request submitted', { exact: true })).toBeVisible();
+  await expect(detail.getByRole('button', { name: 'Download private proof' })).toHaveCount(0);
 
   await detail.getByRole('button', { name: 'Approve top-up' }).click();
   const confirmation = page.getByRole('dialog', { name: 'Confirm top-up approval' });

@@ -13,7 +13,7 @@
 - Dashboard metrics and recent-activity sections use `apps/web/src/components/dashboard-primitives.tsx`.
 - Lists use semantic tables with a contained horizontal scroll region. Summary links go to the workflow named by the card.
 - Finance review tables expose a status filter and a separate detail panel. Money-moving actions open a labelled confirmation dialog that names the partner, amount, and ledger effect; rejection requires a visible reason field.
-- Top-up detail shows partner, reference, payment date, private proof metadata, status, and audit history before approval. A replay must show the already-recorded result rather than invite a second credit.
+- Top-up detail shows partner, reference, payment date, private proof metadata, status, and audit history before approval. In live mode, finance retrieves attached proof only through the authenticated, audited API endpoint; never expose a public URL or storage key. Missing proofs have no download action, and retrieval errors remain inline. A replay must show the already-recorded result rather than invite a second credit.
 - Every asynchronous screen exposes loading, empty, success, and error states appropriate to its actions. Retry appears only when the operation is safe to repeat.
 
 ## Data and language
