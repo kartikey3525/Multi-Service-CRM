@@ -330,6 +330,78 @@ export const BillingPlanCatalogItemSchema = z
   });
 export type BillingPlanCatalogItem = z.infer<typeof BillingPlanCatalogItemSchema>;
 
+const planKey = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9_-]{1,79}$/, 'Plan key must be 2–80 lowercase letters, digits, _ or -.');
+const planName = z.string().trim().min(1).max(120);
+const planPriceBand = {
+  priceMinPaise: paise.nonnegative(),
+  priceMaxPaise: paise.nonnegative(),
+};
+
+export const PlanManagementInputSchema = z
+  .object({
+    key: planKey,
+    name: planName,
+    tier: BillingPlanTierSchema,
+    ...planPriceBand,
+    idQuota: paise.nonnegative().nullable(),
+    gstRateBp: paise.nonnegative(),
+    features: z.record(z.string(), z.unknown()),
+    active: z.boolean().default(true),
+  })
+  .strict()
+  .refine((plan) => plan.priceMaxPaise >= plan.priceMinPaise, {
+    message: 'Plan price maximum cannot be below its minimum.',
+    path: ['priceMaxPaise'],
+  });
+export type PlanManagementInput = z.infer<typeof PlanManagementInputSchema>;
+
+export const PlanManagementPatchSchema = z
+  .object({
+    key: planKey.optional(),
+    name: planName.optional(),
+    tier: BillingPlanTierSchema.optional(),
+    priceMinPaise: paise.nonnegative().optional(),
+    priceMaxPaise: paise.nonnegative().optional(),
+    idQuota: paise.nonnegative().nullable().optional(),
+    gstRateBp: paise.nonnegative().optional(),
+    features: z.record(z.string(), z.unknown()).optional(),
+    active: z.boolean().optional(),
+  })
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, {
+    message: 'At least one plan field is required.',
+  })
+  .refine(
+    (patch) =>
+      patch.priceMinPaise === undefined ||
+      patch.priceMaxPaise === undefined ||
+      patch.priceMaxPaise >= patch.priceMinPaise,
+    { message: 'Plan price maximum cannot be below its minimum.', path: ['priceMaxPaise'] },
+  );
+export type PlanManagementPatch = z.infer<typeof PlanManagementPatchSchema>;
+
+export const PlanManagementRecordSchema = z
+  .object({
+    _id: id,
+    key: z.string().min(2).max(80),
+    name: planName,
+    tier: BillingPlanTierSchema,
+    ...planPriceBand,
+    idQuota: paise.nonnegative().nullable(),
+    gstRateBp: paise.nonnegative(),
+    features: z.record(z.string(), z.unknown()),
+    active: z.boolean(),
+  })
+  .strict()
+  .refine((plan) => plan.priceMaxPaise >= plan.priceMinPaise, {
+    message: 'Plan price maximum cannot be below its minimum.',
+  });
+export type PlanManagementRecord = z.infer<typeof PlanManagementRecordSchema>;
+
 export const PlanQuoteInputSchema = z.object({ amountPaise: paise.nonnegative() }).strict();
 export type PlanQuoteInput = z.infer<typeof PlanQuoteInputSchema>;
 

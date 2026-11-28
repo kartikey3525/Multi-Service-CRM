@@ -7,6 +7,7 @@ import {
   Inject,
   NotFoundException,
   Param,
+  Patch,
   Post,
   Query,
   Req,
@@ -20,6 +21,7 @@ import { InvoiceRepository } from './invoice.repository';
 import { PaymentService } from './payment.service';
 import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 import { PlanQuoteService } from './plan-quote.service';
+import { PlanManagementService } from './plan-management.service';
 
 type BillingRequest = Request & { actor?: Actor };
 
@@ -117,5 +119,35 @@ export class AdminBillingController {
   ) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.payments.recordPlanInvoicePayment(request.actor, request, invoiceId, body);
+  }
+}
+
+@Controller('v1/admin/billing/plans')
+export class AdminPlanController {
+  constructor(@Inject(PlanManagementService) private readonly plans: PlanManagementService) {}
+
+  @Get()
+  @RequirePermission(Permission.plansManage, 'admin')
+  async listPlans(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.plans.list(request.actor);
+  }
+
+  @Post()
+  @RequirePermission(Permission.plansManage, 'admin')
+  async createPlan(@Body() body: unknown, @Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.plans.create(request.actor, request, body);
+  }
+
+  @Patch(':planId')
+  @RequirePermission(Permission.plansManage, 'admin')
+  async updatePlan(
+    @Param('planId') planId: string,
+    @Body() body: unknown,
+    @Req() request: BillingRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.plans.update(request.actor, request, planId, body);
   }
 }
