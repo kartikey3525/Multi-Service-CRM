@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { DashboardMetrics, DashboardSection, MetricCard } from './dashboard-primitives';
 import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
+import { isDemoMode } from '../lib/demo-mode';
 import messages from '../messages/en.json';
 import {
   Money,
@@ -49,7 +50,7 @@ const viewConfig: Record<string, { title: string; description: string; endpoint?
   },
   wallet: {
     title: 'Wallet and statements',
-    description: 'Review available funds, request a top-up, and inspect the immutable ledger.',
+    description: 'Review available funds, request a top-up, and track finance decisions.',
   },
   commissions: {
     title: 'Commissions',
@@ -96,6 +97,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   }>();
   const [services, setServices] = useState<ServiceRecord[]>([]);
   const [wallet, setWallet] = useState<WalletRecord>();
+  const [demoMode, setDemoMode] = useState(false);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [ledger, setLedger] = useState<Row[]>([]);
   const [topups, setTopups] = useState<Row[]>([]);
@@ -154,15 +156,20 @@ export function PartnerWorkspace({ view }: { view: string }) {
         const balance = await apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet');
         setWallet(balance.wallet);
       } else if (view === 'wallet') {
-        const [balance, entries, requests] = await Promise.all([
+        const [balance, requests] = await Promise.all([
           apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet'),
-          apiGet<Rows>('/v1/partner/wallet/ledger'),
           apiGet<Rows>('/v1/partner/wallet/topups'),
         ]);
         setWallet(balance.wallet);
-        setRows(entries.items);
-        setLedger(entries.items);
         setTopups(requests.items);
+        if (isDemoMode()) {
+          const entries = await apiGet<Rows>('/v1/partner/wallet/ledger');
+          setRows(entries.items);
+          setLedger(entries.items);
+        } else {
+          setRows([]);
+          setLedger([]);
+        }
       } else if (view === 'team') {
         const [network, members] = await Promise.all([
           apiGet<{
@@ -205,6 +212,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   }, [config, view]);
 
   useEffect(() => {
+    setDemoMode(isDemoMode());
     void refresh();
   }, [refresh]);
 
@@ -753,17 +761,23 @@ export function PartnerWorkspace({ view }: { view: string }) {
               </section>
               <section className="card">
                 <h2>{messages.partner.wallet.walletStatement}</h2>
-                <GenericTable
-                  rows={ledger}
-                  columns={[
-                    'createdAt',
-                    'type',
-                    'description',
-                    'amountPaise',
-                    'balanceAfterPaise',
-                    'referenceId',
-                  ]}
-                />
+                {demoMode ? (
+                  <GenericTable
+                    rows={ledger}
+                    columns={[
+                      'createdAt',
+                      'type',
+                      'description',
+                      'amountPaise',
+                      'balanceAfterPaise',
+                      'referenceId',
+                    ]}
+                  />
+                ) : (
+                  <p className="muted" role="status">
+                    {messages.partner.wallet.statementUnavailable}
+                  </p>
+                )}
               </section>
             </>
           ) : null}

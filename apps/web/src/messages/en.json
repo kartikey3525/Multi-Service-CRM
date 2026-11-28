@@ -948,6 +948,7 @@
       "requestsTitle": "Top-up requests",
       "requestsEmpty": "No top-up requests yet. Submitted requests appear here for review.",
       "privateProof": "private",
+      "statementUnavailable": "Wallet statement is currently unavailable. Your balance and top-up history remain available above.",
       "walletStatement": "Wallet statement"
     }
   },

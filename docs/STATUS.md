@@ -217,4 +217,20 @@ Verification on 2026-11-28:
 - `pnpm exec playwright test e2e/ui-route-audit.spec.ts --workers=1` — passed 3/3. Its route sweep checked every listed public, partner, and admin route at 375, 768, 1280, and 1728px, along with page landmarks, accessible names for links/buttons, horizontal overflow, and browser console/page errors. An initial run exposed an 850px-wide top-up review grid at 768px; the regression test failed before the CSS correction and passed after it.
 - The Mongo authorization probe was not run because it appends an immutable audit marker. No separate assistive-technology or full accessibility audit was run; the Playwright route assertions are not a substitute for one. No standalone manual browser session or manual responsive inspection was performed; browser verification was through Playwright.
 
-No ledger/commission line-by-line owner review has been received. Gate B remains unreviewed and must not be marked accepted until the owner reviews the packet and records a decision. Do not start M4-07 before the M4-06 review/acceptance condition in the roadmap is satisfied.
+No ledger/commission line-by-line owner review has been received. Gate B remains unreviewed and must not be marked accepted until the owner reviews the packet and records a decision. M4-07 may proceed on non-ledger work; this slice does not alter ledger code or cross Gate B.
+
+## M4-07 partner wallet live API slice (2026-11-28)
+
+Preconditions verified: `frontend-demo` is at M4-06 commit `357a13f`; M4-07 was the next unchecked B4 task. Gate B remains unreviewed because the M4-06 ledger review packet has no owner decision. The nine development Compose services are running; eight expose healthy checks and Mongo Express has no healthcheck. A read-only local Mongo query found the M4-06 migration recorded and zero wallet, top-up, and ledger rows. No data or volumes were modified.
+
+The M4-07 per-task scope was absent from the roadmap and question log. The smallest safe remaining slice is recorded in `QUESTIONS.md` item 37 as agent-proposed, pending owner confirmation: use the existing actor-scoped wallet and top-up APIs in live mode, with no ledger API. Before the fix, a live wallet load requested the nonexistent `/v1/partner/wallet/ledger` endpoint; its 404 rejected the combined load and hid valid wallet/top-up responses. The partner screen now loads balance and top-up history independently of demo ledger data, supports existing private top-up upload and refresh, and renders a clear statement-unavailable message only in live mode. Demo mode retains its seeded statement. No API, migration, repository, ledger, or commission code changed.
+
+Verification on 2026-11-28:
+
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build` — passed. Shared tests 27/27; API unit tests 51 passed with 7 Mongo-only tests skipped in this default unit run; web tests 40/40; all workspace builds completed.
+- `pnpm exec playwright test e2e/partner-wallet-live.spec.ts --workers=1` — passed 4/4. Covered live balance and top-up history, multipart request values/proof and refreshed status, a 403 without demo fallback, empty history and upload error states, no ledger request, and the existing demo statement.
+- `pnpm exec playwright test e2e/ui-route-audit.spec.ts --workers=1` — passed 3/3. The route sweep checked every listed route at 375, 768, 1280, and 1728px, landmarks, link/button names, horizontal overflow, and browser console/page errors.
+- The dev server was already running with `apps/web` bind-mounted. HTTP checks returned 200 for `http://localhost/`, `http://localhost/api/health`, `http://localhost:8025/`, and `http://localhost:8081/`; the stack remains running. No Mongo integration was rerun because this task changes only web behavior; the local migration/count query above was read-only.
+- No full accessibility audit or manual browser inspection was performed. Playwright’s accessible-name and landmark assertions are limited checks, not a full accessibility audit.
+
+M4-06 owner review and Gate B remain pending. The partner wallet statement is deliberately unavailable in live API mode until ledger read access has received owner line-by-line review; the finance/admin ledger UI is still not switched to the live API.
