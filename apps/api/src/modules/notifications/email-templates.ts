@@ -56,5 +56,27 @@ export function renderEmail(
       ].join('\n'),
     };
   }
+  if (template === 'partner_welcome') {
+    const partnerName = requiredText(variables, 'partnerName');
+    const loginUrl = requiredText(variables, 'loginUrl');
+    const parsedLoginUrl = new URL(loginUrl);
+    if (
+      !['http:', 'https:'].includes(parsedLoginUrl.protocol) ||
+      parsedLoginUrl.pathname !== '/login'
+    )
+      throw new Error('Partner welcome login URL is invalid.');
+    return {
+      subject: 'Your Service Network partner account is active',
+      text: [
+        `Hello ${partnerName},`,
+        '',
+        'Your Service Network partner account is now active.',
+        'Use the invitation email sent during application approval to set your password, then sign in:',
+        loginUrl,
+        '',
+        'If you need help accessing your account, contact your franchise administrator.',
+      ].join('\n'),
+    };
+  }
   throw new Error(`Unsupported email template: ${template}`);
 }

@@ -1,0 +1,34 @@
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { Permission } from '@franchise-crm/shared';
+import type { ClientSession } from 'mongoose';
+import type { Actor } from '../../common/actor';
+import { EmailOutboxModel } from '../identity/models';
+
+/** Repository for global system email queue records, which are not partner-owned data. */
+@Injectable()
+export class EmailOutboxRepository {
+  queuePartnerWelcome(
+    actor: Actor,
+    input: { to: string; partnerName: string; loginUrl: string },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.paymentsRecord))
+      throw new ForbiddenException(
+        'Payment recording permission is required to queue activation email.',
+      );
+
+    return EmailOutboxModel.create(
+      [
+        {
+          to: input.to,
+          template: 'partner_welcome',
+          variables: { partnerName: input.partnerName, loginUrl: input.loginUrl },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+        },
+      ],
+      { session },
+    );
+  }
+}

@@ -31,6 +31,7 @@ test(
       { PermissionGuard },
       { SessionService },
       { PartnersRepository },
+      { EmailOutboxRepository },
       { AuditModel, EmailOutboxModel, RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
       {
@@ -53,6 +54,7 @@ test(
       import('../src/modules/identity/permission.guard'),
       import('../src/modules/identity/session.service'),
       import('../src/modules/partners/partners.repository'),
+      import('../src/modules/notifications/email-outbox.repository'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/billing/models'),
@@ -211,6 +213,7 @@ test(
           PaymentInstructionsRepository,
           PaymentInstructionsService,
           PaymentService,
+          EmailOutboxRepository,
           InvoiceLifecycleService,
           AuditService,
           PartnersRepository,
@@ -642,6 +645,20 @@ test(
         }),
         1,
       );
+      const welcomeEmails = await EmailOutboxModel.find({
+        template: 'partner_welcome',
+        to: activatedPartner?.email,
+      }).lean();
+      assert.equal(welcomeEmails.length, 1);
+      const welcomeVariables =
+        welcomeEmails[0]?.variables instanceof Map
+          ? Object.fromEntries(welcomeEmails[0].variables)
+          : welcomeEmails[0]?.variables;
+      assert.equal(welcomeVariables?.partnerName, activatedPartner?.businessName);
+      assert.equal(
+        welcomeVariables?.loginUrl,
+        new URL('/login', process.env.APP_BASE_URL ?? 'http://localhost').toString(),
+      );
       await request(http)
         .post(`/api/v1/admin/billing/invoices/${String(activationInvoice._id)}/payments`)
         .set('x-test-session', financeSession)
@@ -658,6 +675,13 @@ test(
           action: 'partner.activated',
           entity: 'partners',
           entityId: String(activationPartnerId),
+        }),
+        1,
+      );
+      assert.equal(
+        await EmailOutboxModel.countDocuments({
+          template: 'partner_welcome',
+          to: activatedPartner?.email,
         }),
         1,
       );
@@ -695,6 +719,7 @@ test(
           paidAt: now.toISOString(),
         })
         .expect(409);
+      assert.equal(await EmailOutboxModel.countDocuments({ template: 'partner_welcome' }), 1);
       assert.equal((await InvoiceModel.findById(suspendedInvoice._id).lean())?.status, 'issued');
       assert.equal(await PaymentModel.countDocuments({ invoiceId: suspendedInvoice._id }), 0);
       assert.equal(

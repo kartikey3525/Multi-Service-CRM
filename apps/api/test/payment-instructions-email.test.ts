@@ -34,3 +34,15 @@ test('plan invoice payment email rejects invalid paise rather than formatting a 
     }),
   );
 });
+
+test('partner welcome email provides the partner name and sign-in link without credentials', () => {
+  const email = renderEmail('partner_welcome', {
+    partnerName: 'Asha Services',
+    loginUrl: 'https://crm.example.test/login',
+  });
+  assert.equal(email.subject, 'Your Service Network partner account is active');
+  assert.match(email.text, /Asha Services/);
+  assert.match(email.text, /https:\/\/crm\.example\.test\/login/);
+  assert.match(email.text, /set your password|password reset/i);
+  assert.doesNotMatch(email.text, /password:|temporary password|token=/i);
+});

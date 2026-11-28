@@ -12,6 +12,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
+import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 import { PartnersRepository } from '../partners/partners.repository';
 import { InvoiceRepository } from './invoice.repository';
 
@@ -45,6 +46,7 @@ export class PaymentService {
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
+    @Inject(EmailOutboxRepository) private readonly emailOutbox: EmailOutboxRepository,
   ) {}
 
   async recordPlanInvoicePayment(actor: Actor, request: Request, invoiceId: string, body: unknown) {
@@ -128,6 +130,21 @@ export class PaymentService {
           session,
         );
         if (activation.activated) {
+          const contact = await this.partners.findActivationEmailContact(
+            actor,
+            invoice.partnerId,
+            session,
+          );
+          if (!contact) throw new NotFoundException('Activated partner contact was not found.');
+          const loginUrl = new URL(
+            '/login',
+            process.env.APP_BASE_URL ?? 'http://localhost',
+          ).toString();
+          await this.emailOutbox.queuePartnerWelcome(
+            actor,
+            { to: contact.email, partnerName: contact.businessName, loginUrl },
+            session,
+          );
           await this.audit.record(
             request,
             {

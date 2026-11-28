@@ -33,6 +33,18 @@ export class PartnersRepository {
       .lean();
   }
 
+  async findActivationEmailContact(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    this.requireAdminBypass(actor, Permission.paymentsRecord);
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('email businessName')
+      .session(session)
+      .lean();
+  }
+
   countPartners(actor: Actor, filter: Filter, permission = 'partners.read') {
     this.requireRead(actor, permission);
     return PartnerModel.countDocuments(scopeToActor(actor, filter, 'parentId'));

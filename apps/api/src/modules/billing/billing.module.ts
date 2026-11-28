@@ -17,6 +17,7 @@ import { PlanApplicationInvoiceService } from './application-invoice.service';
 import { PlanManagementService } from './plan-management.service';
 import { PaymentInstructionsRepository } from './payment-instructions.repository';
 import { PaymentInstructionsService } from './payment-instructions.service';
+import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule],
@@ -37,6 +38,7 @@ import { PaymentInstructionsService } from './payment-instructions.service';
     InvoiceNumberService,
     InvoiceLifecycleService,
     PaymentService,
+    EmailOutboxRepository,
   ],
   exports: [InvoiceNumberService, PlanApplicationInvoiceService],
 })

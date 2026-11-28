@@ -4,7 +4,7 @@ import { ForbiddenException } from '@nestjs/common';
 import { PaymentService } from '../src/modules/billing/payment.service';
 
 test('payment recording rejects partners and admins without payments.record before database access', async () => {
-  const service = new PaymentService({} as never, {} as never, {} as never);
+  const service = new PaymentService({} as never, {} as never, {} as never, {} as never);
   const request = {} as never;
   const invoiceId = '6a33b6b6b6b6b6b6b6b6b6b6';
   for (const actor of [
