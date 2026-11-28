@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { PageHeading } from './app-shell';
+import { DashboardMetrics, DashboardSection, MetricCard } from './dashboard-primitives';
 import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
 import messages from '../messages/en.json';
 import {
@@ -95,6 +96,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   }>();
   const [services, setServices] = useState<ServiceRecord[]>([]);
   const [wallet, setWallet] = useState<WalletRecord>();
+  const [dashboardLoading, setDashboardLoading] = useState(true);
   const [ledger, setLedger] = useState<Row[]>([]);
   const [topups, setTopups] = useState<Row[]>([]);
   const [payoutRows, setPayoutRows] = useState<Row[]>([]);
@@ -121,6 +123,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
 
   const refresh = useCallback(async () => {
     setError('');
+    if (view === 'dashboard') setDashboardLoading(true);
     if (view === 'customers') setCustomerLoading(true);
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'team') setTeamLoading(true);
@@ -193,6 +196,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
     } finally {
+      if (view === 'dashboard') setDashboardLoading(false);
       if (view === 'customers') setCustomerLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'team') setTeamLoading(false);
@@ -525,54 +529,56 @@ export function PartnerWorkspace({ view }: { view: string }) {
           <PageHeading
             eyebrow="Partner workspace"
             title={`Welcome back${user?.name ? `, ${user.name.split(' ')[0]}` : ''}`}
-            description="Your service desk at a glance. Pick up where you left off with customers and orders."
+            description={messages.partner.dashboard.description}
             breadcrumb={['Partner', 'Home']}
           />
           {error ? (
             <div className="error" role="alert">
               <span>{error}</span>{' '}
               <button className="text-button" onClick={() => void refresh()}>
-                Try again
+                {messages.partner.dashboard.retry}
               </button>
             </div>
           ) : null}
-          <section className="partner-summary-grid">
-            <article className="card">
-              <span>Available wallet</span>
-              <strong>{money(wallet?.balancePaise)}</strong>
-              <small>{user?.partner?.businessName ?? 'Partner account'}</small>
-            </article>
-            <article className="card">
-              <span>Orders</span>
-              <strong>
-                {String(ledger.find((item) => item.metric === 'Orders')?.value ?? '—')}
-              </strong>
-              <small>Across your authorized network</small>
-            </article>
-            <article className="card">
-              <span>Open support</span>
-              <strong>
-                {String(ledger.find((item) => item.metric === 'Open tickets')?.value ?? '—')}
-              </strong>
-              <small>Requests needing follow-up</small>
-            </article>
-          </section>
-          <section className="card">
-            <div className="section-heading">
-              <div>
-                <h2>Recent orders</h2>
-                <p>Latest requests in your network.</p>
-              </div>
-              <a className="text-button" href="/partner/orders">
-                All orders →
-              </a>
+          <DashboardMetrics
+            label={messages.partner.dashboard.snapshot}
+            columns={3}
+            loadingLabel={messages.partner.dashboard.loading}
+            loading={dashboardLoading}
+          >
+            <div className="partner-summary-grid">
+              <MetricCard
+                label={messages.partner.dashboard.availableWallet}
+                value={money(wallet?.balancePaise)}
+                detail={user?.partner?.businessName ?? messages.partner.dashboard.partnerAccount}
+                href="/partner/wallet"
+              />
+              <MetricCard
+                label={messages.partner.dashboard.orders}
+                value={String(ledger.find((item) => item.metric === 'Orders')?.value ?? '—')}
+                detail={messages.partner.dashboard.orderDetail}
+                href="/partner/orders"
+              />
+              <MetricCard
+                label={messages.partner.dashboard.openSupport}
+                value={String(ledger.find((item) => item.metric === 'Open tickets')?.value ?? '—')}
+                detail={messages.partner.dashboard.supportDetail}
+                href="/partner/support"
+              />
             </div>
+          </DashboardMetrics>
+          <DashboardSection
+            title={messages.partner.dashboard.recentOrders}
+            description={messages.partner.dashboard.recentOrdersDescription}
+            href="/partner/orders"
+            action={messages.partner.dashboard.allOrders}
+          >
             {rows.length === 0 && !error ? (
               <div className="empty-state">
-                <strong>No recent orders yet</strong>
-                <p>Start with a service request when you are ready.</p>
+                <strong>{messages.partner.dashboard.noOrders}</strong>
+                <p>{messages.partner.dashboard.noOrdersDescription}</p>
                 <a className="button" href="/partner/services">
-                  Browse services
+                  {messages.partner.dashboard.browseServices}
                 </a>
               </div>
             ) : null}
@@ -580,7 +586,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
               rows={rows}
               columns={['orderNumber', 'customerName', 'status', 'totalPaise', 'updatedAt']}
             />
-          </section>
+          </DashboardSection>
           <div className="partner-quick-links">
             {[
               ['/partner/orders/new', 'Place an order'],

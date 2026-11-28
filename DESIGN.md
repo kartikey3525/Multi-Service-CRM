@@ -1,0 +1,25 @@
+# Service Network UI design context
+
+## Product feel
+
+Service Network is a practical franchise operations workspace for Indian service businesses. The interface should feel calm, dependable, and easy to scan during daily work. Use the existing forest-green brand, soft neutral surfaces, and restrained warm accent already defined in `apps/web/src/app/globals.css`; that stylesheet is the runtime source of truth.
+
+## Visual rules
+
+- Use clear page titles, short supporting copy, and breadcrumbs in authenticated workspaces.
+- Reserve large type for page titles and key numbers. Use compact uppercase labels only for eyebrow text and table headings.
+- Prefer a clear page grid, aligned cards, and compact but comfortable rows over oversized empty cards.
+- Use green for primary actions and positive states, amber for attention, and red for errors. Never rely on color alone for status.
+- Make summary cards navigable only when they lead to the matching workflow. Show a visible keyboard focus ring and a subtle hover affordance.
+- Keep portal navigation in a dedicated header row, with utility actions separate from menu triggers. Only one dropdown should remain open.
+
+## Interaction and accessibility
+
+- Keep loading, empty, success, and error feedback inside the page context. Errors include a retry action when retry is safe.
+- Use semantic landmarks, named regions, visible form labels, button names, and `aria-current` for active navigation.
+- Check narrow screens first. Cards stack before content becomes cramped; wide tables scroll within their own container.
+- Use India locale and INR for displayed money. Store and calculate money as integer paise.
+
+## Shared implementation
+
+`apps/web/src/components/dashboard-primitives.tsx` owns shared dashboard metrics and section patterns. Extend established primitives before adding a one-off card or summary region. `docs/DESIGN_SYSTEM.md` documents the concrete tokens and component usage.

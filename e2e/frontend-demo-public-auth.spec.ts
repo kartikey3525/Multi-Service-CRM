@@ -1363,3 +1363,34 @@ test('A12 admins edit learning, publish marketing and announcements, and partner
   await page.goto('/partner/notices');
   await expect(page.getByText('A12 Partner Notice')).toBeVisible();
 });
+
+test('partner and admin dashboards expose shared, responsive summary regions', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem(
+      'franchise-crm-demo-user',
+      location.pathname.startsWith('/admin')
+        ? '64a100000000000000000001'
+        : '64a100000000000000000002',
+    );
+  });
+
+  for (const [path, regionName, expectedLinks] of [
+    ['/partner', 'Partner account snapshot', ['/partner/orders', '/partner/wallet']],
+    ['/admin', 'Operations snapshot', ['/admin/orders', '/admin/partners']],
+  ] as const) {
+    await page.goto(path);
+    const summary = page.getByRole('region', { name: regionName });
+    await expect(summary).toBeVisible();
+    for (const width of [375, 768, 1280, 1728]) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+        `${path} should not overflow at ${width}px`,
+      ).toBe(true);
+      for (const href of expectedLinks)
+        await expect(summary.locator(`a[href="${href}"]`)).toBeVisible();
+    }
+  }
+});

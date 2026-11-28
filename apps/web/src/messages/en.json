@@ -214,6 +214,23 @@
     "disableTwoFactor": "Disable authenticator"
   },
   "admin": {
+    "dashboard": {
+      "snapshot": "Operations snapshot",
+      "retry": "Try again",
+      "title": "Operations at a glance",
+      "description": "A live snapshot of the franchise network and work that needs attention.",
+      "networkPartners": "Network partners",
+      "networkPartnersDetail": "Across three tiers",
+      "applications": "Applications",
+      "applicationsDetail": "Submitted for review",
+      "orders": "Orders",
+      "ordersDetail": "Across all service lines",
+      "topups": "Top-ups awaiting review",
+      "topupsDetail": "Finance queue",
+      "tickets": "Open support tickets",
+      "ticketsDetail": "Partner care queue",
+      "loading": "Loading operations summary…"
+    },
     "content": {
       "title": "Learning and marketing content",
       "description": "Maintain partner lessons, approved outreach downloads, and partner announcements.",
@@ -626,6 +643,25 @@
   },
   "partner": {
     "welcome": "Partner workspace",
+    "dashboard": {
+      "snapshot": "Partner account snapshot",
+      "retry": "Try again",
+      "title": "Your service desk at a glance",
+      "description": "Pick up where you left off with customers and orders.",
+      "loading": "Loading partner summary…",
+      "availableWallet": "Available wallet",
+      "partnerAccount": "Partner account",
+      "orders": "Orders",
+      "orderDetail": "Across your authorized network",
+      "openSupport": "Open support",
+      "supportDetail": "Requests needing follow-up",
+      "recentOrders": "Recent orders",
+      "recentOrdersDescription": "Latest requests in your network.",
+      "allOrders": "All orders",
+      "noOrders": "No recent orders yet",
+      "noOrdersDescription": "Start with a service request when you are ready.",
+      "browseServices": "Browse services"
+    },
     "network": {
       "title": "Partner network",
       "description": "Review your authorized downline and its order activity.",
@@ -1312,6 +1348,9 @@
       "honey": "Leave this field blank",
       "invalidPage": "This enquiry page is unavailable.",
       "loading": "Loading enquiry page…",
+      "errorTitle": "Enquiry page unavailable",
+      "errorDescription": "This partner enquiry link may have expired or been unpublished.",
+      "retry": "Try loading this page again",
       "success": "Thanks. Your enquiry has been sent to the local demo partner.",
       "error": "Could not submit this enquiry.",
       "privacy": "Share only the details needed for this enquiry. Your permission is required before the partner follows up.",

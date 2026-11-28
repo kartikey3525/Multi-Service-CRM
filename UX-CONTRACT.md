@@ -1,0 +1,37 @@
+# UX contract
+
+## Shell and page structure
+
+- Public pages use `PublicShell`; authenticated partner/admin routes use `PortalShell` and the role-specific `PortalNavigation`.
+- Each page has one primary heading. Authenticated pages use the shared breadcrumb pattern.
+- Portal utility actions remain distinct from grouped navigation. Dropdowns are mutually exclusive and close on Escape or route selection.
+
+## Shared patterns
+
+- Global visual tokens live in `apps/web/src/app/globals.css`; do not fork colors, spacing, radius, or focus styles in route files.
+- Dashboard metrics and recent-activity sections use `apps/web/src/components/dashboard-primitives.tsx`.
+- Lists use semantic tables with a contained horizontal scroll region. Summary links go to the workflow named by the card.
+- Every asynchronous screen exposes loading, empty, success, and error states appropriate to its actions. Retry appears only when the operation is safe to repeat.
+
+## Data and language
+
+- User-facing text is stored in `apps/web/src/messages/en.json`.
+- Display money in INR with `en-IN` formatting; calculations and API money values remain integer paise.
+- Partner views must reflect the actor's authorized subtree. Demo screens and mock data must be labelled as demo when that distinction affects user decisions.
+
+## Accessibility and responsive behavior
+
+- Use semantic landmarks, headings in order, explicit form labels, accessible names for controls, `aria-current` for active links, and live status/error announcements.
+- Keyboard focus is always visible; dropdowns support keyboard operation and Escape.
+- Supported verification widths are 375, 768, 1280, and 1728 CSS pixels. Prevent page-level horizontal overflow; contain wide tables locally.
+- Target WCAG 2.2 AA contrast and interaction patterns. A route sweep is not a substitute for a full assistive-technology audit.
+
+## Ownership map
+
+| Concern                          | Owner                                              |
+| -------------------------------- | -------------------------------------------------- |
+| Brand and authenticated shell    | `apps/web/src/components/app-shell.tsx`            |
+| Partner/admin menus              | `apps/web/src/components/portal-navigation.tsx`    |
+| CSS tokens and responsive styles | `apps/web/src/app/globals.css`                     |
+| Dashboard summary primitives     | `apps/web/src/components/dashboard-primitives.tsx` |
+| English UI strings               | `apps/web/src/messages/en.json`                    |

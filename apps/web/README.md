@@ -11,6 +11,7 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - Fixtures for roles, partners, orders, services, wallet requests, immutable ledger entries, payouts, customers, tickets, KYC, notifications, and audit events live in `src/lib/demo-fixtures.ts` and `src/lib/demo-business-fixtures.ts`. Mutations persist in browser localStorage; use **Reset demo data** to restore the initial state.
 - Mock requests simulate 200–500 ms latency and a 1% error rate; set `franchise-crm-mock-error-rate` in localStorage to `0` for deterministic checks. Demo credentials and codes stay local to the mock transport.
 - Brand defaults live in `src/lib/brand.ts`. Shared route-group shells live in `src/components/app-shell.tsx`; the light theme and responsive base styles live in `src/app/globals.css`.
+- Dashboard summary cards, skeletons, and recent-activity sections use `src/components/dashboard-primitives.tsx`. The CSS tokens remain canonical; see `../../DESIGN.md`, `../../UX-CONTRACT.md`, and `../../docs/DESIGN_SYSTEM.md` for the design and behavior contract.
 - Partner and admin navigation is grouped into permission-filtered native disclosure menus in `src/components/portal-navigation.tsx`; only one group opens at a time, route changes and link selection close it, and Escape closes the active menu. On desktop, navigation occupies its own full-width header row beneath the brand and utility actions; at tablet and mobile widths, the header stacks and dropdown panels open below the full navigation row so they do not cover other menu triggers.
 - Switch from the mock transport with **Use live API** in the header.
 
@@ -67,3 +68,5 @@ The demo accounts, simulated actions, and boundaries are documented in the repos
 ## Checks that protect the application
 
 `pnpm --filter @franchise-crm/shared test`, `pnpm --filter @franchise-crm/web test`, `pnpm lint`, `pnpm typecheck`, `pnpm build`, and the focused mock Playwright suite cover the shared rules, fixture schemas, transport permissions, portal behavior, and public flows. The API-backed part of `make check` requires the existing local Docker/Mongo stack.
+
+The route-level responsive/accessibility smoke check is `BASE_URL=http://127.0.0.1:3100 pnpm exec playwright test e2e/ui-route-audit.spec.ts --workers=1`; it checks implemented routes at 375, 768, 1280, and 1728px for a main landmark, visible page title, page-level overflow, and named links/buttons. It does not replace a full assistive-technology audit.

@@ -292,6 +292,19 @@ test(
       assert.equal(await UserModel.countDocuments({ email: invalidApplication.email }), 0);
       assert.equal(await InvoiceModel.countDocuments({ applicationId: invalidApplication._id }), 0);
 
+      await request(app.getHttpServer())
+        .put('/api/v1/admin/billing/payment-instructions')
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .send({
+          beneficiaryName: 'Service Network Finance',
+          bankName: 'Integration Bank',
+          accountNumber: '123456789012',
+          ifscCode: 'TEST0001234',
+          upiVpa: 'finance@example.test',
+        })
+        .expect(200);
+
       const billingActor: Actor = {
         userId: String(admin._id),
         kind: 'admin',
@@ -299,23 +312,24 @@ test(
         permissions: new Set(superAdmin.permissions),
       };
       const invoiceNumbers = app.get(InvoiceNumberService);
-      const issuedPlanInvoice = await invoiceNumbers.issueInvoice(billingActor, {
-        kind: 'plan',
-        partnerId: String(createdPartner._id),
-        subtotalPaise: 100_000,
-        taxPaise: 18_000,
-        totalPaise: 118_000,
-        lines: [
-          {
-            description: 'Integration partner plan',
-            quantity: 1,
-            unitPaise: 100_000,
-            gstRateBp: 1_800,
-          },
-        ],
-      });
+      const issueApplicationInvoice = await request(app.getHttpServer())
+        .post(`/api/v1/admin/billing/invoices/${String(approvalInvoice._id)}/issue`)
+        .set('Cookie', adminCookies)
+        .set('X-CSRF-Token', adminCsrf)
+        .expect(201);
+      assert.match(issueApplicationInvoice.body.number, /^\d{4}-\d{2}\/\d{6}$/);
+      const issuedPlanInvoice = await InvoiceModel.findById(approvalInvoice._id).lean();
+      assert.equal(issuedPlanInvoice?.status, 'issued');
+      assert.equal(issuedPlanInvoice?.number, issueApplicationInvoice.body.number);
+      assert.equal(
+        await EmailOutboxModel.countDocuments({
+          template: 'plan_invoice_payment_instructions',
+          to: applicationEmail,
+        }),
+        1,
+      );
       const recordedPayment = await request(app.getHttpServer())
-        .post(`/api/v1/admin/billing/invoices/${String(issuedPlanInvoice._id)}/payments`)
+        .post(`/api/v1/admin/billing/invoices/${String(approvalInvoice._id)}/payments`)
         .set('Cookie', adminCookies)
         .set('X-CSRF-Token', adminCsrf)
         .send({
@@ -328,7 +342,15 @@ test(
         .expect(201);
       assert.equal(recordedPayment.body.amountPaise, 118_000);
       assert.equal('referenceKey' in recordedPayment.body, false);
-      assert.equal((await InvoiceModel.findById(issuedPlanInvoice._id).lean())?.status, 'paid');
+      assert.equal((await InvoiceModel.findById(approvalInvoice._id).lean())?.status, 'paid');
+      assert.equal((await PartnerModel.findById(createdPartner._id).lean())?.status, 'active');
+      assert.equal(
+        await EmailOutboxModel.countDocuments({
+          template: 'partner_welcome',
+          to: applicationEmail,
+        }),
+        1,
+      );
       assert.equal(
         await AuditModel.countDocuments({ entity: 'payments', entityId: recordedPayment.body._id }),
         1,
@@ -425,7 +447,7 @@ test(
       );
       assert.deepEqual(concurrentStatuses.sort(), ['issued', 'paid']);
       const invoicePaymentHistory = await request(app.getHttpServer())
-        .get(`/api/v1/billing/payments?invoiceId=${String(issuedPlanInvoice._id)}`)
+        .get(`/api/v1/billing/payments?invoiceId=${String(approvalInvoice._id)}`)
         .set('Cookie', adminCookies)
         .expect(200);
       assert.equal(invoicePaymentHistory.body.length, 1);

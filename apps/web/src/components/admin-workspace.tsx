@@ -5,6 +5,7 @@ import { PageHeading } from './app-shell';
 import { apiDownload, apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
 import { OrderDetailPanel } from './order-detail';
+import { DashboardMetrics, MetricCard } from './dashboard-primitives';
 import messages from '../messages/en.json';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
@@ -113,6 +114,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const config = views[view];
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Record<string, number>>({});
+  const [dashboardLoading, setDashboardLoading] = useState(true);
   const [orderBreakdown, setOrderBreakdown] = useState<Array<{ status: string; count: number }>>(
     [],
   );
@@ -185,6 +187,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
     setError('');
+    if (view === 'home') setDashboardLoading(true);
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'reports') setReportsLoading(true);
@@ -258,6 +261,7 @@ export function AdminWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load this workspace.');
     } finally {
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
+      if (view === 'home') setDashboardLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'reports') setReportsLoading(false);
       if (view === 'settings') setSettingsLoading(false);
@@ -753,30 +757,57 @@ export function AdminWorkspace({ view }: { view: string }) {
       <main className="portal admin-page">
         <PageHeading
           eyebrow="Operations overview"
-          title="Good morning, Avery"
-          description="A live snapshot of the franchise network and work that needs attention."
+          title={messages.admin.dashboard.title}
+          description={messages.admin.dashboard.description}
           breadcrumb={['Admin', 'Overview']}
         />
-        <section className="admin-kpi-grid" aria-label="Network summary">
-          {[
-            ['/admin/partners', 'Active network', summary.partners, 'Partners across three tiers'],
-            ['/admin/applications', 'Applications', summary.applications, 'Submitted for review'],
-            ['/admin/orders', 'Orders', summary.orders, 'Across all service lines'],
-            [
-              '/admin/wallet-requests',
-              'Top-ups awaiting review',
-              summary.pendingTopups,
-              'Finance queue',
-            ],
-            ['/admin/tickets', 'Open support tickets', summary.openTickets, 'Partner care queue'],
-          ].map(([href, title, value, detail]) => (
-            <a className="card admin-kpi" href={String(href)} key={String(title)}>
-              <span>{title}</span>
-              <strong>{value ?? '—'}</strong>
-              <small>{detail}</small>
-            </a>
-          ))}
-        </section>
+        {error ? (
+          <div className="error dashboard-error" role="alert">
+            <span>{error}</span>{' '}
+            <button className="text-button" onClick={() => void refresh()}>
+              {messages.admin.dashboard.retry}
+            </button>
+          </div>
+        ) : null}
+        <DashboardMetrics
+          label={messages.admin.dashboard.snapshot}
+          columns={5}
+          loadingLabel={messages.admin.dashboard.loading}
+          loading={dashboardLoading}
+        >
+          <div className="admin-kpi-grid">
+            <MetricCard
+              label={messages.admin.dashboard.networkPartners}
+              value={summary.partners ?? '—'}
+              detail={messages.admin.dashboard.networkPartnersDetail}
+              href="/admin/partners"
+            />
+            <MetricCard
+              label={messages.admin.dashboard.applications}
+              value={summary.applications ?? '—'}
+              detail={messages.admin.dashboard.applicationsDetail}
+              href="/admin/applications"
+            />
+            <MetricCard
+              label={messages.admin.dashboard.orders}
+              value={summary.orders ?? '—'}
+              detail={messages.admin.dashboard.ordersDetail}
+              href="/admin/orders"
+            />
+            <MetricCard
+              label={messages.admin.dashboard.topups}
+              value={summary.pendingTopups ?? '—'}
+              detail={messages.admin.dashboard.topupsDetail}
+              href="/admin/wallet-requests"
+            />
+            <MetricCard
+              label={messages.admin.dashboard.tickets}
+              value={summary.openTickets ?? '—'}
+              detail={messages.admin.dashboard.ticketsDetail}
+              href="/admin/tickets"
+            />
+          </div>
+        </DashboardMetrics>
         <section className="card admin-breakdown" aria-label="Order status chart">
           <div className="section-heading">
             <div>
@@ -844,11 +875,6 @@ export function AdminWorkspace({ view }: { view: string }) {
             </table>
           </div>
         </section>
-        {error ? (
-          <p className="error" role="alert">
-            {error}
-          </p>
-        ) : null}
       </main>
     );
 

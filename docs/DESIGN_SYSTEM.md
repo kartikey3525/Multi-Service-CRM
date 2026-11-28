@@ -1,0 +1,43 @@
+# Web design system
+
+The Next.js demo uses a small, code-owned design system. `apps/web/src/app/globals.css` is the canonical runtime definition; this document describes its current values and usage without introducing a second token source.
+
+## Brand and color
+
+| Token                      | Current value         | Use                              |
+| -------------------------- | --------------------- | -------------------------------- |
+| `--ink`                    | `#14221f`             | Primary text and headings        |
+| `--muted`                  | `#63716c`             | Supporting text                  |
+| `--subtle`                 | `#65706b`             | Secondary metadata               |
+| `--surface`                | `#f3f6f4`             | App canvas                       |
+| `--surface-raised`         | `#ffffff`             | Cards and menus                  |
+| `--surface-soft`           | `#eaf2ed`             | Hover and selected surfaces      |
+| `--brand`                  | `#145a47`             | Brand actions and progress       |
+| `--brand-strong`           | `#0b4435`             | Strong brand emphasis            |
+| `--brand-soft`             | `#dcebe3`             | Soft brand highlights            |
+| `--accent`                 | `#a96132`             | Keyboard focus and warm emphasis |
+| `--line` / `--line-strong` | `#dce5df` / `#c5d2ca` | Dividers and borders             |
+| `--success`                | `#176346`             | Success state                    |
+| `--warning`                | `#9b6017`             | Attention state                  |
+| `--danger`                 | `#a33731`             | Error state                      |
+
+The base font stack is Inter with system sans-serif fallbacks. Use the existing `--shadow-sm` and `--shadow-card` for elevation, and `--radius-sm` (10px), `--radius-md` (16px), and `--radius-lg` (24px) for consistent corners.
+
+## Shared components
+
+`dashboard-primitives.tsx` supplies `DashboardMetrics`, `MetricCard`, and `DashboardSection` for partner/admin dashboards. Metrics may be linked only when the destination is the corresponding workflow. `DashboardMetrics` exposes a named region, busy state, and stable skeletons while its data loads.
+
+Existing shared page patterns are `PageHeading`, `.card`, `.button`, `.text-button`, `.status-badge`, `.table-scroll`, `.empty-state`, `[role=status]`, and `[role=alert]`. Keep route-specific data logic in the workspace components, and use the shared styles/patterns for presentation.
+
+## Layout and behavior
+
+- Portal headers reserve separate rows for brand/actions and grouped portal navigation; menus open one at a time.
+- Dashboard metric grids use five columns for admin and three for partner at wide desktop, then collapse at tablet/mobile breakpoints.
+- Tables scroll inside `.table-scroll`, not across the page.
+- `:focus-visible` uses a 3px warm accent outline. Do not remove it.
+- At 375, 768, 1280, and 1728px, pages should not overflow horizontally and navigation/actions must not overlap.
+- Status always includes text or an icon/label in addition to color.
+
+## Library audit
+
+The current web package uses React, Next.js App Router, and authored CSS. Tailwind, shadcn/ui, React Hook Form, and TanStack Query are not installed; they are not needed for these shared dashboard primitives.

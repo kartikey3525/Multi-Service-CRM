@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { apiGet, apiPost } from '../lib/api-client';
 import messages from '../messages/en.json';
 import { PageHeading } from './app-shell';
@@ -9,19 +9,31 @@ type LeadPage = { title: string; headline: string; description: string; status: 
 
 export function PublicLeadCapture({ slug }: { slug: string }) {
   const [page, setPage] = useState<LeadPage>();
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    apiGet<{ page: LeadPage }>(`/v1/public/lead-pages/${encodeURIComponent(slug)}`)
-      .then((result) => setPage(result.page))
-      .catch((cause: unknown) =>
-        setError(
-          cause instanceof Error ? cause.message : messages.partnerGrowth.publicLead.invalidPage,
-        ),
+  const loadPage = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const result = await apiGet<{ page: LeadPage }>(
+        `/v1/public/lead-pages/${encodeURIComponent(slug)}`,
       );
+      setPage(result.page);
+    } catch (cause) {
+      setError(
+        cause instanceof Error ? cause.message : messages.partnerGrowth.publicLead.invalidPage,
+      );
+    } finally {
+      setLoading(false);
+    }
   }, [slug]);
+
+  useEffect(() => {
+    void loadPage();
+  }, [loadPage]);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,14 +63,14 @@ export function PublicLeadCapture({ slug }: { slug: string }) {
 
   return (
     <main className="portal public-page lead-capture-page">
+      <PageHeading
+        eyebrow={page?.title ?? messages.partnerGrowth.labels.enquiry}
+        title={page?.headline ?? messages.partnerGrowth.publicLead.errorTitle}
+        description={page?.description ?? messages.partnerGrowth.publicLead.errorDescription}
+        breadcrumb={[messages.partnerGrowth.labels.home, messages.partnerGrowth.labels.enquiry]}
+      />
       {page ? (
         <>
-          <PageHeading
-            eyebrow={page.title}
-            title={page.headline}
-            description={page.description}
-            breadcrumb={[messages.partnerGrowth.labels.home, messages.partnerGrowth.labels.enquiry]}
-          />
           {notice ? <p role="status">{notice}</p> : null}
           {error ? (
             <p className="error" role="alert">
@@ -107,9 +119,17 @@ export function PublicLeadCapture({ slug }: { slug: string }) {
           </p>
         </>
       ) : error ? (
-        <section className="empty-state" role="alert">
-          <strong>{messages.partnerGrowth.labels.unavailable}</strong>
-          <span>{error}</span>
+        <section className="empty-state">
+          <div className="error" role="alert">
+            {error}
+          </div>
+          <button
+            className="button button-secondary"
+            disabled={loading}
+            onClick={() => void loadPage()}
+          >
+            {messages.partnerGrowth.publicLead.retry}
+          </button>
         </section>
       ) : (
         <p role="status">{messages.partnerGrowth.publicLead.loading}</p>
