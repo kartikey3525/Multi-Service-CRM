@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { apiDownload, apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
@@ -124,6 +124,11 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [permissions, setPermissions] = useState<string[]>([]);
   const [busyId, setBusyId] = useState('');
   const [financeLoading, setFinanceLoading] = useState(false);
+  const [topupLoading, setTopupLoading] = useState(false);
+  const [topupStatus, setTopupStatus] = useState('all');
+  const [topupPage, setTopupPage] = useState(1);
+  const [topupTotal, setTopupTotal] = useState(0);
+  const topupRequestSequence = useRef(0);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
@@ -189,7 +194,13 @@ export function AdminWorkspace({ view }: { view: string }) {
 
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
+    const topupRequest = view === 'topups' ? ++topupRequestSequence.current : 0;
     setError('');
+    if (view === 'topups') {
+      setTopupLoading(true);
+      setRows([]);
+      setTopupTotal(0);
+    }
     if (view === 'home') setDashboardLoading(true);
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     if (view === 'tickets') setTicketLoading(true);
@@ -257,15 +268,24 @@ export function AdminWorkspace({ view }: { view: string }) {
         setRows(result.items);
         setLedgerPartners(partners);
       } else if (view === 'topups') {
-        const result = await apiGet<PageData>(`${config!.endpoint}?status=all`);
-        setRows(result.items);
+        const result = await apiGet<PageData & { page?: number; pageSize?: number }>(
+          `${config!.endpoint}?status=${topupStatus}&page=${topupPage}&pageSize=25`,
+        );
+        if (topupRequest === topupRequestSequence.current) {
+          setRows(result.items);
+          setTopupTotal(result.total ?? result.items.length);
+          if (result.page && result.page !== topupPage) setTopupPage(result.page);
+        }
       } else {
         const result = await apiGet<PageData | Row[]>(config!.endpoint);
         setRows(Array.isArray(result) ? result : result.items);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load this workspace.');
+      if (view !== 'topups' || topupRequest === topupRequestSequence.current)
+        setError(cause instanceof Error ? cause.message : 'Could not load this workspace.');
     } finally {
+      if (view === 'topups' && topupRequest === topupRequestSequence.current)
+        setTopupLoading(false);
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
       if (view === 'home') setDashboardLoading(false);
       if (view === 'tickets') setTicketLoading(false);
@@ -273,7 +293,7 @@ export function AdminWorkspace({ view }: { view: string }) {
       if (view === 'settings') setSettingsLoading(false);
       if (view === 'content') setContentLoading(false);
     }
-  }, [config, view]);
+  }, [config, topupPage, topupStatus, view]);
 
   useEffect(() => {
     void refresh();
@@ -1797,7 +1817,11 @@ export function AdminWorkspace({ view }: { view: string }) {
           <div className="section-heading">
             <div>
               <h2>{config.title}</h2>
-              <p>{rows.length} records in this view</p>
+              <p>
+                {view === 'topups'
+                  ? messages.admin.wallet.totalQueueRequests.replace('{count}', String(topupTotal))
+                  : `${rows.length} records in this view`}
+              </p>
             </div>
           </div>
           {view === 'payouts' ? (
@@ -1860,6 +1884,15 @@ export function AdminWorkspace({ view }: { view: string }) {
               view={view}
               rows={rows}
               busyId={busyId}
+              topupLoading={topupLoading}
+              topupStatus={topupStatus}
+              topupPage={topupPage}
+              topupTotal={topupTotal}
+              onTopupStatusChange={(status) => {
+                setTopupPage(1);
+                setTopupStatus(status);
+              }}
+              onTopupPageChange={setTopupPage}
               onTopup={(row, action) => void decideTopup(row, action)}
               onAdvance={(row) => void advanceOrder(row)}
               onAssign={(row) => void assignOrder(row)}
@@ -2228,6 +2261,12 @@ function WorkspaceTable({
   view,
   rows,
   busyId,
+  topupLoading,
+  topupStatus,
+  topupPage,
+  topupTotal,
+  onTopupStatusChange,
+  onTopupPageChange,
   onTopup,
   onAdvance,
   onAssign,
@@ -2240,6 +2279,12 @@ function WorkspaceTable({
   view: string;
   rows: Row[];
   busyId: string;
+  topupLoading: boolean;
+  topupStatus: string;
+  topupPage: number;
+  topupTotal: number;
+  onTopupStatusChange: (status: string) => void;
+  onTopupPageChange: (page: number) => void;
   onTopup: (row: Row, action: 'approve' | 'reject') => void;
   onAdvance: (row: Row) => void;
   onAssign: (row: Row) => void;
@@ -2251,7 +2296,6 @@ function WorkspaceTable({
 }) {
   const [demoMode, setDemoMode] = useState(true);
   const [selectedOrderId, setSelectedOrderId] = useState('');
-  const [topupStatus, setTopupStatus] = useState('all');
   const [selectedTopup, setSelectedTopup] = useState<{ topup: Row; history: Row[] }>();
   const [topupDetailLoading, setTopupDetailLoading] = useState(false);
   const [topupDetailError, setTopupDetailError] = useState('');
@@ -2485,17 +2529,17 @@ function WorkspaceTable({
       <div className="topup-review-layout">
         <section className="partner-summary-grid" aria-label="Top-up queue summary">
           <article className="card">
-            <h2>Pending decisions</h2>
+            <h2>{messages.admin.wallet.pendingOnPage}</h2>
             <strong>{rows.filter((row) => row.status === 'pending').length}</strong>
             <small>Review payment details and private proof before deciding.</small>
           </article>
           <article className="card">
-            <h2>Approved</h2>
+            <h2>{messages.admin.wallet.approvedOnPage}</h2>
             <strong>{rows.filter((row) => row.status === 'approved').length}</strong>
             <small>Completed requests in this queue.</small>
           </article>
           <article className="card">
-            <h2>Declined</h2>
+            <h2>{messages.admin.wallet.declinedOnPage}</h2>
             <strong>{rows.filter((row) => row.status === 'rejected').length}</strong>
             <small>Declined requests keep their decision note.</small>
           </article>
@@ -2510,7 +2554,11 @@ function WorkspaceTable({
           </header>
           <label className="field topup-filter">
             <span>{messages.admin.wallet.filterTopups}</span>
-            <select value={topupStatus} onChange={(event) => setTopupStatus(event.target.value)}>
+            <select
+              value={topupStatus}
+              disabled={topupLoading}
+              onChange={(event) => onTopupStatusChange(event.target.value)}
+            >
               <option value="all">{messages.admin.wallet.allRequests}</option>
               <option value="pending">{messages.admin.wallet.pending}</option>
               <option value="approved">{messages.admin.wallet.approved}</option>
@@ -2518,7 +2566,7 @@ function WorkspaceTable({
             </select>
           </label>
           <div className="table-scroll">
-            <table>
+            <table aria-busy={topupLoading}>
               <thead>
                 <tr>
                   <th scope="col">{messages.admin.wallet.partner}</th>
@@ -2532,94 +2580,84 @@ function WorkspaceTable({
                 </tr>
               </thead>
               <tbody>
-                {rows
-                  .filter(
-                    (row) =>
-                      topupStatus === 'all' ||
-                      row.status === (topupStatus === 'rejected' ? 'rejected' : topupStatus),
-                  )
-                  .map((row) => (
-                    <tr key={String(row.id)}>
-                      <td>{String(row.partnerName ?? row.partnerId)}</td>
-                      <td>{String(row.reference ?? '—')}</td>
-                      <td>{money(row.amountPaise)}</td>
-                      <td>{date(row.paymentDate ?? row.createdAt)}</td>
-                      <td>
-                        {row.proofName || row.proof ? (
-                          <span>
-                            {String(
-                              row.proofName ??
-                                (row.proof as { contentType?: string }).contentType ??
-                                messages.admin.wallet.proof,
-                            )}{' '}
-                            · {messages.admin.wallet.privateProof}
-                          </span>
-                        ) : (
-                          messages.admin.wallet.noProof
-                        )}
-                      </td>
-                      <td>
-                        <span className={`status-badge ${String(row.status)}`}>
-                          {label(row.status)}
+                {rows.map((row) => (
+                  <tr key={String(row.id)}>
+                    <td>{String(row.partnerName ?? row.partnerId)}</td>
+                    <td>{String(row.reference ?? '—')}</td>
+                    <td>{money(row.amountPaise)}</td>
+                    <td>{date(row.paymentDate ?? row.createdAt)}</td>
+                    <td>
+                      {row.proofName || row.proof ? (
+                        <span>
+                          {String(
+                            row.proofName ??
+                              (row.proof as { contentType?: string }).contentType ??
+                              messages.admin.wallet.proof,
+                          )}{' '}
+                          · {messages.admin.wallet.privateProof}
                         </span>
-                      </td>
-                      <td>{String(row.rejectionReason ?? '—')}</td>
-                      <td>
-                        <div className="actions topup-actions">
-                          <button
-                            className="button secondary small"
-                            onClick={() => void openTopup(row)}
-                          >
-                            {messages.admin.wallet.reviewDetails}
-                          </button>
-                          {row.status === 'pending' &&
-                          permissions.includes('wallet.topup_approve') ? (
-                            <>
-                              <button
-                                className="button small"
-                                disabled={
-                                  busyId === row.id || !permissions.includes('wallet.topup_approve')
-                                }
-                                onClick={() => onTopup(row, 'approve')}
-                              >
-                                Approve
-                              </button>
-                              <button
-                                className="button secondary small"
-                                disabled={
-                                  busyId === row.id || !permissions.includes('wallet.topup_approve')
-                                }
-                                onClick={() => onTopup(row, 'reject')}
-                              >
-                                Decline
-                              </button>
-                            </>
-                          ) : row.status === 'pending' ? (
-                            <span className="muted">Pending review</span>
-                          ) : (
-                            <span className="muted">Decision recorded</span>
-                          )}
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                {!rows.filter(
-                  (row) =>
-                    topupStatus === 'all' ||
-                    row.status === (topupStatus === 'rejected' ? 'rejected' : topupStatus),
-                ).length ? (
+                      ) : (
+                        messages.admin.wallet.noProof
+                      )}
+                    </td>
+                    <td>
+                      <span className={`status-badge ${String(row.status)}`}>
+                        {label(row.status)}
+                      </span>
+                    </td>
+                    <td>{String(row.rejectionReason ?? '—')}</td>
+                    <td>
+                      <div className="actions topup-actions">
+                        <button
+                          className="button secondary small"
+                          onClick={() => void openTopup(row)}
+                        >
+                          {messages.admin.wallet.reviewDetails}
+                        </button>
+                        {row.status === 'pending' &&
+                        permissions.includes('wallet.topup_approve') ? (
+                          <>
+                            <button
+                              className="button small"
+                              disabled={
+                                busyId === row.id || !permissions.includes('wallet.topup_approve')
+                              }
+                              onClick={() => onTopup(row, 'approve')}
+                            >
+                              Approve
+                            </button>
+                            <button
+                              className="button secondary small"
+                              disabled={
+                                busyId === row.id || !permissions.includes('wallet.topup_approve')
+                              }
+                              onClick={() => onTopup(row, 'reject')}
+                            >
+                              Decline
+                            </button>
+                          </>
+                        ) : row.status === 'pending' ? (
+                          <span className="muted">Pending review</span>
+                        ) : (
+                          <span className="muted">Decision recorded</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {!topupLoading && !rows.length ? (
                   <tr>
                     <td colSpan={8}>
                       <div className="empty-state">
                         <strong>
                           {topupStatus === 'all'
                             ? messages.admin.wallet.requestEmptyTitle
-                            : 'No matching top-ups'}
+                            : messages.admin.wallet.filteredEmptyTitle}
                         </strong>
                         <span>
                           {topupStatus === 'all'
                             ? messages.admin.wallet.requestEmptyBody
-                            : 'Choose another status filter to review more requests.'}
+                            : messages.admin.wallet.filterEmptyHint}
                         </span>
                       </div>
                     </td>
@@ -2628,6 +2666,28 @@ function WorkspaceTable({
               </tbody>
             </table>
           </div>
+          {topupLoading ? <p role="status">{messages.admin.wallet.loadingQueue}</p> : null}
+          <nav className="topup-pagination" aria-label={messages.admin.wallet.queuePages}>
+            <button
+              className="button secondary small"
+              disabled={topupLoading || topupPage <= 1}
+              onClick={() => onTopupPageChange(Math.max(1, topupPage - 1))}
+            >
+              {messages.admin.wallet.previousPage}
+            </button>
+            <span>
+              {messages.admin.wallet.pageOf
+                .replace('{page}', String(topupPage))
+                .replace('{pages}', String(Math.max(topupPage, 1, Math.ceil(topupTotal / 25))))}
+            </span>
+            <button
+              className="button secondary small"
+              disabled={topupLoading || topupPage >= Math.max(1, Math.ceil(topupTotal / 25))}
+              onClick={() => onTopupPageChange(topupPage + 1)}
+            >
+              {messages.admin.wallet.nextPage}
+            </button>
+          </nav>
           {topupDetailLoading ? <p role="status">{messages.admin.wallet.loadingDetails}</p> : null}
           {topupDetailError ? (
             <p className="error" role="alert">

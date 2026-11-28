@@ -1621,6 +1621,22 @@ a.dashboard-metric-card:focus-visible .dashboard-metric-arrow {
   margin: 0 0 18px;
 }
 
+.topup-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 16px;
+}
+
+.topup-pagination > span {
+  min-width: 92px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+
 .topup-actions {
   min-width: 240px;
   flex-wrap: wrap;

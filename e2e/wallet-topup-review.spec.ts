@@ -56,6 +56,6 @@ test('finance filters the top-up queue, reviews request history, and confirms ap
   const confirmation = page.getByRole('dialog', { name: 'Confirm top-up approval' });
   await expect(confirmation).toContainText('₹5,000.00');
   await confirmation.getByRole('button', { name: 'Confirm approval' }).click();
-  await expect(page.getByRole('status')).toContainText('Top-up approved');
+  await expect(page.getByRole('status').filter({ hasText: 'Top-up approved' })).toBeVisible();
   await expect(requestRow.getByText('approved')).toBeVisible();
 });

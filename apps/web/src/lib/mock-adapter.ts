@@ -2305,13 +2305,15 @@ export async function mockApiFetch(
   if (path === '/v1/admin/wallet/topups' && method === 'GET') {
     const data = readMockData();
     const status = url.searchParams.get('status') ?? 'pending';
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const pageSize = Math.min(25, Math.max(1, Number(url.searchParams.get('pageSize')) || 25));
     const filtered = data.topups.filter((topup) => status === 'all' || topup.status === status);
-    const items = filtered.map((topup) => ({
+    const items = filtered.slice((page - 1) * pageSize, page * pageSize).map((topup) => ({
       ...topup,
       proofName: topup.proof?.name ?? '',
       partnerName: data.partners.find((partner) => partner.id === topup.partnerId)?.businessName,
     }));
-    return json({ items, total: items.length, page: 1, pageSize: 100 });
+    return json({ items, total: filtered.length, page, pageSize });
   }
   const topupDetailMatch = /^\/v1\/admin\/wallet\/topups\/([^/]+)$/.exec(path);
   if (topupDetailMatch && method === 'GET') {

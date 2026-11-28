@@ -250,3 +250,19 @@ Verification on 2026-11-28:
 - The premium UI strict static audit was run to `/tmp/m4-08-frontend-audit.json`; it exited 2 with 74 repository-wide findings (60 violations and 14 unresolved). Findings include existing native select/date and form conventions in multiple untouched workflows, including other sections of `admin-workspace.tsx`; the M4-08 proof action itself was not flagged. No full assistive-technology audit or separate manual browser inspection was performed; browser checks used Playwright.
 
 No ledger or commission source was changed. M4-06 owner review and Gate B remain pending; M4-09 or later work must not cross Gate B without that review and owner approval.
+
+## M4-09 finance top-up queue pagination and status filtering (2026-11-28)
+
+Preconditions verified: branch `frontend-demo` was clean at `cceffc4`; M4-09 was the next unchecked B4 task. The development Compose stack showed nine services running; eight health-checked services were healthy and Mongo Express has no health check. Mongo itself was healthy, but a read-only `mongosh` query failed with `Command find requires authentication`; no credentials were read and Mongo data was not changed. Gate B remains pending because the M4-06 owner ledger review has not been recorded.
+
+No M4-09-specific scope was documented. After checking the existing API and UI, the smallest safe B4 gap was the finance queue's read-only browsing: the API already accepts status, page, and page size, but the screen fetched the first unfiltered page and filtered locally. The agent-proposed scope, five acceptance criteria, and assumptions are in `QUESTIONS.md` item 39. The queue now sends the selected status, page, and 25-row size to the existing endpoint; it uses the returned total for navigation, resets to page 1 when the filter changes, labels page-only summary counts, and has loading, empty, and error behavior. Demo mode mirrors the pagination response. No API, repository, migration, top-up decision, wallet, ledger, commission, payment, or tax behavior changed.
+
+Verification on 2026-11-28:
+
+- Test-first `pnpm exec playwright test e2e/admin-topup-pagination.spec.ts --workers=1` reached the browser and failed on the absent page indicator and empty-state text before implementation. An earlier sandbox attempt could not bind the configured port; the rerun with local server permission executed the tests.
+- Final `pnpm exec playwright test e2e/admin-topup-pagination.spec.ts e2e/admin-topup-proof-live.spec.ts e2e/wallet-topup-review.spec.ts e2e/ui-route-audit.spec.ts --workers=1` passed 11/11. It covered query parameters, page navigation, filter reset, empty/error states, no mutation or ledger requests during browsing, proof flow, existing approval flow, and route responsiveness at 375, 768, 1280, and 1728px.
+- `pnpm lint && pnpm typecheck && pnpm test && pnpm build` passed. Shared tests passed 27/27; API unit tests passed 51 with 7 Mongo-only tests skipped because no test URI was configured; web tests passed 40/40; builds completed.
+- Read-only `docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml ps` showed nine running services, eight healthy where health checks exist, and Mongo Express without a health check. No local migration, Mongo integration, API probe, or authorization probe was run. No volume or local data was changed.
+- The Playwright production test server and browser were run. Route audit checks include landmarks and accessible control names, but no full accessibility or manual browser audit was performed. The Mongo collection/migration state remains unverified by this task because Mongo rejected the unauthenticated read-only query.
+
+M4-06 owner ledger review and Gate B acceptance remain pending. This M4-09 slice is read-only UI work and does not cross the gate or authorize ledger changes.

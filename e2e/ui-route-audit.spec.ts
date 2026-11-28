@@ -143,5 +143,5 @@ test('wallet screens clarify available funds, review status, and keep one nav me
   );
   await page.goto('/admin/wallet-requests');
   await expect(page.getByRole('heading', { name: 'Top-up review queue' })).toBeVisible();
-  await expect(page.getByText('Pending decisions', { exact: true })).toBeVisible();
+  await expect(page.getByText('Pending on this page', { exact: true })).toBeVisible();
 });
