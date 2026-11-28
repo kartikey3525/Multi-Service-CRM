@@ -9,6 +9,7 @@ const partnerModels = new Set([
   'KycDocumentModel',
   'InvoiceModel',
   'PaymentModel',
+  'WalletModel',
 ]);
 const queryMethod =
   /\b([\w$.]+)\.(?:find|findOne|findById|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|estimatedDocumentCount|exists|distinct|aggregate|where)\s*\(/g;

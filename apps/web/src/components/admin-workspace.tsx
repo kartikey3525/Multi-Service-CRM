@@ -2365,79 +2365,111 @@ function WorkspaceTable({
     );
   if (view === 'topups')
     return (
-      <div className="table-scroll">
-        <table>
-          <thead>
-            <tr>
-              <th>Partner</th>
-              <th>Reference</th>
-              <th>Requested</th>
-              <th>Payment date</th>
-              <th>Proof</th>
-              <th>Status</th>
-              <th>Decision note</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={String(row.id)}>
-                <td>{String(row.partnerName ?? row.partnerId)}</td>
-                <td>{String(row.reference ?? '—')}</td>
-                <td>{money(row.amountPaise)}</td>
-                <td>{date(row.paymentDate ?? row.createdAt)}</td>
-                <td>
-                  {row.proofName
-                    ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
-                    : messages.admin.wallet.noProof}
-                </td>
-                <td>
-                  <span className={`status-badge ${String(row.status)}`}>{label(row.status)}</span>
-                </td>
-                <td>{String(row.rejectionReason ?? '—')}</td>
-                <td>
-                  {row.status === 'pending' && permissions.includes('wallet.topup_approve') ? (
-                    <div className="actions">
-                      <button
-                        className="button small"
-                        disabled={
-                          busyId === row.id || !permissions.includes('wallet.topup_approve')
-                        }
-                        onClick={() => onTopup(row, 'approve')}
-                      >
-                        Approve
-                      </button>
-                      <button
-                        className="button secondary small"
-                        disabled={
-                          busyId === row.id || !permissions.includes('wallet.topup_approve')
-                        }
-                        onClick={() => onTopup(row, 'reject')}
-                      >
-                        Decline
-                      </button>
-                    </div>
-                  ) : row.status === 'pending' ? (
-                    'Pending review'
-                  ) : (
-                    '—'
-                  )}
-                </td>
-              </tr>
-            ))}
-            {!rows.length ? (
-              <tr>
-                <td colSpan={8}>
-                  <div className="empty-state">
-                    <strong>{messages.admin.wallet.requestEmptyTitle}</strong>
-                    <span>{messages.admin.wallet.requestEmptyBody}</span>
-                  </div>
-                </td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-      </div>
+      <>
+        <section className="partner-summary-grid" aria-label="Top-up queue summary">
+          <article className="card">
+            <h2>Pending decisions</h2>
+            <strong>{rows.filter((row) => row.status === 'pending').length}</strong>
+            <small>Review payment details and private proof before deciding.</small>
+          </article>
+          <article className="card">
+            <h2>Approved</h2>
+            <strong>{rows.filter((row) => row.status === 'approved').length}</strong>
+            <small>Completed requests in this queue.</small>
+          </article>
+          <article className="card">
+            <h2>Declined</h2>
+            <strong>{rows.filter((row) => row.status === 'rejected').length}</strong>
+            <small>Declined requests keep their decision note.</small>
+          </article>
+        </section>
+        <section className="card">
+          <header className="section-heading">
+            <div>
+              <p className="eyebrow">Finance operations</p>
+              <h2>Top-up review queue</h2>
+            </div>
+            <p className="muted">
+              Check amount, transfer date, reference and proof before approving.
+            </p>
+          </header>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Partner</th>
+                  <th>Reference</th>
+                  <th>Requested</th>
+                  <th>Payment date</th>
+                  <th>Proof</th>
+                  <th>Status</th>
+                  <th>Decision note</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={String(row.id)}>
+                    <td>{String(row.partnerName ?? row.partnerId)}</td>
+                    <td>{String(row.reference ?? '—')}</td>
+                    <td>{money(row.amountPaise)}</td>
+                    <td>{date(row.paymentDate ?? row.createdAt)}</td>
+                    <td>
+                      {row.proofName
+                        ? `${String(row.proofName)} · ${messages.admin.wallet.privateProof}`
+                        : messages.admin.wallet.noProof}
+                    </td>
+                    <td>
+                      <span className={`status-badge ${String(row.status)}`}>
+                        {label(row.status)}
+                      </span>
+                    </td>
+                    <td>{String(row.rejectionReason ?? '—')}</td>
+                    <td>
+                      {row.status === 'pending' && permissions.includes('wallet.topup_approve') ? (
+                        <div className="actions">
+                          <button
+                            className="button small"
+                            disabled={
+                              busyId === row.id || !permissions.includes('wallet.topup_approve')
+                            }
+                            onClick={() => onTopup(row, 'approve')}
+                          >
+                            Approve
+                          </button>
+                          <button
+                            className="button secondary small"
+                            disabled={
+                              busyId === row.id || !permissions.includes('wallet.topup_approve')
+                            }
+                            onClick={() => onTopup(row, 'reject')}
+                          >
+                            Decline
+                          </button>
+                        </div>
+                      ) : row.status === 'pending' ? (
+                        'Pending review'
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                  </tr>
+                ))}
+                {!rows.length ? (
+                  <tr>
+                    <td colSpan={8}>
+                      <div className="empty-state">
+                        <strong>{messages.admin.wallet.requestEmptyTitle}</strong>
+                        <span>{messages.admin.wallet.requestEmptyBody}</span>
+                      </div>
+                    </td>
+                  </tr>
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </>
     );
   if (view === 'orders')
     return (

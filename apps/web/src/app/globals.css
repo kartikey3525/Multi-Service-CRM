@@ -235,29 +235,29 @@ svg {
   position: relative;
   flex: 0 0 auto;
 }
-.portal-nav-group[open] {
+.portal-nav-group.is-open {
   z-index: 6;
 }
 .portal-nav-group:hover,
 .portal-nav-group:focus-within {
   z-index: 7;
 }
-.portal-nav-group summary {
+.portal-nav-group > button {
   display: flex;
   min-height: 40px;
   padding: 0 11px;
+  border: 0;
   align-items: center;
   gap: 8px;
   border-radius: 9px;
+  background: transparent;
+  color: inherit;
   cursor: pointer;
+  font: inherit;
   font-weight: 650;
-  list-style: none;
   white-space: nowrap;
 }
-.portal-nav-group summary::-webkit-details-marker {
-  display: none;
-}
-.portal-nav-group summary::after {
+.portal-nav-group > button::after {
   width: 6px;
   height: 6px;
   border-right: 1.5px solid currentColor;
@@ -266,11 +266,11 @@ svg {
   transform: translateY(-2px) rotate(45deg);
   transition: transform 0.16s ease;
 }
-.portal-nav-group[open] summary::after {
+.portal-nav-group.is-open > button::after {
   transform: translateY(2px) rotate(225deg);
 }
-.portal-nav-group summary:hover,
-.portal-nav-group summary[aria-current='location'] {
+.portal-nav-group > button:hover,
+.portal-nav-group > button[aria-current='location'] {
   background: var(--surface-soft);
   color: var(--brand);
 }

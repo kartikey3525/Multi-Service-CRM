@@ -27,6 +27,7 @@ export const WalletSchema = z.object({
   _id: id,
   partnerId: id,
   balancePaise: paise,
+  heldPaise: paise.default(0),
   currency: z.literal('INR'),
   status: z.enum(['active', 'frozen']),
   createdAt: isoDate,

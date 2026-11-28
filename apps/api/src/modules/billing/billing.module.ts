@@ -18,9 +18,10 @@ import { PlanManagementService } from './plan-management.service';
 import { PaymentInstructionsRepository } from './payment-instructions.repository';
 import { PaymentInstructionsService } from './payment-instructions.service';
 import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
+import { WalletModule } from '../wallet/wallet.module';
 
 @Module({
-  imports: [IdentityModule, PartnerDataModule],
+  imports: [IdentityModule, PartnerDataModule, WalletModule],
   controllers: [
     BillingController,
     AdminBillingController,

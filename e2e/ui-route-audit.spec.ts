@@ -119,3 +119,29 @@ test('unavailable public lead pages explain the issue and allow retry', async ({
   await retry.click();
   await expect(page.getByRole('heading', { name: 'Enquiry page unavailable' })).toBeVisible();
 });
+
+test('wallet screens clarify available funds, review status, and keep one nav menu open', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  });
+  await page.goto('/partner/wallet');
+  await expect(page.getByRole('heading', { name: 'Available to spend' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Held for orders' })).toBeVisible();
+  const partnerNav = page.getByRole('navigation', { name: 'Partner navigation' });
+  await partnerNav.getByText('Workspace', { exact: true }).click();
+  await partnerNav.getByText('Finance', { exact: true }).click();
+  await expect(partnerNav.locator('[aria-expanded="true"]')).toHaveCount(1);
+  await partnerNav.getByRole('button', { name: 'Finance' }).press('Escape');
+  await expect(partnerNav.locator('[aria-expanded="true"]')).toHaveCount(0);
+
+  await page.evaluate(() =>
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001'),
+  );
+  await page.goto('/admin/wallet-requests');
+  await expect(page.getByRole('heading', { name: 'Top-up review queue' })).toBeVisible();
+  await expect(page.getByText('Pending decisions', { exact: true })).toBeVisible();
+});

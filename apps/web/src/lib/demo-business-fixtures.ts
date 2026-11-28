@@ -121,6 +121,7 @@ export const demoWallets: WalletRecord[] = demoPartners.map((partner, i) => ({
   _id: objectId(0x670000000000000000000001n + BigInt(i)),
   partnerId: partner.id,
   balancePaise: 185_000 + (i % 11) * 83_750,
+  heldPaise: 0,
   currency: 'INR',
   status: 'active',
   createdAt: d(1),

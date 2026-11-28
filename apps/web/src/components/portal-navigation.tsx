@@ -128,33 +128,44 @@ export function PortalNavigation({ kind }: { kind: PortalKind }) {
         const visibleLinks = group.links.filter((item) => permissions.includes(item.permission));
         if (!visibleLinks.length) return null;
         const active = activeGroup === group.label;
+        const expanded = openGroup === group.label;
         return (
-          <details key={group.label} className="portal-nav-group" open={openGroup === group.label}>
-            <summary
+          <div
+            key={group.label}
+            className={`portal-nav-group${expanded ? ' is-open' : ''}`}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') setOpenGroup(null);
+            }}
+          >
+            <button
+              type="button"
+              aria-expanded={expanded}
+              aria-controls={`portal-menu-${kind}-${group.label.toLowerCase()}`}
               aria-current={active ? 'location' : undefined}
-              onClick={(event) => {
-                event.preventDefault();
+              onClick={() => {
                 setOpenGroup((current) => (current === group.label ? null : group.label));
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') setOpenGroup(null);
               }}
             >
               {group.label}
-            </summary>
-            <div className="portal-nav-menu">
-              {visibleLinks.map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-current={pathname === item.href ? 'page' : undefined}
-                  onClick={() => setOpenGroup(null)}
-                >
-                  {item.label}
-                </Link>
-              ))}
-            </div>
-          </details>
+            </button>
+            {expanded ? (
+              <div
+                className="portal-nav-menu"
+                id={`portal-menu-${kind}-${group.label.toLowerCase()}`}
+              >
+                {visibleLinks.map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={pathname === item.href ? 'page' : undefined}
+                    onClick={() => setOpenGroup(null)}
+                  >
+                    {item.label}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </div>
         );
       })}
     </nav>

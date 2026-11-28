@@ -665,18 +665,22 @@ export function PartnerWorkspace({ view }: { view: string }) {
             <>
               <section className="partner-summary-grid">
                 <article className="card">
-                  <span>Wallet balance</span>
+                  <h2>Available to spend</h2>
                   <strong>{money(wallet?.balancePaise)}</strong>
-                  <small>INR · integer paise ledger</small>
+                  <small>INR · ready for new service orders</small>
                 </article>
                 <article className="card">
-                  <span>Ledger entries</span>
-                  <strong>{ledger.length}</strong>
-                  <small>Credits and debits append to history</small>
+                  <h2>Held for orders</h2>
+                  <strong>{money(wallet?.heldPaise ?? 0)}</strong>
+                  <small>Reserved while active orders are fulfilled</small>
                 </article>
               </section>
               <section className="card">
                 <h2>Request a top-up</h2>
+                <p className="muted">
+                  Submit a transfer reference and private proof for finance review. Your available
+                  balance updates after approval.
+                </p>
                 <form className="form inline-form" onSubmit={requestTopup}>
                   <label className="field">
                     <span>Amount (₹)</span>

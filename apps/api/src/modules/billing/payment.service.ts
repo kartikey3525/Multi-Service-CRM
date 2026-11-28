@@ -15,6 +15,7 @@ import { AuditService } from '../identity/audit.service';
 import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 import { PartnersRepository } from '../partners/partners.repository';
 import { InvoiceRepository } from './invoice.repository';
+import { WalletRepository } from '../wallet/wallet.repository';
 
 export const paymentRecordInputSchema = z
   .object({
@@ -47,6 +48,7 @@ export class PaymentService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
     @Inject(EmailOutboxRepository) private readonly emailOutbox: EmailOutboxRepository,
+    @Inject(WalletRepository) private readonly wallets: WalletRepository,
   ) {}
 
   async recordPlanInvoicePayment(actor: Actor, request: Request, invoiceId: string, body: unknown) {
@@ -130,6 +132,26 @@ export class PaymentService {
           session,
         );
         if (activation.activated) {
+          const wallet = await this.wallets.ensureForActivatedPartner(
+            actor,
+            invoice.partnerId,
+            session,
+          );
+          await this.audit.record(
+            request,
+            {
+              action: 'wallet.initialized',
+              entity: 'wallets',
+              entityId: String(wallet._id),
+              before: null,
+              after: {
+                partnerId: String(invoice.partnerId),
+                balancePaise: wallet.balancePaise,
+                heldPaise: wallet.heldPaise,
+              },
+            },
+            session,
+          );
           const contact = await this.partners.findActivationEmailContact(
             actor,
             invoice.partnerId,

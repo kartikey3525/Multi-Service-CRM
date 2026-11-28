@@ -5,6 +5,7 @@
 - Public pages use `PublicShell`; authenticated partner/admin routes use `PortalShell` and the role-specific `PortalNavigation`.
 - Each page has one primary heading. Authenticated pages use the shared breadcrumb pattern.
 - Portal utility actions remain distinct from grouped navigation. Dropdowns are mutually exclusive and close on Escape or route selection.
+- Navigation groups use explicit buttons and render only the active menu; finance screens distinguish available wallet funds from order holds and explain top-up review timing.
 
 ## Shared patterns
 

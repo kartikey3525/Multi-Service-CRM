@@ -32,6 +32,8 @@ test(
       { SessionService },
       { PartnersRepository },
       { EmailOutboxRepository },
+      { WalletRepository },
+      { WalletModel },
       { AuditModel, EmailOutboxModel, RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
       {
@@ -55,6 +57,8 @@ test(
       import('../src/modules/identity/session.service'),
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/notifications/email-outbox.repository'),
+      import('../src/modules/wallet/wallet.repository'),
+      import('../src/modules/wallet/models'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/billing/models'),
@@ -85,6 +89,7 @@ test(
         NumberSequenceModel.init(),
         PlanModel.init(),
         BillingPaymentInstructionsModel.init(),
+        WalletModel.init(),
       ]);
 
       const financeRole = await RoleModel.create({
@@ -214,6 +219,7 @@ test(
           PaymentInstructionsService,
           PaymentService,
           EmailOutboxRepository,
+          WalletRepository,
           InvoiceLifecycleService,
           AuditService,
           PartnersRepository,
@@ -637,6 +643,57 @@ test(
       const activatedPartner = await PartnerModel.findById(activationPartnerId).lean();
       assert.equal(activatedPartner?.status, 'active');
       assert.ok(activatedPartner?.activatedAt);
+      const activatedWallet = await WalletModel.findOne({ partnerId: activationPartnerId }).lean();
+      assert.ok(activatedWallet, 'first activation should provision a wallet');
+      assert.equal(activatedWallet?.balancePaise, 0);
+      assert.equal(activatedWallet?.heldPaise, 0);
+      assert.equal(activatedWallet?.currency, 'INR');
+      assert.equal(activatedWallet?.status, 'active');
+      assert.equal(activatedWallet?.partnerId.toString(), String(activationPartnerId));
+      assert.equal(
+        await mongoose.connection.db!.collection('ledger_entries').countDocuments({
+          walletId: activatedWallet?._id,
+        }),
+        0,
+      );
+      assert.equal(
+        await AuditModel.countDocuments({
+          action: 'wallet.initialized',
+          entity: 'wallets',
+          entityId: String(activatedWallet?._id),
+        }),
+        1,
+      );
+      const walletRepo = new WalletRepository();
+      const partnerWalletActor = {
+        userId: String(partnerUser._id),
+        kind: 'partner' as const,
+        roleKeys: ['partner_owner'],
+        permissions: new Set(['wallet.read']),
+        partnerPath: [String(activationPartnerId)],
+        partnerId: String(activationPartnerId),
+        partnerStatus: 'active' as const,
+      };
+      assert.equal(
+        String(
+          (await walletRepo.findForActor(partnerWalletActor, String(activationPartnerId)))?._id,
+        ),
+        String(activatedWallet?._id),
+      );
+      assert.equal(
+        await walletRepo.findForActor(
+          { ...partnerWalletActor, partnerPath: [String(outsidePartnerId)] },
+          String(activationPartnerId),
+        ),
+        null,
+      );
+      await assert.rejects(
+        walletRepo.findForActor(
+          { ...partnerWalletActor, permissions: new Set() },
+          String(activationPartnerId),
+        ),
+        (error: unknown) => (error as { status?: number }).status === 403,
+      );
       assert.equal(
         await AuditModel.countDocuments({
           action: 'partner.activated',
@@ -670,6 +727,15 @@ test(
         })
         .expect(409);
       assert.equal(await PaymentModel.countDocuments({ invoiceId: activationInvoice._id }), 1);
+      assert.equal(await WalletModel.countDocuments({ partnerId: activationPartnerId }), 1);
+      assert.equal(
+        await AuditModel.countDocuments({
+          action: 'wallet.initialized',
+          entity: 'wallets',
+          entityId: String(activatedWallet?._id),
+        }),
+        1,
+      );
       assert.equal(
         await AuditModel.countDocuments({
           action: 'partner.activated',
@@ -719,6 +785,7 @@ test(
           paidAt: now.toISOString(),
         })
         .expect(409);
+      assert.equal(await WalletModel.countDocuments({ partnerId: suspendedPartnerId }), 0);
       assert.equal(await EmailOutboxModel.countDocuments({ template: 'partner_welcome' }), 1);
       assert.equal((await InvoiceModel.findById(suspendedInvoice._id).lean())?.status, 'issued');
       assert.equal(await PaymentModel.countDocuments({ invoiceId: suspendedInvoice._id }), 0);

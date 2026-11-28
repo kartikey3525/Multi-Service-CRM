@@ -32,6 +32,7 @@ Existing shared page patterns are `PageHeading`, `.card`, `.button`, `.text-butt
 ## Layout and behavior
 
 - Portal headers reserve separate rows for brand/actions and grouped portal navigation; menus open one at a time.
+- Navigation triggers are real buttons with `aria-expanded`/`aria-controls`; the active menu alone is rendered. Wallet and top-up queue summaries use the existing `.partner-summary-grid` and `.card` patterns.
 - Dashboard metric grids use five columns for admin and three for partner at wide desktop, then collapse at tablet/mobile breakpoints.
 - Tables scroll inside `.table-scroll`, not across the page.
 - `:focus-visible` uses a 3px warm accent outline. Do not remove it.

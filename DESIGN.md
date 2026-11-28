@@ -12,6 +12,7 @@ Service Network is a practical franchise operations workspace for Indian service
 - Use green for primary actions and positive states, amber for attention, and red for errors. Never rely on color alone for status.
 - Make summary cards navigable only when they lead to the matching workflow. Show a visible keyboard focus ring and a subtle hover affordance.
 - Keep portal navigation in a dedicated header row, with utility actions separate from menu triggers. Only one dropdown should remain open.
+- Finance screens lead with available versus held paise and a concise review queue summary; totals stay formatted as INR and do not imply settled funds.
 
 ## Interaction and accessibility
 
