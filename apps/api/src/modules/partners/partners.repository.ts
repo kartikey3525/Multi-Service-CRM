@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import { Permission } from '@franchise-crm/shared';
 import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { KycDocumentModel, PartnerModel, PartnerUserModel } from './models';
@@ -46,6 +47,33 @@ export class PartnersRepository {
       update,
       { returnDocument },
     );
+  }
+
+  async activateAfterPlanPayment(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    activatedAt: Date,
+    session: ClientSession,
+  ): Promise<{ activated: boolean }> {
+    const activated = await PartnerModel.findOneAndUpdate(
+      SCOPE_BYPASS(actor, Permission.paymentsRecord, {
+        _id: partnerId,
+        status: 'pending_payment',
+      }),
+      { $set: { status: 'active', activatedAt } },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean();
+    if (activated) return { activated: true };
+
+    const alreadyActive = await PartnerModel.findOne(
+      SCOPE_BYPASS(actor, Permission.paymentsRecord, { _id: partnerId, status: 'active' }),
+    )
+      .session(session)
+      .select('_id')
+      .lean();
+    if (alreadyActive) return { activated: false };
+
+    throw new ConflictException('Only a pending-payment partner can be activated by plan payment.');
   }
 
   existsPartner(actor: Actor, filter: Filter, permission = 'partners.read') {

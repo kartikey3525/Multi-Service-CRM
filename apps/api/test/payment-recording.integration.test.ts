@@ -32,6 +32,7 @@ test(
       { SessionService },
       { PartnersRepository },
       { AuditModel, RoleModel, UserModel },
+      { PartnerModel, PartnerUserModel },
       { InvoiceModel, PaymentModel, NumberSequenceModel, PlanModel },
       { PlanRepository },
       { PlanQuoteService },
@@ -45,6 +46,7 @@ test(
       import('../src/modules/identity/session.service'),
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/identity/models'),
+      import('../src/modules/partners/models'),
       import('../src/modules/billing/models'),
       import('../src/modules/billing/plan.repository'),
       import('../src/modules/billing/plan-quote.service'),
@@ -55,7 +57,6 @@ test(
     const childPartnerId = new mongoose.Types.ObjectId();
     const outsidePartnerId = new mongoose.Types.ObjectId();
     const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
-    const partnerByUser = new Map<string, mongoose.Types.ObjectId>();
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
 
     try {
@@ -64,6 +65,8 @@ test(
         AuditModel.init(),
         RoleModel.init(),
         UserModel.init(),
+        PartnerModel.init(),
+        PartnerUserModel.init(),
         InvoiceModel.init(),
         PaymentModel.init(),
         NumberSequenceModel.init(),
@@ -127,14 +130,61 @@ test(
         totpEnabled: true,
         failedLogins: 0,
       });
+      const partnerRecord = (
+        _id: mongoose.Types.ObjectId,
+        code: string,
+        status: 'pending_payment' | 'active' | 'suspended',
+        path: mongoose.Types.ObjectId[],
+      ) => ({
+        _id,
+        code,
+        path,
+        tier: 'retailer' as const,
+        status,
+        applicationId: new mongoose.Types.ObjectId(),
+        ownerUserId: partnerUser._id,
+        businessName: `Business ${code}`,
+        legalType: 'proprietorship',
+        mobile: '9876543210',
+        email: `${code.toLowerCase()}@example.test`,
+        city: 'Pune',
+        state: 'Maharashtra',
+        pin: '411001',
+      });
+      const activationPartnerId = new mongoose.Types.ObjectId();
+      const suspendedPartnerId = new mongoose.Types.ObjectId();
+      await PartnerModel.create([
+        partnerRecord(ownPartnerId, `OWN-${randomUUID().slice(0, 8)}`, 'active', [ownPartnerId]),
+        partnerRecord(childPartnerId, `CHILD-${randomUUID().slice(0, 8)}`, 'active', [
+          ownPartnerId,
+          childPartnerId,
+        ]),
+        partnerRecord(outsidePartnerId, `OUT-${randomUUID().slice(0, 8)}`, 'active', [
+          outsidePartnerId,
+        ]),
+        partnerRecord(
+          activationPartnerId,
+          `PENDING-${randomUUID().slice(0, 8)}`,
+          'pending_payment',
+          [activationPartnerId],
+        ),
+        partnerRecord(suspendedPartnerId, `SUSPENDED-${randomUUID().slice(0, 8)}`, 'suspended', [
+          suspendedPartnerId,
+        ]),
+      ]);
+      await PartnerUserModel.create({
+        partnerId: ownPartnerId,
+        userId: partnerUser._id,
+        role: 'owner',
+        staffPermissions: [],
+        status: 'active',
+      });
       const financeSession = 'finance-session';
       const limitedSession = 'limited-session';
       const partnerSession = 'partner-session';
       sessions.set(financeSession, { userId: String(financeUser._id), kind: 'admin' });
       sessions.set(limitedSession, { userId: String(limitedUser._id), kind: 'admin' });
       sessions.set(partnerSession, { userId: String(partnerUser._id), kind: 'partner' });
-      partnerByUser.set(String(partnerUser._id), ownPartnerId);
-
       class PaymentTestModule {}
       Module({
         controllers: [BillingController, AdminBillingController],
@@ -145,6 +195,7 @@ test(
           PaymentService,
           InvoiceLifecycleService,
           AuditService,
+          PartnersRepository,
           PermissionGuard,
           Reflector,
           { provide: APP_GUARD, useExisting: PermissionGuard },
@@ -156,24 +207,6 @@ test(
                 return value ? { value: { ...value, stage: 'authenticated' } } : null;
               },
               assertCsrf: async () => undefined,
-            },
-          },
-          {
-            provide: PartnersRepository,
-            useValue: {
-              membershipForAuthenticatedUser: async (actor: { userId: string }) => {
-                const partnerId = partnerByUser.get(actor.userId);
-                return partnerId ? { partnerId } : null;
-              },
-              partnerForAuthenticatedMembership: async (
-                _actor: unknown,
-                partnerId: mongoose.Types.ObjectId,
-              ) => ({
-                _id: partnerId,
-                path: [partnerId],
-                status: 'active',
-              }),
-              expandPartnerPath: async () => [ownPartnerId, childPartnerId],
             },
           },
         ],
@@ -477,6 +510,101 @@ test(
         }),
         1,
       );
+      const activationInvoice = await InvoiceModel.create({
+        number: `ACTIVATION-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'plan',
+        partnerId: activationPartnerId,
+        lines: [
+          { description: 'New partner plan', quantity: 1, unitPaise: 10_000, gstRateBp: 1_800 },
+        ],
+        subtotalPaise: 10_000,
+        taxPaise: 1_800,
+        totalPaise: 11_800,
+        status: 'issued',
+        issuedAt: now,
+      });
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(activationInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'upi',
+          reference: 'PENDING-PARTNER-ACTIVATION-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(201);
+      const activatedPartner = await PartnerModel.findById(activationPartnerId).lean();
+      assert.equal(activatedPartner?.status, 'active');
+      assert.ok(activatedPartner?.activatedAt);
+      assert.equal(
+        await AuditModel.countDocuments({
+          action: 'partner.activated',
+          entity: 'partners',
+          entityId: String(activationPartnerId),
+        }),
+        1,
+      );
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(activationInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'upi',
+          reference: 'PENDING-PARTNER-ACTIVATION-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(409);
+      assert.equal(await PaymentModel.countDocuments({ invoiceId: activationInvoice._id }), 1);
+      assert.equal(
+        await AuditModel.countDocuments({
+          action: 'partner.activated',
+          entity: 'partners',
+          entityId: String(activationPartnerId),
+        }),
+        1,
+      );
+      assert.equal((await PartnerModel.findById(ownPartnerId).lean())?.status, 'active');
+      assert.equal((await PartnerModel.findById(outsidePartnerId).lean())?.status, 'active');
+      const suspendedInvoice = await InvoiceModel.create({
+        number: `SUSPENDED-${randomUUID()}`,
+        financialYear: '2026-27',
+        kind: 'plan',
+        partnerId: suspendedPartnerId,
+        lines: [
+          {
+            description: 'Suspended partner plan',
+            quantity: 1,
+            unitPaise: 10_000,
+            gstRateBp: 1_800,
+          },
+        ],
+        subtotalPaise: 10_000,
+        taxPaise: 1_800,
+        totalPaise: 11_800,
+        status: 'issued',
+        issuedAt: now,
+      });
+      const paymentAuditCountBeforeSuspendedAttempt = await AuditModel.countDocuments({
+        action: 'record_payment',
+      });
+      await request(http)
+        .post(`/api/v1/admin/billing/invoices/${String(suspendedInvoice._id)}/payments`)
+        .set('x-test-session', financeSession)
+        .send({
+          amountPaise: 11_800,
+          method: 'upi',
+          reference: 'SUSPENDED-PARTNER-PAYMENT-001',
+          paidAt: now.toISOString(),
+        })
+        .expect(409);
+      assert.equal((await InvoiceModel.findById(suspendedInvoice._id).lean())?.status, 'issued');
+      assert.equal(await PaymentModel.countDocuments({ invoiceId: suspendedInvoice._id }), 0);
+      assert.equal(
+        await AuditModel.countDocuments({ action: 'record_payment' }),
+        paymentAuditCountBeforeSuspendedAttempt,
+      );
+      assert.equal((await PartnerModel.findById(suspendedPartnerId).lean())?.status, 'suspended');
       for (const [invoice, method, reference] of [
         [upiInvoice, 'upi', 'METHOD-UPI-001'],
         [chequeInvoice, 'cheque', 'METHOD-CHEQUE-001'],

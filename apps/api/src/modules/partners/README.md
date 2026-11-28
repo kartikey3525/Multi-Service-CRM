@@ -11,6 +11,7 @@ Partner applications, hierarchy, profiles, and KYC.
 - Approval creates a pending-payment partner, account, partner-user link, materialized path, invite outbox item, and audit event in one MongoDB transaction. Distributor and retailer approval requires an active parent at the immediately higher tier.
 - KYC document upload/retrieval uses the private files module; see `../files/README.md`. The review queue renders authenticated API-view links.
 - Admin partner list/detail and suspend/reactivate are available; suspension revokes sessions for linked partner users. PAN, GSTIN, address, bank account, and IFSC are encrypted at rest and update responses contain masked values only.
+- M3-07 adds `PartnersRepository.activateAfterPlanPayment`: finance-authorized billing can atomically move the invoice-linked partner from `pending_payment` to `active`, set `activatedAt`, and write an audit event as part of the payment transaction. Active partners are treated idempotently; suspended, closed, or missing partners cause the payment transaction to roll back. It creates no wallet or plan-ID inventory.
 
 ## Invariants
 
@@ -20,4 +21,4 @@ Partner hierarchy scopes partner queries through the materialized path; KYC file
 
 ## Tests that protect this module
 
-`repository-scope.test.ts` rejects partner model imports outside repositories/model definitions and rejects unscoped repository queries. Mongo-backed `health.integration.test.ts` exercises repository subtree isolation, KYC document isolation, and endpoint 403 behavior. Application decisions and hierarchy provisioning are also covered by that integration flow.
+`repository-scope.test.ts` rejects partner model imports outside repositories/model definitions and rejects unscoped repository queries. Mongo-backed `health.integration.test.ts` exercises repository subtree isolation, KYC document isolation, and endpoint 403 behavior. Application decisions and hierarchy provisioning are also covered by that integration flow. M3-07's Mongo-backed `payment-recording.integration.test.ts` verifies the payment transaction activates only its linked pending partner, writes one activation audit, rejects a replay, and rolls back payment/invoice changes for a suspended partner.

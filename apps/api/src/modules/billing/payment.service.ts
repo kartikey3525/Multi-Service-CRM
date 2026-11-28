@@ -12,6 +12,7 @@ import mongoose from 'mongoose';
 import { z } from 'zod';
 import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
+import { PartnersRepository } from '../partners/partners.repository';
 import { InvoiceRepository } from './invoice.repository';
 
 export const paymentRecordInputSchema = z
@@ -43,6 +44,7 @@ export class PaymentService {
   constructor(
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(PartnersRepository) private readonly partners: PartnersRepository,
   ) {}
 
   async recordPlanInvoicePayment(actor: Actor, request: Request, invoiceId: string, body: unknown) {
@@ -56,6 +58,7 @@ export class PaymentService {
     const input = parsed.data;
     const referenceKey = normalizePaymentReference(input.reference);
     const paidAt = new Date(input.paidAt);
+    const activatedAt = new Date();
     const session = await mongoose.startSession();
     let result:
       | {
@@ -100,6 +103,12 @@ export class PaymentService {
           session,
         );
         const paidInvoice = await this.invoices.markPlanInvoicePaid(actor, invoiceId, session);
+        const activation = await this.partners.activateAfterPlanPayment(
+          actor,
+          invoice.partnerId,
+          activatedAt,
+          session,
+        );
         await this.audit.record(
           request,
           {
@@ -118,6 +127,23 @@ export class PaymentService {
           },
           session,
         );
+        if (activation.activated) {
+          await this.audit.record(
+            request,
+            {
+              action: 'partner.activated',
+              entity: 'partners',
+              entityId: String(invoice.partnerId),
+              before: { status: 'pending_payment' },
+              after: {
+                status: 'active',
+                activatedAt: activatedAt.toISOString(),
+                invoiceId,
+              },
+            },
+            session,
+          );
+        }
         const record = payment.toObject();
         delete (record as { referenceKey?: string }).referenceKey;
         result = record;

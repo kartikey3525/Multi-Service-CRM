@@ -2,6 +2,7 @@ import { ConflictException, ForbiddenException, Injectable } from '@nestjs/commo
 import { InvoiceSummarySchema, Money, Permission } from '@franchise-crm/shared';
 import type { ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
+import { Types } from 'mongoose';
 import {
   InvoiceModel,
   NumberSequenceModel,
@@ -65,7 +66,7 @@ export class InvoiceRepository {
         $match:
           actor.kind === 'admin'
             ? SCOPE_BYPASS(actor, Permission.invoicesRead, {})
-            : scopeToActor(actor, {}, 'partnerId'),
+            : aggregationScopeToActor(actor, {}),
       },
       {
         $group: {
@@ -196,4 +197,13 @@ function SCOPE_BYPASS(actor: Actor, permission: string, filter: Filter): Filter 
   if (actor.kind !== 'admin' || !actor.permissions.has(permission))
     throw new ForbiddenException('The named administrator scope bypass is not authorized.');
   return scopeToActor(actor, filter);
+}
+
+/** Aggregation pipelines do not cast string IDs the way Mongoose queries do. */
+function aggregationScopeToActor(actor: Actor, filter: Filter): Filter {
+  const scope = scopeToActor(actor, filter, 'partnerId');
+  if (actor.kind === 'admin' || !actor.partnerPath?.length) return scope;
+  return {
+    $and: [filter, { partnerId: { $in: actor.partnerPath.map((id) => new Types.ObjectId(id)) } }],
+  };
 }

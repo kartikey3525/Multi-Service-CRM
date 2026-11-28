@@ -7,9 +7,10 @@ import { IdentityModule } from '../identity/identity.module';
 import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 import { PlanRepository } from './plan.repository';
 import { PlanQuoteService } from './plan-quote.service';
+import { PartnerDataModule } from '../partners/partner-data.module';
 
 @Module({
-  imports: [IdentityModule],
+  imports: [IdentityModule, PartnerDataModule],
   controllers: [BillingController, AdminBillingController],
   providers: [
     InvoiceRepository,
