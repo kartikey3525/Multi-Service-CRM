@@ -9,6 +9,7 @@ import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { AuditModel } from '../identity/models';
 import { TopupModel, WalletModel, type TopupRecord } from './models';
+import type { WalletAdjustmentDirection } from './wallet-adjustment.models';
 
 const maxSafePaise = Number.MAX_SAFE_INTEGER;
 
@@ -21,6 +22,12 @@ function requireFinanceAdmin(actor: Actor) {
 function requirePermission(actor: Actor, permission: string) {
   if (!actor.permissions.has(permission))
     throw new ForbiddenException('Wallet access is not permitted.');
+}
+
+function requireAdjustmentAdmin(actor: Actor) {
+  requirePermission(actor, Permission.walletAdjust);
+  if (actor.kind !== 'admin')
+    throw new ForbiddenException('Finance administrator access is required.');
 }
 
 function SCOPE_BYPASS(actor: Actor, permission: string, filter: Record<string, unknown>) {
@@ -125,6 +132,18 @@ export class WalletRepository {
     session: ClientSession,
   ) {
     requireFinanceAdmin(actor);
+    return WalletModel.findOne(scopeToActor(actor, { _id: walletId, partnerId }, 'partnerId'))
+      .session(session)
+      .lean();
+  }
+
+  async findWalletAfterAdjustment(
+    actor: Actor,
+    walletId: Types.ObjectId,
+    partnerId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    requireAdjustmentAdmin(actor);
     return WalletModel.findOne(scopeToActor(actor, { _id: walletId, partnerId }, 'partnerId'))
       .session(session)
       .lean();
@@ -238,5 +257,85 @@ export class WalletRepository {
       },
       { upsert: true, returnDocument: 'after', session, setDefaultsOnInsert: true },
     );
+  }
+
+  async findWalletForAdjustment(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    requireAdjustmentAdmin(actor);
+    const wallet = await WalletModel.findOne(
+      scopeToActor(actor, { partnerId, status: 'active' }, 'partnerId'),
+    )
+      .session(session)
+      .lean();
+    if (!wallet) throw new NotFoundException('Active partner wallet not found.');
+    return wallet;
+  }
+
+  async listAdjustmentWallets(actor: Actor) {
+    requireAdjustmentAdmin(actor);
+    return WalletModel.find(scopeToActor(actor, { status: 'active' }, 'partnerId'))
+      .select('partnerId balancePaise currency status')
+      .sort({ partnerId: 1 })
+      .limit(500)
+      .lean();
+  }
+
+  async applyManualAdjustment(
+    actor: Actor,
+    input: {
+      partnerId: Types.ObjectId;
+      walletId: Types.ObjectId;
+      direction: WalletAdjustmentDirection;
+      amountPaise: number;
+    },
+    session: ClientSession,
+  ) {
+    requireAdjustmentAdmin(actor);
+    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0)
+      throw new ConflictException({
+        code: 'WALLET_ADJUSTMENT_INVALID_AMOUNT',
+        message: 'Adjustment amount must be positive integer paise.',
+      });
+    const balanceConstraint =
+      input.direction === 'debit'
+        ? { $gte: input.amountPaise }
+        : { $lte: Number.MAX_SAFE_INTEGER - input.amountPaise };
+    const increment = input.direction === 'debit' ? -input.amountPaise : input.amountPaise;
+    const wallet = await WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: input.walletId,
+          partnerId: input.partnerId,
+          status: 'active',
+          balancePaise: balanceConstraint,
+        },
+        'partnerId',
+      ),
+      { $inc: { balancePaise: increment } },
+      { returnDocument: 'after', session },
+    ).lean();
+    if (wallet) return wallet;
+
+    const activeWallet = await WalletModel.findOne(
+      scopeToActor(
+        actor,
+        { _id: input.walletId, partnerId: input.partnerId, status: 'active' },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .select('_id')
+      .lean();
+    if (!activeWallet) throw new NotFoundException('Active partner wallet not found.');
+    throw new ConflictException({
+      code:
+        input.direction === 'debit'
+          ? 'WALLET_ADJUSTMENT_INSUFFICIENT_BALANCE'
+          : 'WALLET_ADJUSTMENT_BALANCE_LIMIT',
+      message:
+        input.direction === 'debit'
+          ? 'This debit would make the available balance negative.'
+          : 'This credit would exceed the safe integer-paise balance limit.',
+    });
   }
 }

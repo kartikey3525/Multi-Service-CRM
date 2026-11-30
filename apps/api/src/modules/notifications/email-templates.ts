@@ -106,5 +106,21 @@ export function renderEmail(
       ].join('\n'),
     };
   }
+  if (template === 'wallet_adjustment_applied') {
+    const amount = formatRupees(requiredText(variables, 'amountPaise'));
+    const direction = requiredText(variables, 'direction');
+    if (!['credit', 'debit'].includes(direction))
+      throw new Error('Wallet adjustment direction is invalid.');
+    return {
+      subject: 'A wallet balance adjustment was recorded',
+      text: [
+        'A finance-approved adjustment was recorded for your wallet.',
+        '',
+        `${direction === 'credit' ? 'Credit' : 'Debit'}: ${amount}.`,
+        '',
+        'Sign in to Service Network to review your wallet statement or contact your finance team with questions.',
+      ].join('\n'),
+    };
+  }
   throw new Error(`Unsupported email template: ${template}`);
 }

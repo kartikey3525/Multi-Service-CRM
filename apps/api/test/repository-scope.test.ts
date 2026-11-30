@@ -11,6 +11,7 @@ const partnerModels = new Set([
   'PaymentModel',
   'WalletModel',
   'TopupModel',
+  'WalletAdjustmentModel',
   'LedgerEntryModel',
 ]);
 const queryMethod =

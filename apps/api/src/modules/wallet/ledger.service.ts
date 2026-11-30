@@ -14,6 +14,8 @@ import type { TopupRecord } from './models';
 import { LedgerRepository } from './ledger.repository';
 import type { LedgerEntryRecord } from './ledger.models';
 import { WalletRepository } from './wallet.repository';
+import type { WalletRecord } from './models';
+import type { WalletAdjustmentRecord } from './wallet-adjustment.models';
 
 const financeLedgerQuery = z
   .object({
@@ -52,6 +54,38 @@ export class LedgerService {
     return this.ledger.findTopupCredit(actor, topupId, session);
   }
 
+  async findWalletAdjustmentEntry(
+    actor: Actor,
+    adjustmentId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException('Wallet adjustment permission is required.');
+    return this.ledger.findWalletAdjustmentEntry(actor, adjustmentId, session);
+  }
+
+  presentWalletAdjustmentEntry(entry: {
+    _id: Types.ObjectId;
+    type: string;
+    amountPaise: number;
+    balanceAfterPaise: number;
+    referenceType: string;
+    referenceId: Types.ObjectId;
+    description: string;
+    createdAt: Date;
+  }) {
+    return {
+      id: String(entry._id),
+      type: entry.type,
+      amountPaise: entry.amountPaise,
+      balanceAfterPaise: entry.balanceAfterPaise,
+      referenceType: entry.referenceType,
+      referenceId: String(entry.referenceId),
+      description: entry.description,
+      createdAt: entry.createdAt,
+    };
+  }
+
   async postTopupCredit(
     actor: Actor,
     topup: TopupRecord & { _id: Types.ObjectId },
@@ -88,5 +122,35 @@ export class LedgerService {
       createdBy: new Types.ObjectId(actor.userId),
     };
     return this.ledger.appendTopupCredit(actor, entry, session);
+  }
+
+  async postWalletAdjustment(
+    actor: Actor,
+    adjustment: WalletAdjustmentRecord & { _id: Types.ObjectId },
+    wallet: WalletRecord & { _id: Types.ObjectId },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException(
+        'Wallet adjustment permission is required to post a ledger entry.',
+      );
+    if (!Number.isSafeInteger(adjustment.amountPaise) || adjustment.amountPaise <= 0)
+      throw new ConflictException({
+        code: 'WALLET_ADJUSTMENT_INVALID_AMOUNT',
+        message: 'Adjustment amount must be positive integer paise.',
+      });
+    const entry: Omit<LedgerEntryRecord, 'createdAt'> = {
+      partnerId: adjustment.partnerId,
+      walletId: adjustment.walletId,
+      type: adjustment.direction,
+      amountPaise: adjustment.amountPaise,
+      balanceAfterPaise: wallet.balancePaise,
+      referenceType: 'adjustment',
+      referenceId: adjustment._id,
+      idempotencyKey: this.ledger.walletAdjustmentIdempotencyKey(adjustment._id),
+      description: `Wallet adjustment ${adjustment.reasonCode}`,
+      createdBy: new Types.ObjectId(actor.userId),
+    };
+    return this.ledger.appendWalletAdjustment(actor, entry, session);
   }
 }

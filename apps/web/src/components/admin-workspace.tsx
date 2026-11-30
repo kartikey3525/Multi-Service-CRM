@@ -134,6 +134,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [ledgerQuery, setLedgerQuery] = useState('');
   const topupRequestSequence = useRef(0);
   const ledgerRequestSequence = useRef(0);
+  const adjustmentRequestSequence = useRef(0);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [reportsLoading, setReportsLoading] = useState(false);
   const [settingsLoading, setSettingsLoading] = useState(false);
@@ -192,6 +193,19 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [activePayoutBatchId, setActivePayoutBatchId] = useState('');
   const [minimumPayoutAmount, setMinimumPayoutAmount] = useState('50.00');
   const [ledgerPartners, setLedgerPartners] = useState<Row[]>([]);
+  const [adjustmentTargets, setAdjustmentTargets] = useState<Row[]>([]);
+  const [adjustments, setAdjustments] = useState<Row[]>([]);
+  const [adjustmentLoading, setAdjustmentLoading] = useState(false);
+  const [adjustmentError, setAdjustmentError] = useState('');
+  const [adjustmentTotal, setAdjustmentTotal] = useState(0);
+  const [adjustmentPage, setAdjustmentPage] = useState(1);
+  const [adjustmentStatus, setAdjustmentStatus] = useState('pending');
+  const [adjustmentDecision, setAdjustmentDecision] = useState<Row>();
+  const [adjustmentDecisionAction, setAdjustmentDecisionAction] = useState<'approve' | 'reject'>(
+    'approve',
+  );
+  const [adjustmentDecisionReason, setAdjustmentDecisionReason] = useState('');
+  const [currentUserId, setCurrentUserId] = useState('');
   const [ledgerSearch, setLedgerSearch] = useState('');
   const [ledgerType, setLedgerType] = useState('');
   const [demoMode, setDemoMode] = useState(false);
@@ -202,6 +216,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     if (!config && view !== 'home') return;
     const topupRequest = view === 'topups' ? ++topupRequestSequence.current : 0;
     const ledgerRequest = view === 'ledger' ? ++ledgerRequestSequence.current : 0;
+    const adjustmentRequest = view === 'ledger' ? ++adjustmentRequestSequence.current : 0;
     setError('');
     if (view === 'topups') {
       setTopupLoading(true);
@@ -281,6 +296,34 @@ export function AdminWorkspace({ view }: { view: string }) {
         setLedgerTotal(result.total ?? result.items.length);
         if (result.page && result.page !== ledgerPage) setLedgerPage(result.page);
         setLedgerPartners(partners);
+        if (permissions.includes('wallet.adjust') && !isDemoMode()) {
+          setAdjustmentLoading(true);
+          setAdjustmentError('');
+          try {
+            const [targets, queue] = await Promise.all([
+              apiGet<{ items: Row[] }>('/v1/admin/wallet/adjustments/targets'),
+              apiGet<PageData & { page?: number }>(
+                `/v1/admin/wallet/adjustments?status=${adjustmentStatus}&page=${adjustmentPage}&pageSize=25`,
+              ),
+            ]);
+            if (adjustmentRequest === adjustmentRequestSequence.current) {
+              setAdjustmentTargets(targets.items);
+              setAdjustments(queue.items);
+              setAdjustmentTotal(queue.total ?? queue.items.length);
+              if (queue.page && queue.page !== adjustmentPage) setAdjustmentPage(queue.page);
+            }
+          } catch (cause) {
+            if (adjustmentRequest === adjustmentRequestSequence.current) {
+              setAdjustments([]);
+              setAdjustmentError(
+                cause instanceof Error ? cause.message : messages.admin.wallet.adjustmentLoadError,
+              );
+            }
+          } finally {
+            if (adjustmentRequest === adjustmentRequestSequence.current)
+              setAdjustmentLoading(false);
+          }
+        }
       } else if (view === 'topups') {
         const result = await apiGet<PageData & { page?: number; pageSize?: number }>(
           `${config!.endpoint}?status=${topupStatus}&page=${topupPage}&pageSize=25`,
@@ -306,6 +349,8 @@ export function AdminWorkspace({ view }: { view: string }) {
         setTopupLoading(false);
       if (view === 'ledger' && ledgerRequest === ledgerRequestSequence.current)
         setLedgerLoading(false);
+      if (view === 'ledger' && adjustmentRequest === adjustmentRequestSequence.current)
+        setAdjustmentLoading(false);
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
       if (view === 'home') setDashboardLoading(false);
       if (view === 'tickets') setTicketLoading(false);
@@ -313,14 +358,28 @@ export function AdminWorkspace({ view }: { view: string }) {
       if (view === 'settings') setSettingsLoading(false);
       if (view === 'content') setContentLoading(false);
     }
-  }, [config, ledgerPage, ledgerQuery, ledgerType, topupPage, topupStatus, view]);
+  }, [
+    adjustmentPage,
+    adjustmentStatus,
+    config,
+    ledgerPage,
+    ledgerQuery,
+    ledgerType,
+    permissions,
+    topupPage,
+    topupStatus,
+    view,
+  ]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
   useEffect(() => {
-    apiGet<{ user: { permissions: string[] } }>('/v1/auth/me')
-      .then(({ user }) => setPermissions(user.permissions ?? []))
+    apiGet<{ user: { id?: string; permissions: string[] } }>('/v1/auth/me')
+      .then(({ user }) => {
+        setPermissions(user.permissions ?? []);
+        setCurrentUserId(user.id ?? '');
+      })
       .catch(() => setPermissions([]));
   }, []);
   useEffect(() => setDemoMode(isDemoMode()), []);
@@ -790,6 +849,100 @@ export function AdminWorkspace({ view }: { view: string }) {
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not adjust wallet.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  async function requestWalletAdjustment(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    setAdjustmentError('');
+    setError('');
+    setNotice('');
+    let amountPaise: number;
+    try {
+      amountPaise = Money.fromRupeesString(String(form.get('amount') ?? '')).paise;
+    } catch (cause) {
+      setAdjustmentError(
+        cause instanceof Error ? cause.message : messages.admin.wallet.adjustmentInvalidAmount,
+      );
+      return;
+    }
+    const partnerId = String(form.get('partnerId') ?? '');
+    const direction = String(form.get('direction') ?? '');
+    const reasonCode = String(form.get('reasonCode') ?? '');
+    const note = String(form.get('note') ?? '').trim();
+    if (!partnerId || !['credit', 'debit'].includes(direction) || !note) {
+      setAdjustmentError(messages.admin.wallet.adjustmentRequiredFields);
+      return;
+    }
+    if (!(
+      (reasonCode === 'manual_credit' && direction === 'credit') ||
+      (reasonCode === 'manual_debit' && direction === 'debit') ||
+      reasonCode === 'correction'
+    )) {
+      setAdjustmentError(messages.admin.wallet.adjustmentReasonMismatch);
+      return;
+    }
+    setBusyId('wallet-adjustment-create');
+    try {
+      await apiPost('/v1/admin/wallet/adjustments', {
+        partnerId,
+        direction,
+        reasonCode,
+        amountPaise,
+        note,
+      });
+      setNotice(messages.admin.wallet.adjustmentSubmitted);
+      formElement.reset();
+      setAdjustmentStatus('pending');
+      setAdjustmentPage(1);
+      await refresh();
+    } catch (cause) {
+      setAdjustmentError(
+        cause instanceof Error ? cause.message : messages.admin.wallet.adjustmentSaveError,
+      );
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  function decideWalletAdjustment(row: Row, action: 'approve' | 'reject') {
+    setAdjustmentDecision(row);
+    setAdjustmentDecisionAction(action);
+    setAdjustmentDecisionReason('');
+    setAdjustmentError('');
+  }
+
+  async function confirmWalletAdjustment() {
+    if (!adjustmentDecision) return;
+    const id = String(adjustmentDecision.id ?? adjustmentDecision._id ?? '');
+    if (!id) return;
+    setBusyId(id);
+    setAdjustmentError('');
+    setError('');
+    setNotice('');
+    try {
+      if (adjustmentDecisionAction === 'approve') {
+        await apiPost(`/v1/admin/wallet/adjustments/${id}/approve`, {});
+        setNotice(messages.admin.wallet.adjustmentApproved);
+      } else {
+        const reason = adjustmentDecisionReason.trim();
+        if (!reason) {
+          setAdjustmentError(messages.admin.wallet.adjustmentRejectReasonRequired);
+          return;
+        }
+        await apiPost(`/v1/admin/wallet/adjustments/${id}/reject`, { reason });
+        setNotice(messages.admin.wallet.adjustmentRejected);
+      }
+      setAdjustmentDecision(undefined);
+      await refresh();
+    } catch (cause) {
+      setAdjustmentError(
+        cause instanceof Error ? cause.message : messages.admin.wallet.adjustmentApproveError,
+      );
     } finally {
       setBusyId('');
     }
@@ -1873,9 +2026,214 @@ export function AdminWorkspace({ view }: { view: string }) {
               </button>
             </form>
           ) : permissions.includes('wallet.adjust') ? (
-            <p className="muted card-subsection">
-              {messages.admin.wallet.liveAdjustmentUnavailable}
-            </p>
+            <section
+              className="wallet-adjustments card-subsection"
+              aria-labelledby="wallet-adjustments-title"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2 id="wallet-adjustments-title">{messages.admin.wallet.adjustmentsTitle}</h2>
+                  <p className="muted">{messages.admin.wallet.adjustmentsDescription}</p>
+                </div>
+              </div>
+              {adjustmentError ? (
+                <div className="error" role="alert">
+                  <span>{adjustmentError}</span>{' '}
+                  <button
+                    className="text-button"
+                    onClick={() => void refresh()}
+                    disabled={adjustmentLoading}
+                  >
+                    {messages.admin.wallet.retryAdjustments}
+                  </button>
+                </div>
+              ) : null}
+              <form
+                className="form adjustment-request-form"
+                noValidate
+                onSubmit={(event) => void requestWalletAdjustment(event)}
+              >
+                <label className="field">
+                  <span>{messages.admin.wallet.partnerWallet}</span>
+                  <select name="partnerId" required defaultValue="">
+                    <option value="" disabled>
+                      {messages.admin.wallet.selectPartner}
+                    </option>
+                    {adjustmentTargets.map((target) => (
+                      <option key={String(target.partnerId)} value={String(target.partnerId)}>
+                        {String(target.partnerCode)} · {String(target.partnerName)} —{' '}
+                        {money(target.balancePaise)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <div className="adjustment-fields-grid">
+                  <label className="field">
+                    <span>{messages.admin.wallet.adjustmentDirection}</span>
+                    <select name="direction" defaultValue="credit">
+                      <option value="credit">{messages.admin.wallet.credit}</option>
+                      <option value="debit">{messages.admin.wallet.debit}</option>
+                    </select>
+                  </label>
+                  <label className="field">
+                    <span>{messages.admin.wallet.adjustmentReasonCode}</span>
+                    <select name="reasonCode" defaultValue="manual_credit">
+                      <option value="manual_credit">{messages.admin.wallet.manualCredit}</option>
+                      <option value="manual_debit">{messages.admin.wallet.manualDebit}</option>
+                      <option value="correction">{messages.admin.wallet.correction}</option>
+                    </select>
+                  </label>
+                </div>
+                <label className="field">
+                  <span>{messages.admin.wallet.adjustmentAmount}</span>
+                  <input name="amount" type="number" min="0.01" step="0.01" required />
+                  <small className="muted">{messages.admin.wallet.integerPaiseHint}</small>
+                </label>
+                <label className="field">
+                  <span>{messages.admin.wallet.financeNote}</span>
+                  <textarea name="note" maxLength={500} required />
+                </label>
+                <button
+                  className="button"
+                  disabled={
+                    busyId === 'wallet-adjustment-create' ||
+                    adjustmentLoading ||
+                    adjustmentTargets.length === 0
+                  }
+                >
+                  {busyId === 'wallet-adjustment-create'
+                    ? messages.admin.wallet.saving
+                    : messages.admin.wallet.submitForApproval}
+                </button>
+              </form>
+              <div className="section-heading adjustment-queue-heading">
+                <div>
+                  <h3>{messages.admin.wallet.adjustmentQueueTitle}</h3>
+                  <p className="muted">
+                    {messages.admin.wallet.adjustmentQueueCount.replace(
+                      '{count}',
+                      String(adjustmentTotal),
+                    )}
+                  </p>
+                </div>
+                <label className="field compact-field">
+                  <span>{messages.admin.wallet.adjustmentStatus}</span>
+                  <select
+                    value={adjustmentStatus}
+                    onChange={(event) => {
+                      setAdjustmentPage(1);
+                      setAdjustmentStatus(event.target.value);
+                    }}
+                  >
+                    <option value="pending">{messages.admin.wallet.pending}</option>
+                    <option value="approved">{messages.admin.wallet.approved}</option>
+                    <option value="rejected">{messages.admin.wallet.declined}</option>
+                    <option value="all">{messages.admin.wallet.allStatuses}</option>
+                  </select>
+                </label>
+              </div>
+              {adjustmentLoading ? (
+                <p role="status">{messages.admin.wallet.loadingAdjustments}</p>
+              ) : adjustments.length ? (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{messages.admin.wallet.adjustmentCreated}</th>
+                        <th>{messages.admin.wallet.partnerWallet}</th>
+                        <th>{messages.admin.wallet.adjustmentType}</th>
+                        <th>{messages.admin.wallet.adjustmentAmount}</th>
+                        <th>{messages.admin.wallet.financeNote}</th>
+                        <th>{messages.admin.wallet.adjustmentStatus}</th>
+                        <th>{messages.admin.wallet.adjustmentAction}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {adjustments.map((adjustment) => {
+                        const partner = adjustmentTargets.find(
+                          (target) => String(target.partnerId) === String(adjustment.partnerId),
+                        );
+                        const isRequester =
+                          String(adjustment.requestedByUserId ?? '') === currentUserId;
+                        return (
+                          <tr key={String(adjustment.id ?? adjustment._id)}>
+                            <td>{date(adjustment.createdAt)}</td>
+                            <td>{String(partner?.partnerName ?? adjustment.partnerId)}</td>
+                            <td>
+                              {label(adjustment.direction)} · {label(adjustment.reasonCode)}
+                            </td>
+                            <td>{money(adjustment.amountPaise)}</td>
+                            <td className="adjustment-note-cell">
+                              {String(adjustment.decisionNote ?? adjustment.note)}
+                            </td>
+                            <td>
+                              <span className={`status-badge ${String(adjustment.status)}`}>
+                                {label(adjustment.status)}
+                              </span>
+                            </td>
+                            <td>
+                              {adjustment.status === 'pending' && !isRequester ? (
+                                <div className="actions topup-actions">
+                                  <button
+                                    className="button secondary small"
+                                    onClick={() => decideWalletAdjustment(adjustment, 'approve')}
+                                    disabled={Boolean(busyId)}
+                                  >
+                                    {messages.admin.wallet.approveAdjustment}
+                                  </button>
+                                  <button
+                                    className="button secondary small"
+                                    onClick={() => decideWalletAdjustment(adjustment, 'reject')}
+                                    disabled={Boolean(busyId)}
+                                  >
+                                    {messages.admin.wallet.rejectAdjustment}
+                                  </button>
+                                </div>
+                              ) : adjustment.status === 'pending' ? (
+                                <span className="muted">
+                                  {messages.admin.wallet.makerCannotApprove}
+                                </span>
+                              ) : (
+                                '—'
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <div className="empty-state">
+                  <strong>{messages.admin.wallet.noAdjustmentRequests}</strong>
+                  <p>{messages.admin.wallet.noAdjustmentRequestsHint}</p>
+                </div>
+              )}
+              <nav className="pagination" aria-label={messages.admin.wallet.adjustmentPages}>
+                <button
+                  className="button secondary small"
+                  onClick={() => setAdjustmentPage((page) => Math.max(1, page - 1))}
+                  disabled={adjustmentLoading || adjustmentPage <= 1}
+                >
+                  {messages.admin.wallet.previousPage}
+                </button>
+                <span>
+                  {messages.admin.wallet.pageOf
+                    .replace('{page}', String(adjustmentPage))
+                    .replace('{pages}', String(Math.max(1, Math.ceil(adjustmentTotal / 25))))}
+                </span>
+                <button
+                  className="button secondary small"
+                  onClick={() => setAdjustmentPage((page) => page + 1)}
+                  disabled={
+                    adjustmentLoading ||
+                    adjustmentPage >= Math.max(1, Math.ceil(adjustmentTotal / 25))
+                  }
+                >
+                  {messages.admin.wallet.nextPage}
+                </button>
+              </nav>
+            </section>
           ) : null}
         </section>
       ) : null}
@@ -2025,6 +2383,70 @@ export function AdminWorkspace({ view }: { view: string }) {
                   : topupDecision.action === 'approve'
                     ? messages.admin.wallet.confirmApproval
                     : messages.admin.wallet.confirmDecline}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
+      {adjustmentDecision ? (
+        <div className="dialog-backdrop" role="presentation">
+          <section
+            className="confirmation-dialog topup-decision-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-adjustment-approval-title"
+          >
+            <p className="eyebrow">{messages.admin.wallet.adjustmentReviewEyebrow}</p>
+            <h2 id="wallet-adjustment-approval-title">
+              {adjustmentDecisionAction === 'approve'
+                ? messages.admin.wallet.confirmAdjustmentTitle
+                : messages.admin.wallet.rejectAdjustmentTitle}
+            </h2>
+            <p>
+              {adjustmentDecisionAction === 'approve'
+                ? messages.admin.wallet.confirmAdjustmentBody
+                    .replace('{amount}', money(adjustmentDecision.amountPaise))
+                    .replace('{direction}', label(adjustmentDecision.direction))
+                    .replace(
+                      '{partner}',
+                      String(adjustmentDecision.partnerName ?? adjustmentDecision.partnerId),
+                    )
+                : messages.admin.wallet.confirmAdjustmentRejection}
+            </p>
+            {adjustmentDecisionAction === 'approve' ? (
+              <p className="muted">{messages.admin.wallet.adjustmentApprovalImpact}</p>
+            ) : (
+              <label className="field">
+                <span>{messages.admin.wallet.adjustmentRejectionReason}</span>
+                <textarea
+                  value={adjustmentDecisionReason}
+                  maxLength={500}
+                  onChange={(event) => setAdjustmentDecisionReason(event.target.value)}
+                  required
+                />
+              </label>
+            )}
+            <div className="actions">
+              <button
+                className="button secondary"
+                onClick={() => setAdjustmentDecision(undefined)}
+                disabled={Boolean(busyId)}
+              >
+                {messages.admin.wallet.cancel}
+              </button>
+              <button
+                className="button"
+                onClick={() => void confirmWalletAdjustment()}
+                disabled={
+                  Boolean(busyId) ||
+                  (adjustmentDecisionAction === 'reject' && !adjustmentDecisionReason.trim())
+                }
+              >
+                {busyId
+                  ? messages.admin.wallet.savingDecision
+                  : adjustmentDecisionAction === 'approve'
+                    ? messages.admin.wallet.approveAdjustment
+                    : messages.admin.wallet.rejectAdjustment}
               </button>
             </div>
           </section>
@@ -2651,71 +3073,86 @@ function WorkspaceTable({
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr key={String(row.id)}>
-                    <td>{String(row.partnerName ?? row.partnerId)}</td>
-                    <td>{String(row.reference ?? '—')}</td>
-                    <td>{money(row.amountPaise)}</td>
-                    <td>{date(row.paymentDate ?? row.createdAt)}</td>
-                    <td>
-                      {row.proofName || row.proof ? (
-                        <span>
-                          {String(
-                            row.proofName ??
-                              (row.proof as { contentType?: string }).contentType ??
-                              messages.admin.wallet.proof,
-                          )}{' '}
-                          · {messages.admin.wallet.privateProof}
-                        </span>
-                      ) : (
-                        messages.admin.wallet.noProof
-                      )}
-                    </td>
-                    <td>
-                      <span className={`status-badge ${String(row.status)}`}>
-                        {label(row.status)}
-                      </span>
-                    </td>
-                    <td>{String(row.rejectionReason ?? '—')}</td>
-                    <td>
-                      <div className="actions topup-actions">
-                        <button
-                          className="button secondary small"
-                          onClick={() => void openTopup(row)}
-                        >
-                          {messages.admin.wallet.reviewDetails}
-                        </button>
-                        {row.status === 'pending' &&
-                        permissions.includes('wallet.topup_approve') ? (
-                          <>
-                            <button
-                              className="button small"
-                              disabled={
-                                busyId === row.id || !permissions.includes('wallet.topup_approve')
-                              }
-                              onClick={() => onTopup(row, 'approve')}
-                            >
-                              Approve
-                            </button>
+                {topupLoading
+                  ? Array.from({ length: 4 }, (_, rowIndex) => (
+                      <tr className="table-skeleton-row" key={`topup-loading-${rowIndex}`}>
+                        {Array.from({ length: 8 }, (_, columnIndex) => (
+                          <td key={`topup-loading-${rowIndex}-${columnIndex}`}>
+                            <span className="table-skeleton-cell" aria-hidden="true" />
+                          </td>
+                        ))}
+                      </tr>
+                    ))
+                  : null}
+                {!topupLoading
+                  ? rows.map((row) => (
+                      <tr key={String(row.id)}>
+                        <td>{String(row.partnerName ?? row.partnerId)}</td>
+                        <td>{String(row.reference ?? '—')}</td>
+                        <td>{money(row.amountPaise)}</td>
+                        <td>{date(row.paymentDate ?? row.createdAt)}</td>
+                        <td>
+                          {row.proofName || row.proof ? (
+                            <span>
+                              {String(
+                                row.proofName ??
+                                  (row.proof as { contentType?: string }).contentType ??
+                                  messages.admin.wallet.proof,
+                              )}{' '}
+                              · {messages.admin.wallet.privateProof}
+                            </span>
+                          ) : (
+                            messages.admin.wallet.noProof
+                          )}
+                        </td>
+                        <td>
+                          <span className={`status-badge ${String(row.status)}`}>
+                            {label(row.status)}
+                          </span>
+                        </td>
+                        <td>{String(row.rejectionReason ?? '—')}</td>
+                        <td>
+                          <div className="actions topup-actions">
                             <button
                               className="button secondary small"
-                              disabled={
-                                busyId === row.id || !permissions.includes('wallet.topup_approve')
-                              }
-                              onClick={() => onTopup(row, 'reject')}
+                              onClick={() => void openTopup(row)}
                             >
-                              Decline
+                              {messages.admin.wallet.reviewDetails}
                             </button>
-                          </>
-                        ) : row.status === 'pending' ? (
-                          <span className="muted">Pending review</span>
-                        ) : (
-                          <span className="muted">Decision recorded</span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                            {row.status === 'pending' &&
+                            permissions.includes('wallet.topup_approve') ? (
+                              <>
+                                <button
+                                  className="button small"
+                                  disabled={
+                                    busyId === row.id ||
+                                    !permissions.includes('wallet.topup_approve')
+                                  }
+                                  onClick={() => onTopup(row, 'approve')}
+                                >
+                                  Approve
+                                </button>
+                                <button
+                                  className="button secondary small"
+                                  disabled={
+                                    busyId === row.id ||
+                                    !permissions.includes('wallet.topup_approve')
+                                  }
+                                  onClick={() => onTopup(row, 'reject')}
+                                >
+                                  Decline
+                                </button>
+                              </>
+                            ) : row.status === 'pending' ? (
+                              <span className="muted">Pending review</span>
+                            ) : (
+                              <span className="muted">Decision recorded</span>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))
+                  : null}
                 {!topupLoading && !rows.length ? (
                   <tr>
                     <td colSpan={8}>

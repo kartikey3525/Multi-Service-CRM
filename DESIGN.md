@@ -15,6 +15,7 @@ Service Network is a practical franchise operations workspace for Indian service
 - Finance screens lead with available versus held paise and a concise review queue summary; totals stay formatted as INR and do not imply settled funds.
 - Admin top-up review separates the filterable queue from a request detail panel. Show partner, amount, bank reference, proof metadata, status, and audit history before money-moving confirmation. Live proof downloads use the audited private API endpoint; never expose storage URLs or keys.
 - Admin ledger browsing remains read-only in live mode: server-side search/type filters, stable bounded pages, and a page-only CSV export keep the immutable record easy to inspect without offering a live mutation.
+- Finance adjustments use a separate maker-checker flow: the request is distinct from approval, each decision states the rupee amount and immutable-ledger effect, and a rejected request remains visible with its reason. Never imply that requesting an adjustment changed a balance.
 
 ## Interaction and accessibility
 

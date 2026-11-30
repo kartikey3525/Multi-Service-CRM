@@ -66,6 +66,30 @@ export class PartnersRepository {
       .lean();
   }
 
+  async findWalletAdjustmentContact(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException('Wallet adjustment permission is required.');
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('email')
+      .session(session)
+      .lean();
+  }
+
+  async listWalletAdjustmentPartners(actor: Actor, partnerIds: Types.ObjectId[]) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException('Wallet adjustment permission is required.');
+    return PartnerModel.find(
+      scopeToActor(actor, { _id: { $in: partnerIds }, status: 'active' }, '_id'),
+    )
+      .select('_id code businessName city tier')
+      .sort({ businessName: 1, _id: 1 })
+      .lean();
+  }
+
   countPartners(actor: Actor, filter: Filter, permission = 'partners.read') {
     this.requireRead(actor, permission);
     return PartnerModel.countDocuments(scopeToActor(actor, filter, 'parentId'));

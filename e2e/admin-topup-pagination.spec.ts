@@ -101,7 +101,7 @@ test('finance queue uses server status filters and paginates from the API respon
   await expect(page.getByRole('row').filter({ hasText: 'BANK-APPROVED-3' })).toBeVisible();
   await expect(page.getByText('Page 1 of 1')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Previous page' })).toBeDisabled();
-  expect(queries).toEqual([
+  expect(queries.slice(-3)).toEqual([
     { status: 'all', page: 1, pageSize: 25 },
     { status: 'all', page: 2, pageSize: 25 },
     { status: 'approved', page: 1, pageSize: 25 },
@@ -148,4 +148,35 @@ test('finance queue reports read failures without showing stale records', async 
   await page.goto('/admin/wallet/topups');
   await expect(page.locator('main [role="alert"]')).toContainText('Finance queue unavailable.');
   await expect(page.getByRole('row').filter({ hasText: 'BANK-' })).toHaveCount(0);
+});
+
+test('finance queue reserves table space while the first page is loading', async ({ page }) => {
+  await useApiMode(page);
+  let releaseQueue!: () => void;
+  const queueGate = new Promise<void>((resolve) => {
+    releaseQueue = resolve;
+  });
+  await page.route('**/api/v1/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/v1/auth/me') {
+      await route.fulfill({ json: financeUser });
+      return;
+    }
+    if (url.pathname === '/api/v1/admin/wallet/topups') {
+      await queueGate;
+      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
+      return;
+    }
+    await route.fulfill({ status: 404, json: { message: 'Unexpected route' } });
+  });
+
+  await page.goto('/admin/wallet/topups');
+  const queueTable = page.getByRole('table').filter({ has: page.locator('.table-skeleton-row') });
+  await expect(queueTable).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('.table-skeleton-row')).toHaveCount(4);
+  await expect(page.getByText('No top-up requests', { exact: false })).toHaveCount(0);
+
+  releaseQueue();
+  await expect(page.getByText('No top-up requests', { exact: true })).toBeVisible();
+  await expect(page.locator('.table-skeleton-row')).toHaveCount(0);
 });

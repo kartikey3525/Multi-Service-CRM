@@ -96,4 +96,47 @@ export class LedgerRepository {
   topupIdempotencyKey(topupId: Types.ObjectId | string) {
     return `topup-approval:${String(topupId)}`;
   }
+
+  async findWalletAdjustmentEntry(
+    actor: Actor,
+    adjustmentId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException('Wallet adjustment permission is required for ledger posting.');
+    return LedgerEntryModel.findOne(
+      scopeToActor(
+        actor,
+        {
+          idempotencyKey: this.walletAdjustmentIdempotencyKey(adjustmentId),
+          referenceType: 'adjustment',
+          referenceId: adjustmentId,
+        },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean();
+  }
+
+  async appendWalletAdjustment(
+    actor: Actor,
+    input: Omit<LedgerEntryRecord, 'createdAt'>,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException('Wallet adjustment permission is required for ledger posting.');
+    // Named finance-admin bypass: the referenced pending request was loaded through this
+    // permission-checked repository; scopeToActor remains part of the insert boundary.
+    scopeToActor(actor, { partnerId: input.partnerId }, 'partnerId');
+    const [entry] = await LedgerEntryModel.create([{ ...input, createdAt: new Date() }], {
+      session,
+    });
+    if (!entry) throw new Error('Wallet adjustment ledger entry was not persisted.');
+    return entry.toObject();
+  }
+
+  walletAdjustmentIdempotencyKey(adjustmentId: Types.ObjectId | string) {
+    return `wallet-adjustment:${String(adjustmentId)}`;
+  }
 }

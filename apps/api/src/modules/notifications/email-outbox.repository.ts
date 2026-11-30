@@ -62,6 +62,35 @@ export class EmailOutboxRepository {
     );
   }
 
+  queueWalletAdjustmentNotice(
+    actor: Actor,
+    input: { to: string; amountPaise: number; direction: 'credit' | 'debit' },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletAdjust))
+      throw new ForbiddenException(
+        'Wallet adjustment permission is required to queue the partner notice.',
+      );
+    if (!Number.isSafeInteger(input.amountPaise) || input.amountPaise <= 0)
+      throw new Error('Wallet adjustment notice amount must be positive integer paise.');
+    return EmailOutboxModel.create(
+      [
+        {
+          to: input.to,
+          template: 'wallet_adjustment_applied',
+          variables: {
+            amountPaise: String(input.amountPaise),
+            direction: input.direction,
+          },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+        },
+      ],
+      { session },
+    );
+  }
+
   queuePartnerWelcome(
     actor: Actor,
     input: { to: string; partnerName: string; loginUrl: string },
