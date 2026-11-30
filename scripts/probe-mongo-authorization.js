@@ -1,19 +1,29 @@
+function collectLedgerPrivileges(authInfo) {
+  const actions = new Set();
+  for (const grant of authInfo?.authenticatedUserPrivileges ?? []) {
+    if (
+      grant.resource?.db === 'crm_immutable' &&
+      ['', 'ledger_entries'].includes(grant.resource?.collection ?? '')
+    ) {
+      for (const action of grant.actions ?? []) actions.add(action);
+    }
+  }
+  return [...actions].sort();
+}
+
 async function run() {
   const immutable = db.getSiblingDB('crm_immutable');
   const authInfo = db.runCommand({ connectionStatus: 1, showPrivileges: true }).authInfo;
-  const ledgerPrivileges =
-    (authInfo?.authenticatedUserPrivileges ?? []).find(
-      (grant) =>
-        grant.resource?.db === 'crm_immutable' &&
-        ['', 'ledger_entries'].includes(grant.resource?.collection ?? ''),
-    )?.actions ?? [];
+  const ledgerPrivileges = collectLedgerPrivileges(authInfo);
   if (!ledgerPrivileges.includes('find') || !ledgerPrivileges.includes('insert')) {
     throw new Error(
       'FAIL: runtime role must have find and insert on crm_immutable.ledger_entries.',
     );
   }
-  if (ledgerPrivileges.includes('update') || ledgerPrivileges.includes('remove')) {
-    throw new Error('FAIL: runtime role must not update or delete crm_immutable.ledger_entries.');
+  if (ledgerPrivileges.some((action) => !['find', 'insert'].includes(action))) {
+    throw new Error(
+      `FAIL: runtime ledger privileges must be find+insert only; found ${ledgerPrivileges.join(', ')}.`,
+    );
   }
   const id = `authorization-probe-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const probe = { _id: id, action: 'authorization_probe', entity: 'probe', createdAt: new Date() };
@@ -57,7 +67,9 @@ async function run() {
   );
 }
 
-run().catch((error) => {
-  print(error.stack ?? error.message ?? 'FAIL: authorization probe failed.');
-  quit(1);
-});
+if (typeof module !== 'undefined' && module.exports) module.exports = { collectLedgerPrivileges };
+if (typeof db !== 'undefined')
+  run().catch((error) => {
+    print(error.stack ?? error.message ?? 'FAIL: authorization probe failed.');
+    quit(1);
+  });
