@@ -13,6 +13,7 @@ const partnerModels = new Set([
   'TopupModel',
   'WalletAdjustmentModel',
   'LedgerEntryModel',
+  'PlanIdEntitlementModel',
 ]);
 const queryMethod =
   /\b([\w$.]+)\.(?:find|findOne|findById|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|estimatedDocumentCount|exists|distinct|aggregate|where)\s*\(/g;
@@ -158,6 +159,15 @@ test('scope guard fixture catches both an illegal model import and an unscoped r
   assert.equal(ledgerViolations.length, 2, ledgerViolations.join('\n'));
   assert.match(ledgerViolations[0]!, /imports partner-scoped model/);
   assert.match(ledgerViolations[1]!, /LedgerEntryModel\.find/);
+  const entitlementFixture = {
+    name: 'fixture.plan-id-entitlement.service.ts',
+    source:
+      "import { PlanIdEntitlementModel } from './plan-id-allocation.models';\nPlanIdEntitlementModel.find({ status: 'policy_required' });",
+  };
+  assert.deepEqual(architectureViolations([entitlementFixture]), [
+    `${entitlementFixture.name}: imports partner-scoped model(s) PlanIdEntitlementModel`,
+    `${entitlementFixture.name}:2: PlanIdEntitlementModel.find(`,
+  ]);
 });
 
 test('repository query fixture rejects unscoped access and accepts scope or named bypass', () => {

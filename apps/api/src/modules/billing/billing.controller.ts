@@ -24,6 +24,7 @@ import { InvoiceLifecycleService } from './invoice-lifecycle.service';
 import { PlanQuoteService } from './plan-quote.service';
 import { PlanManagementService } from './plan-management.service';
 import { PaymentInstructionsService } from './payment-instructions.service';
+import { PlanIdAllocationService } from './plan-id-allocation.service';
 
 type BillingRequest = Request & { actor?: Actor };
 
@@ -32,7 +33,15 @@ export class BillingController {
   constructor(
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
     @Inject(PlanQuoteService) private readonly plans: PlanQuoteService,
+    @Inject(PlanIdAllocationService) private readonly planIds: PlanIdAllocationService,
   ) {}
+
+  @Get('plan-id-entitlements')
+  @RequirePermission(Permission.invoicesRead, 'partner')
+  async listPlanIdEntitlements(@Req() request: BillingRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.planIds.listForPartner(request.actor);
+  }
 
   @Get('plans')
   @RequirePermission(Permission.plansRead)

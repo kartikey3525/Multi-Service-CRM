@@ -669,6 +669,9 @@ test('A13 partner can edit staff access, review network performance, and manage 
   await expect(page.getByText('Gross recorded order value')).toBeVisible();
 
   await page.goto('/partner/profile');
+  await expect(page.getByRole('heading', { name: 'Plan ID status' })).toBeVisible();
+  await expect(page.getByText('Allocation policy required')).toBeVisible();
+  await expect(page.getByText(/No IDs have been issued/)).toBeVisible();
   await page.getByLabel('Business name').fill('A13 Updated Services');
   await page.getByLabel('Owner name').fill('Aarav A13');
   await page.getByLabel('Business email').fill('aarav.a13@example.demo');

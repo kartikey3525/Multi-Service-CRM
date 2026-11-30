@@ -70,6 +70,7 @@ export const demoUsers: Record<'admin' | 'partner', DemoUser> = {
       'leads.manage',
       'services.read',
       'content.read',
+      'invoices.read',
     ],
     totpEnabled: false,
     partner: {

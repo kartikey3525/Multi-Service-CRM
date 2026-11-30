@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import type { PartnerPlanIdEntitlementsResponse } from '@franchise-crm/shared';
 import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
 import messages from '../messages/en.json';
 
@@ -32,6 +33,11 @@ const copy = messages.partner.profile;
 export function PartnerProfile() {
   const [profile, setProfile] = useState<Profile>();
   const [documents, setDocuments] = useState<KycDocument[]>([]);
+  const [planIdEntitlements, setPlanIdEntitlements] = useState<
+    PartnerPlanIdEntitlementsResponse['items']
+  >([]);
+  const [planIdStatusLoading, setPlanIdStatusLoading] = useState(true);
+  const [planIdStatusError, setPlanIdStatusError] = useState('');
   const [docType, setDocType] = useState('pan_card');
   const [file, setFile] = useState<File>();
   const [error, setError] = useState('');
@@ -41,18 +47,47 @@ export function PartnerProfile() {
 
   async function refresh() {
     setLoading(true);
+    setPlanIdStatusLoading(true);
     setError('');
     try {
-      const [result, docs] = await Promise.all([
+      const [result, docs, entitlements] = await Promise.allSettled([
         apiGet<{ profile: Profile }>('/v1/partner/profile'),
         apiGet<KycDocument[]>('/v1/files/kyc/mine'),
+        apiGet<PartnerPlanIdEntitlementsResponse>('/v1/billing/plan-id-entitlements'),
       ]);
-      setProfile(result.profile);
-      setDocuments(docs);
+      if (result.status === 'rejected') throw result.reason;
+      if (docs.status === 'rejected') throw docs.reason;
+      setProfile(result.value.profile);
+      setDocuments(docs.value);
+      if (entitlements.status === 'fulfilled') {
+        setPlanIdEntitlements(entitlements.value.items);
+        setPlanIdStatusError('');
+      } else {
+        setPlanIdEntitlements([]);
+        setPlanIdStatusError(
+          entitlements.reason instanceof Error ? entitlements.reason.message : copy.planIdError,
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.error);
     } finally {
       setLoading(false);
+      setPlanIdStatusLoading(false);
+    }
+  }
+
+  async function refreshPlanIdStatus() {
+    setPlanIdStatusLoading(true);
+    setPlanIdStatusError('');
+    try {
+      const result = await apiGet<PartnerPlanIdEntitlementsResponse>(
+        '/v1/billing/plan-id-entitlements',
+      );
+      setPlanIdEntitlements(result.items);
+    } catch (cause) {
+      setPlanIdStatusError(cause instanceof Error ? cause.message : copy.planIdError);
+    } finally {
+      setPlanIdStatusLoading(false);
     }
   }
 
@@ -243,6 +278,69 @@ export function PartnerProfile() {
                 {busy ? copy.saving : copy.saveBusiness}
               </button>
             </form>
+          </section>
+          <section
+            className="card plan-id-status-card"
+            aria-labelledby="plan-id-status-title"
+            aria-busy={planIdStatusLoading}
+          >
+            <div className="section-heading-row">
+              <div>
+                <h2 id="plan-id-status-title">{copy.planIdsTitle}</h2>
+                <p className="muted">{copy.planIdsDescription}</p>
+              </div>
+              {planIdStatusError ? (
+                <button
+                  className="text-button"
+                  type="button"
+                  onClick={() => void refreshPlanIdStatus()}
+                  disabled={planIdStatusLoading}
+                >
+                  {copy.planIdRetry}
+                </button>
+              ) : null}
+            </div>
+            {planIdStatusError ? (
+              <p className="error" role="alert">
+                {copy.planIdError}
+              </p>
+            ) : null}
+            {planIdStatusLoading ? (
+              <div className="plan-id-loading" role="status">
+                <span>{copy.planIdLoading}</span>
+                <div className="plan-id-loading-lines" aria-hidden="true">
+                  <span className="table-skeleton-cell" />
+                  <span className="table-skeleton-cell" />
+                </div>
+              </div>
+            ) : null}
+            {!planIdStatusLoading && !planIdStatusError && planIdEntitlements.length === 0 ? (
+              <div className="empty-state">
+                <strong>{copy.planIdEmptyTitle}</strong>
+                <p>{copy.planIdEmpty}</p>
+              </div>
+            ) : null}
+            {!planIdStatusLoading && !planIdStatusError && planIdEntitlements.length ? (
+              <ul className="plan-id-status-list">
+                {planIdEntitlements.map((entitlement, index) => (
+                  <li key={`${entitlement.createdAt}-${index}`}>
+                    <span className={`status-badge ${entitlement.status}`}>
+                      {entitlement.status === 'awaiting_payment'
+                        ? copy.planIdAwaitingPayment
+                        : copy.planIdPolicyRequired}
+                    </span>
+                    <p>
+                      {entitlement.quotaSnapshot === null
+                        ? copy.planIdQuotaUnset
+                        : copy.planIdQuotaSnapshot.replace(
+                            '{count}',
+                            String(entitlement.quotaSnapshot),
+                          )}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
           </section>
           <section className="card">
             <h2>{copy.bankTitle}</h2>

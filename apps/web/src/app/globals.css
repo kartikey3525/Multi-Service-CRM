@@ -2431,11 +2431,47 @@ td pre {
   color: var(--success);
 }
 .status-badge.pending,
+.status-badge.awaiting_payment,
+.status-badge.policy_required,
 .status-badge.pending_payment,
 .status-badge.submitted,
 .status-badge.needs_info {
   background: var(--warning-soft);
   color: var(--warning);
+}
+
+.plan-id-status-card .section-heading-row {
+  align-items: flex-start;
+}
+.plan-id-status-list {
+  display: grid;
+  gap: 0;
+  list-style: none;
+  margin: 1.25rem 0 0;
+  padding: 0;
+}
+.plan-id-status-list li {
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 0.55rem;
+  padding: 1rem 0;
+}
+.plan-id-status-list p {
+  color: var(--muted);
+  margin: 0;
+}
+.plan-id-loading {
+  display: grid;
+  gap: 0.8rem;
+  margin-top: 1rem;
+}
+.plan-id-loading-lines {
+  display: grid;
+  gap: 0.6rem;
+  max-width: 34rem;
+}
+.plan-id-loading-lines .table-skeleton-cell {
+  height: 0.8rem;
 }
 .status-badge.suspended,
 .status-badge.rejected,

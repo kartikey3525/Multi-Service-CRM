@@ -19,6 +19,8 @@ import { PaymentInstructionsRepository } from './payment-instructions.repository
 import { PaymentInstructionsService } from './payment-instructions.service';
 import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 import { WalletModule } from '../wallet/wallet.module';
+import { PlanIdAllocationRepository } from './plan-id-allocation.repository';
+import { PlanIdAllocationService } from './plan-id-allocation.service';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule, WalletModule],
@@ -35,6 +37,8 @@ import { WalletModule } from '../wallet/wallet.module';
     PlanManagementService,
     PaymentInstructionsRepository,
     PaymentInstructionsService,
+    PlanIdAllocationRepository,
+    PlanIdAllocationService,
     PlanApplicationInvoiceService,
     InvoiceNumberService,
     InvoiceLifecycleService,

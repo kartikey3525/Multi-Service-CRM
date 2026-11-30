@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { InvoiceModel, PaymentModel, PlanModel } from '../src/modules/billing/models';
+import { PlanIdEntitlementModel } from '../src/modules/billing/plan-id-allocation.models';
 
 test('plans and invoices reject fractional paise and invalid invoice totals', async () => {
   const plan = new PlanModel({
@@ -70,6 +71,31 @@ test('payments persist a globally unique normalized reference key', () => {
       .some(
         ([keys, options]) =>
           JSON.stringify(keys) === JSON.stringify({ referenceKey: 1 }) && options.unique === true,
+      ),
+  );
+});
+
+test('plan ID entitlements require a safe quota snapshot and a closed status', async () => {
+  const entitlement = new PlanIdEntitlementModel({
+    partnerId: '6a33b6b6b6b6b6b6b6b6b6b6',
+    applicationId: '6a33b6b6b6b6b6b6b6b6b6b7',
+    invoiceId: '6a33b6b6b6b6b6b6b6b6b6b8',
+    planId: '6a33b6b6b6b6b6b6b6b6b6b9',
+    quotaSnapshot: 1.5,
+    status: 'not_required',
+  });
+  const error = await entitlement.validate().then(
+    () => null,
+    (validationError: { errors: Record<string, unknown> }) => validationError,
+  );
+  assert.ok(error?.errors.quotaSnapshot);
+  assert.ok(error?.errors.status);
+  assert.ok(
+    PlanIdEntitlementModel.schema
+      .indexes()
+      .some(
+        ([keys, options]) =>
+          JSON.stringify(keys) === JSON.stringify({ invoiceId: 1 }) && options.unique === true,
       ),
   );
 });

@@ -17,6 +17,7 @@ Service Network is a practical franchise operations workspace for Indian service
 - Admin ledger browsing remains read-only in live mode: server-side search/type filters, stable bounded pages, and a page-only CSV export keep the immutable record easy to inspect without offering a live mutation.
 - Finance adjustments use a separate maker-checker flow: the request is distinct from approval, each decision states the rupee amount and immutable-ledger effect, and a rejected request remains visible with its reason. Never imply that requesting an adjustment changed a balance.
 - Wallet reconciliation is read-only: show stored versus ledger-derived balances, non-zero unattributed holds, within-wallet duplicate references, and invalid top-up/adjustment references. Clear the previous result while another pass is running; mark capped results incomplete and tell finance what needs manual follow-up.
+- Partner profile plan-purchase status uses the existing card, badge, and inline feedback patterns. Show only awaiting-payment or policy-required state plus the quota snapshot; never render invoice, plan, partner, or entitlement database IDs. A policy-required badge explains that issuance waits for an approved allocation policy.
 - Reconciliation alerts explain whether the business record is missing, not approved, or attached to a different wallet. Keep these explanations and all queue loading states in the existing shared status/card/table patterns.
 
 ## Interaction and accessibility

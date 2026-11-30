@@ -47,6 +47,9 @@ test(
       { PlanQuoteService },
       { PaymentInstructionsRepository },
       { PaymentInstructionsService },
+      { PlanIdEntitlementModel },
+      { PlanIdAllocationRepository },
+      { PlanIdAllocationService },
     ] = await Promise.all([
       import('../src/modules/billing/billing.controller'),
       import('../src/modules/billing/invoice.repository'),
@@ -66,6 +69,9 @@ test(
       import('../src/modules/billing/plan-quote.service'),
       import('../src/modules/billing/payment-instructions.repository'),
       import('../src/modules/billing/payment-instructions.service'),
+      import('../src/modules/billing/plan-id-allocation.models'),
+      import('../src/modules/billing/plan-id-allocation.repository'),
+      import('../src/modules/billing/plan-id-allocation.service'),
     ]);
 
     const now = new Date('2026-11-27T12:00:00.000Z');
@@ -90,6 +96,7 @@ test(
         PlanModel.init(),
         BillingPaymentInstructionsModel.init(),
         WalletModel.init(),
+        PlanIdEntitlementModel.init(),
       ]);
 
       const financeRole = await RoleModel.create({
@@ -218,6 +225,8 @@ test(
           PaymentInstructionsRepository,
           PaymentInstructionsService,
           PaymentService,
+          PlanIdAllocationRepository,
+          PlanIdAllocationService,
           EmailOutboxRepository,
           WalletRepository,
           InvoiceLifecycleService,

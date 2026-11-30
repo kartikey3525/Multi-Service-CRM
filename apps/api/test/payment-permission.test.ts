@@ -10,6 +10,7 @@ test('payment recording rejects partners and admins without payments.record befo
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   const request = {} as never;
   const invoiceId = '6a33b6b6b6b6b6b6b6b6b6b6';

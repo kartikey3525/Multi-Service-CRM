@@ -11,12 +11,15 @@ import type { Actor } from '../../common/actor';
 import { financialYearFor } from './invoice-number.service';
 import { InvoiceRepository } from './invoice.repository';
 import { PlanRepository } from './plan.repository';
+import { PlanIdAllocationRepository } from './plan-id-allocation.repository';
+import { planIdEntitlementStatus } from './plan-id-allocation-policy';
 
 @Injectable()
 export class PlanApplicationInvoiceService {
   constructor(
     @Inject(PlanRepository) private readonly plans: PlanRepository,
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
+    @Inject(PlanIdAllocationRepository) private readonly planIds: PlanIdAllocationRepository,
   ) {}
 
   async createDraftForApproval(
@@ -47,7 +50,7 @@ export class PlanApplicationInvoiceService {
       const tax = subtotal.percent(plan.gstRateBp);
       const total = subtotal.add(tax);
       const now = new Date();
-      return await this.invoices.createApplicationDraftInvoice(
+      const invoice = await this.invoices.createApplicationDraftInvoice(
         actor,
         {
           number: `DRAFT-${applicationId}`,
@@ -73,6 +76,19 @@ export class PlanApplicationInvoiceService {
         },
         session,
       );
+      await this.planIds.createForApplication(
+        actor,
+        {
+          partnerId: new Types.ObjectId(partnerId),
+          applicationId: new Types.ObjectId(applicationId),
+          invoiceId: invoice._id,
+          planId: new Types.ObjectId(planId),
+          quotaSnapshot: plan.idQuota ?? null,
+          status: planIdEntitlementStatus(plan.idQuota ?? null, false),
+        },
+        session,
+      );
+      return invoice;
     } catch (error) {
       if (error instanceof RangeError)
         throw new BadRequestException('Plan quote exceeds the safe integer-paise range.');

@@ -34,6 +34,9 @@ test(
       { PartnersRepository },
       { AuditModel, RoleModel, UserModel },
       { InvoiceModel, PlanModel },
+      { PlanIdEntitlementModel },
+      { PlanIdAllocationRepository },
+      { PlanIdAllocationService },
     ] = await Promise.all([
       import('../src/modules/billing/billing.controller'),
       import('../src/modules/billing/plan.repository'),
@@ -46,6 +49,9 @@ test(
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/identity/models'),
       import('../src/modules/billing/models'),
+      import('../src/modules/billing/plan-id-allocation.models'),
+      import('../src/modules/billing/plan-id-allocation.repository'),
+      import('../src/modules/billing/plan-id-allocation.service'),
     ]);
 
     const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
@@ -58,6 +64,7 @@ test(
         UserModel.init(),
         PlanModel.init(),
         InvoiceModel.init(),
+        PlanIdEntitlementModel.init(),
       ]);
 
       const managerRole = await RoleModel.create({
@@ -123,6 +130,8 @@ test(
           PlanManagementService,
           PlanQuoteService,
           InvoiceRepository,
+          PlanIdAllocationRepository,
+          PlanIdAllocationService,
           AuditService,
           PermissionGuard,
           PartnersRepository,

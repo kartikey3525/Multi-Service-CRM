@@ -314,6 +314,27 @@ export const InvoiceSummarySchema = z
   });
 export type InvoiceSummary = z.infer<typeof InvoiceSummarySchema>;
 
+export const PartnerPlanIdEntitlementStatusSchema = z.enum(['awaiting_payment', 'policy_required']);
+
+export const PartnerPlanIdEntitlementsResponseSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          quotaSnapshot: z.number().int().safe().nonnegative().nullable(),
+          status: PartnerPlanIdEntitlementStatusSchema,
+          createdAt: z.string().datetime(),
+          updatedAt: z.string().datetime(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+export type PartnerPlanIdEntitlementsResponse = z.infer<
+  typeof PartnerPlanIdEntitlementsResponseSchema
+>;
+
 export const BillingPlanTierSchema = z.enum(['master_distributor', 'distributor', 'retailer']);
 export const BillingPlanCatalogItemSchema = z
   .object({

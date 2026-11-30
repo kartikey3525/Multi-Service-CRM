@@ -149,6 +149,7 @@ function requiredPermission(path: string, method: string): string | null {
   if (path.startsWith('/v1/partner/learning'))
     return method === 'GET' ? 'content.read' : 'identity.me';
   if (path.startsWith('/v1/partner/invoice')) return 'identity.me';
+  if (path === '/v1/billing/plan-id-entitlements') return 'invoices.read';
   if (path.startsWith('/v1/partner/leads') || path.startsWith('/v1/partner/lead-pages'))
     return method === 'GET' ? 'leads.read' : 'leads.manage';
   if (path.startsWith('/v1/partner/customers'))
@@ -267,6 +268,22 @@ export async function mockApiFetch(
         { message: denied.message, code: denied.status === 401 ? 'UNAUTHENTICATED' : 'FORBIDDEN' },
         denied.status,
       );
+  }
+
+  if (path === '/v1/billing/plan-id-entitlements' && method === 'GET') {
+    if (actor?.kind !== 'partner')
+      return json({ message: 'Partner access is required for plan ID status.' }, 403);
+    const timestamp = new Date().toISOString();
+    return json({
+      items: [
+        {
+          quotaSnapshot: null,
+          status: 'policy_required',
+          createdAt: timestamp,
+          updatedAt: timestamp,
+        },
+      ],
+    });
   }
 
   if (path === '/v1/auth/csrf') return json({ csrfToken });

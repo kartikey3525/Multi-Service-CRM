@@ -28,6 +28,8 @@ test(
       { InvoiceRepository },
       { PlanRepository },
       { PlanApplicationInvoiceService },
+      { PlanIdEntitlementModel },
+      { PlanIdAllocationRepository },
     ] = await Promise.all([
       import('../src/modules/partners/models'),
       import('../src/modules/identity/models'),
@@ -37,6 +39,8 @@ test(
       import('../src/modules/billing/invoice.repository'),
       import('../src/modules/billing/plan.repository'),
       import('../src/modules/billing/application-invoice.service'),
+      import('../src/modules/billing/plan-id-allocation.models'),
+      import('../src/modules/billing/plan-id-allocation.repository'),
     ]);
 
     await mongoose.connect(parsedUri.toString());
@@ -52,6 +56,7 @@ test(
       InvoiceModel,
       NumberSequenceModel,
       PlanModel,
+      PlanIdEntitlementModel,
     ];
     try {
       await Promise.all(indexes.map((model) => model.init()));
@@ -83,7 +88,11 @@ test(
       const applications = new ApplicationsService(
         {} as never,
         new PartnersRepository(),
-        new PlanApplicationInvoiceService(new PlanRepository(), new InvoiceRepository()),
+        new PlanApplicationInvoiceService(
+          new PlanRepository(),
+          new InvoiceRepository(),
+          new PlanIdAllocationRepository(),
+        ),
       );
 
       const application = await ApplicationModel.create({
@@ -101,7 +110,6 @@ test(
         emailVerifiedAt: new Date(),
         status: 'submitted',
       });
-
       const approved = await applications.approve(String(application._id), actor, {
         planId: String(plan._id),
         amountPaise: 100_000,
@@ -119,6 +127,14 @@ test(
       assert.equal(draft.issuedAt, undefined);
       assert.equal(await NumberSequenceModel.countDocuments({ key: 'invoice' }), 0);
       assert.equal(await InvoiceModel.countDocuments({ applicationId: application._id }), 1);
+      const entitlement = await PlanIdEntitlementModel.findOne({
+        applicationId: application._id,
+      }).lean();
+      assert.ok(entitlement);
+      assert.equal(String(entitlement.partnerId), String(draft.partnerId));
+      assert.equal(String(entitlement.invoiceId), String(draft._id));
+      assert.equal(entitlement.quotaSnapshot, plan.idQuota);
+      assert.equal(entitlement.status, 'awaiting_payment');
 
       const createdPartner = await PartnerModel.findById(draft.partnerId).lean();
       assert.ok(createdPartner);
@@ -148,6 +164,10 @@ test(
         /not available for approval/i,
       );
       assert.equal(await InvoiceModel.countDocuments({ applicationId: application._id }), 1);
+      assert.equal(
+        await PlanIdEntitlementModel.countDocuments({ applicationId: application._id }),
+        1,
+      );
 
       const invalidApplication = await ApplicationModel.create({
         applicantName: 'Invalid Band Applicant',
@@ -174,6 +194,10 @@ test(
       assert.equal(await PartnerModel.countDocuments({ applicationId: invalidApplication._id }), 0);
       assert.equal(await UserModel.countDocuments({ email: invalidApplication.email }), 0);
       assert.equal(await InvoiceModel.countDocuments({ applicationId: invalidApplication._id }), 0);
+      assert.equal(
+        await PlanIdEntitlementModel.countDocuments({ applicationId: invalidApplication._id }),
+        0,
+      );
       assert.equal(
         (await ApplicationModel.findById(invalidApplication._id).lean())?.status,
         'submitted',

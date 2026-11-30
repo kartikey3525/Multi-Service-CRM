@@ -41,12 +41,16 @@ test(
       { ApplicationModel, KycDocumentModel, PartnerModel, PartnerUserModel, TerritoryModel },
       { PaymentService },
       { PlanModel },
+      { PlanIdEntitlementModel },
+      { PlanIdAllocationRepository },
     ] = await Promise.all([
       import('../src/app.module'),
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/billing/payment.service'),
       import('../src/modules/billing/models'),
+      import('../src/modules/billing/plan-id-allocation.models'),
+      import('../src/modules/billing/plan-id-allocation.repository'),
     ]);
     parsedUri.pathname = `/${databaseName}`;
 
@@ -58,7 +62,7 @@ test(
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
     try {
       await mongoose.connect(parsedUri.toString());
-      await Promise.all([InvoiceModel.init(), PaymentModel.init()]);
+      await Promise.all([InvoiceModel.init(), PaymentModel.init(), PlanIdEntitlementModel.init()]);
       app = await NestFactory.create(AppModule, { logger: false });
       const integrationIp = `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
       app.use((request: ExpressRequest, _response: ExpressResponse, next: NextFunction) => {
@@ -72,6 +76,7 @@ test(
       const healthy = await request(app.getHttpServer()).get('/api/health').expect(200);
       assert.deepEqual(healthy.body, { status: 'ok' });
       assert.match(String(healthy.headers['x-request-id']), /^[0-9a-f-]{36}$/i);
+      await request(app.getHttpServer()).get('/api/v1/billing/plan-id-entitlements').expect(401);
 
       await TerritoryModel.create({
         key: `test-${randomUUID()}`,
@@ -93,7 +98,7 @@ test(
         tier: 'master_distributor',
         priceMinPaise: 80_000,
         priceMaxPaise: 120_000,
-        idQuota: null,
+        idQuota: 0,
         gstRateBp: 1_800,
         features: {},
         active: true,
@@ -260,6 +265,11 @@ test(
       assert.equal(approvalInvoice.taxPaise, 18_000);
       assert.equal(approvalInvoice.totalPaise, 118_000);
       assert.equal(approvalInvoice.issuedAt, undefined);
+      const idEntitlementBeforePayment = await PlanIdEntitlementModel.findOne({
+        invoiceId: approvalInvoice._id,
+      }).lean();
+      assert.equal(idEntitlementBeforePayment?.quotaSnapshot, 0);
+      assert.equal(idEntitlementBeforePayment?.status, 'awaiting_payment');
       await request(app.getHttpServer())
         .post(`/api/v1/admin/applications/${queuedApplication._id}/approve`)
         .set('Cookie', adminCookies)
@@ -328,6 +338,37 @@ test(
         }),
         1,
       );
+      const planIdRepository = app.get(PlanIdAllocationRepository);
+      const markEntitlement = planIdRepository.markAfterPlanPayment.bind(planIdRepository);
+      planIdRepository.markAfterPlanPayment = async () => {
+        throw new Error('M3-13 forced entitlement write failure');
+      };
+      try {
+        await request(app.getHttpServer())
+          .post(`/api/v1/admin/billing/invoices/${String(approvalInvoice._id)}/payments`)
+          .set('Cookie', adminCookies)
+          .set('X-CSRF-Token', adminCsrf)
+          .send({
+            amountPaise: 118_000,
+            method: 'bank_transfer',
+            reference: 'M3-13-ROLLBACK-001',
+            paidAt: '2026-11-27T10:00:00.000Z',
+          })
+          .expect(500);
+      } finally {
+        planIdRepository.markAfterPlanPayment = markEntitlement;
+      }
+      assert.equal((await InvoiceModel.findById(approvalInvoice._id).lean())?.status, 'issued');
+      assert.equal(
+        (await PartnerModel.findById(createdPartner._id).lean())?.status,
+        'pending_payment',
+      );
+      assert.equal(await PaymentModel.countDocuments({ referenceKey: 'M3-13-ROLLBACK-001' }), 0);
+      assert.equal(
+        (await PlanIdEntitlementModel.findOne({ invoiceId: approvalInvoice._id }).lean())?.status,
+        'awaiting_payment',
+      );
+
       const recordedPayment = await request(app.getHttpServer())
         .post(`/api/v1/admin/billing/invoices/${String(approvalInvoice._id)}/payments`)
         .set('Cookie', adminCookies)
@@ -344,6 +385,23 @@ test(
       assert.equal('referenceKey' in recordedPayment.body, false);
       assert.equal((await InvoiceModel.findById(approvalInvoice._id).lean())?.status, 'paid');
       assert.equal((await PartnerModel.findById(createdPartner._id).lean())?.status, 'active');
+      const idEntitlementAfterPayment = await PlanIdEntitlementModel.findOne({
+        invoiceId: approvalInvoice._id,
+      }).lean();
+      assert.equal(idEntitlementAfterPayment?.quotaSnapshot, 0);
+      assert.equal(idEntitlementAfterPayment?.status, 'policy_required');
+      const entitlementAudit = await AuditModel.findOne({
+        action: 'plan_ids.policy_status_updated',
+        entityId: String(idEntitlementAfterPayment?._id),
+      }).lean();
+      assert.deepEqual(entitlementAudit?.before, { status: 'awaiting_payment' });
+      assert.equal(
+        await AuditModel.countDocuments({
+          action: 'plan_ids.policy_status_updated',
+          entity: 'plan_id_entitlements',
+        }),
+        1,
+      );
       assert.equal(
         await EmailOutboxModel.countDocuments({
           template: 'partner_welcome',
@@ -496,6 +554,30 @@ test(
         .set('Cookie', invitedPartnerCookies)
         .expect(200);
       assert.equal(invitedPartnerProfile.body.user.partner.status, 'active');
+      await PlanIdEntitlementModel.create({
+        partnerId: new mongoose.Types.ObjectId(),
+        applicationId: new mongoose.Types.ObjectId(),
+        invoiceId: new mongoose.Types.ObjectId(),
+        planId: new mongoose.Types.ObjectId(),
+        quotaSnapshot: 6,
+        status: 'policy_required',
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const scopedPartnerPlanIds = await request(app.getHttpServer())
+        .get('/api/v1/billing/plan-id-entitlements')
+        .set('Cookie', invitedPartnerCookies)
+        .expect(200);
+      assert.equal(scopedPartnerPlanIds.body.items.length, 1);
+      assert.equal(scopedPartnerPlanIds.body.items[0].status, 'policy_required');
+      assert.equal(scopedPartnerPlanIds.body.items[0].quotaSnapshot, 0);
+      assert.equal('partnerId' in scopedPartnerPlanIds.body.items[0], false);
+      assert.equal('invoiceId' in scopedPartnerPlanIds.body.items[0], false);
+      assert.equal('planId' in scopedPartnerPlanIds.body.items[0], false);
+      await request(app.getHttpServer())
+        .get('/api/v1/billing/plan-id-entitlements')
+        .set('Cookie', adminCookies)
+        .expect(403);
       const encryptionKey = process.env.FIELD_ENCRYPTION_KEY ?? 'integration-test-field-key';
       const sensitiveFields = {
         pan: 'ABCDE1234F',

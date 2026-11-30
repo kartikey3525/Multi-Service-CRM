@@ -14,7 +14,11 @@ function actor(permissions = new Set<string>([Permission.applicationsReview])): 
 }
 
 function repositories(overrides: { plan?: unknown; createError?: Error } = {}) {
-  const calls: { planLookups: unknown[]; invoices: unknown[] } = { planLookups: [], invoices: [] };
+  const calls: { planLookups: unknown[]; invoices: unknown[]; entitlements: unknown[] } = {
+    planLookups: [],
+    invoices: [],
+    entitlements: [],
+  };
   const plans = {
     findActivePlanForApplication: async (...args: unknown[]) => {
       calls.planLookups.push(args);
@@ -34,15 +38,24 @@ function repositories(overrides: { plan?: unknown; createError?: Error } = {}) {
     createApplicationDraftInvoice: async (...args: unknown[]) => {
       calls.invoices.push(args);
       if (overrides.createError) throw overrides.createError;
-      return args[1];
+      return { ...(args[1] as object), _id: new (await import('mongoose')).Types.ObjectId() };
     },
   };
-  return { plans, invoices, calls };
+  const planIds = {
+    createForApplication: async (...args: unknown[]) => {
+      calls.entitlements.push(args);
+    },
+  };
+  return { plans, invoices, planIds, calls };
 }
 
 test('approval invoice snapshots configured plan and paise totals into a draft', async () => {
   const repos = repositories();
-  const service = new PlanApplicationInvoiceService(repos.plans as never, repos.invoices as never);
+  const service = new PlanApplicationInvoiceService(
+    repos.plans as never,
+    repos.invoices as never,
+    repos.planIds as never,
+  );
 
   const draft = await service.createDraftForApproval(
     actor(),
@@ -67,13 +80,32 @@ test('approval invoice snapshots configured plan and paise totals into a draft',
   ]);
   assert.equal(repos.calls.planLookups.length, 1);
   assert.equal(repos.calls.invoices.length, 1);
+  assert.equal(repos.calls.entitlements.length, 1);
+  const entitlementInput = (repos.calls.entitlements[0] as unknown[])[1] as {
+    partnerId: { toString(): string };
+    applicationId: { toString(): string };
+    invoiceId: { toString(): string };
+    planId: { toString(): string };
+    quotaSnapshot: number | null;
+    status: string;
+  };
+  assert.equal(entitlementInput.partnerId.toString(), partnerId);
+  assert.equal(entitlementInput.applicationId.toString(), applicationId);
+  assert.equal(entitlementInput.planId.toString(), planId);
+  assert.equal(entitlementInput.quotaSnapshot, null);
+  assert.equal(entitlementInput.status, 'awaiting_payment');
+  assert.equal((repos.calls.entitlements[0] as unknown[])[2], session);
   assert.equal((repos.calls.planLookups[0] as unknown[])[2], session);
   assert.equal((repos.calls.invoices[0] as unknown[])[2], session);
 });
 
 test('approval invoice rejects amounts outside the configured plan band without writing', async () => {
   const repos = repositories();
-  const service = new PlanApplicationInvoiceService(repos.plans as never, repos.invoices as never);
+  const service = new PlanApplicationInvoiceService(
+    repos.plans as never,
+    repos.invoices as never,
+    repos.planIds as never,
+  );
 
   await assert.rejects(
     service.createDraftForApproval(
@@ -92,7 +124,11 @@ test('approval invoice rejects amounts outside the configured plan band without 
 
 test('approval invoice rejects unavailable plans without writing', async () => {
   const repos = repositories({ plan: null });
-  const service = new PlanApplicationInvoiceService(repos.plans as never, repos.invoices as never);
+  const service = new PlanApplicationInvoiceService(
+    repos.plans as never,
+    repos.invoices as never,
+    repos.planIds as never,
+  );
 
   await assert.rejects(
     service.createDraftForApproval(
@@ -111,7 +147,11 @@ test('approval invoice rejects unavailable plans without writing', async () => {
 
 test('approval invoice rejects a plan for a different requested partner tier', async () => {
   const repos = repositories();
-  const service = new PlanApplicationInvoiceService(repos.plans as never, repos.invoices as never);
+  const service = new PlanApplicationInvoiceService(
+    repos.plans as never,
+    repos.invoices as never,
+    repos.planIds as never,
+  );
 
   await assert.rejects(
     service.createDraftForApproval(
@@ -130,7 +170,11 @@ test('approval invoice rejects a plan for a different requested partner tier', a
 
 test('approval invoice requires review permission before repository access', async () => {
   const repos = repositories();
-  const service = new PlanApplicationInvoiceService(repos.plans as never, repos.invoices as never);
+  const service = new PlanApplicationInvoiceService(
+    repos.plans as never,
+    repos.invoices as never,
+    repos.planIds as never,
+  );
 
   await assert.rejects(
     service.createDraftForApproval(

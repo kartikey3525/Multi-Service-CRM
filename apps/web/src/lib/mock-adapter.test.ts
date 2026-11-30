@@ -110,6 +110,20 @@ test('dashboard data endpoints return seeded summaries and role-scoped partner r
   assert.ok((orders.body as { items: unknown[] }).items.length > 0);
 });
 
+test('partner demo exposes a default-closed plan ID status after purchase without issuing IDs', async () => {
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const result = await call('/billing/plan-id-entitlements');
+  assert.equal(result.status, 200);
+  const items = (result.body as { items: Array<{ quotaSnapshot: number | null; status: string }> })
+    .items;
+  assert.equal(items.length, 1);
+  assert.equal(items[0]?.status, 'policy_required');
+  assert.equal(items[0]?.quotaSnapshot, null);
+
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+  assert.equal((await call('/billing/plan-id-entitlements')).status, 403);
+});
+
 test('reports require reports permission and aggregate every seeded order and partner', async () => {
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
   const response = await call('/admin/reports');

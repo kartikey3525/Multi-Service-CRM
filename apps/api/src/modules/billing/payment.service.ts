@@ -16,6 +16,7 @@ import { EmailOutboxRepository } from '../notifications/email-outbox.repository'
 import { PartnersRepository } from '../partners/partners.repository';
 import { InvoiceRepository } from './invoice.repository';
 import { WalletRepository } from '../wallet/wallet.repository';
+import { PlanIdAllocationRepository } from './plan-id-allocation.repository';
 
 export const paymentRecordInputSchema = z
   .object({
@@ -49,6 +50,7 @@ export class PaymentService {
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
     @Inject(EmailOutboxRepository) private readonly emailOutbox: EmailOutboxRepository,
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
+    @Inject(PlanIdAllocationRepository) private readonly planIds: PlanIdAllocationRepository,
   ) {}
 
   async recordPlanInvoicePayment(actor: Actor, request: Request, invoiceId: string, body: unknown) {
@@ -113,6 +115,33 @@ export class PaymentService {
           activatedAt,
           session,
         );
+        if (invoice.applicationId && invoice.planId) {
+          const entitlement = await this.planIds.markAfterPlanPayment(
+            actor,
+            {
+              partnerId: invoice.partnerId,
+              applicationId: invoice.applicationId,
+              invoiceId: invoice._id,
+              planId: invoice.planId,
+            },
+            session,
+          );
+          await this.audit.record(
+            request,
+            {
+              action: 'plan_ids.policy_status_updated',
+              entity: 'plan_id_entitlements',
+              entityId: String(entitlement.entitlement._id),
+              before: entitlement.previousStatus ? { status: entitlement.previousStatus } : null,
+              after: {
+                status: entitlement.entitlement.status,
+                quotaSnapshot: entitlement.entitlement.quotaSnapshot,
+                invoiceId: String(invoice._id),
+              },
+            },
+            session,
+          );
+        }
         await this.audit.record(
           request,
           {

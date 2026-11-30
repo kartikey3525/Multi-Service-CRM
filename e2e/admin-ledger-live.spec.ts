@@ -28,6 +28,23 @@ async function useLiveApi(page: import('@playwright/test').Page) {
   await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
 }
 
+async function fulfillAdjacentFinanceRead(route: import('@playwright/test').Route, url: URL) {
+  if (route.request().method() !== 'GET') return false;
+  if (url.pathname === '/api/v1/admin/wallet/adjustments/targets') {
+    await route.fulfill({ json: { items: [] } });
+    return true;
+  }
+  if (url.pathname === '/api/v1/admin/wallet/adjustments') {
+    await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
+    return true;
+  }
+  if (url.pathname === '/api/v1/admin/wallet/reconciliation/alerts') {
+    await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
+    return true;
+  }
+  return false;
+}
+
 test('admin ledger uses API filters and pagination without exposing mutation actions', async ({
   page,
 }) => {
@@ -40,6 +57,9 @@ test('admin ledger uses API filters and pagination without exposing mutation act
     if (url.pathname === '/api/v1/admin/ledger') {
       if (request.method() !== 'GET')
         unexpectedRequests.push(`${request.method()} ${url.pathname}`);
+    } else if (url.pathname.startsWith('/api/v1/admin/wallet/') && request.method() === 'GET') {
+      // The ledger page also loads adjacent read-only adjustment and
+      // reconciliation panels; these are not ledger mutations.
     } else if (url.pathname.startsWith('/api/v1/') && url.pathname !== '/api/v1/auth/me') {
       unexpectedRequests.push(`${request.method()} ${url.pathname}`);
     }
@@ -63,24 +83,26 @@ test('admin ledger uses API filters and pagination without exposing mutation act
       });
       return;
     }
+    if (await fulfillAdjacentFinanceRead(route, url)) return;
     await route.fulfill({ status: 404, json: { message: `Unexpected route: ${url.pathname}` } });
   });
 
   await page.goto('/admin/ledger');
   await expect(page.getByRole('heading', { name: 'Ledger entries' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'Partner top-up credit' })).toBeVisible();
-  await expect(page.getByText('Page 1 of 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Next page' }).click();
+  const ledgerPages = page.getByRole('navigation', { name: 'Ledger pages' });
+  await expect(ledgerPages.getByText('Page 1 of 2')).toBeVisible();
+  await ledgerPages.getByRole('button', { name: 'Next page' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Order debit 2' })).toBeVisible();
-  await expect(page.getByText('Page 2 of 2')).toBeVisible();
-  await page.getByRole('button', { name: 'Previous page' }).click();
+  await expect(ledgerPages.getByText('Page 2 of 2')).toBeVisible();
+  await ledgerPages.getByRole('button', { name: 'Previous page' }).click();
   await page.getByLabel('Search ledger').fill('top-up');
   await page.getByRole('button', { name: 'Apply filters' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'Partner top-up credit' })).toBeVisible();
-  await expect(page.getByText('Page 1 of 1')).toBeVisible();
+  await expect(ledgerPages.getByText('Page 1 of 1')).toBeVisible();
   await page.getByLabel('Entry type').selectOption('credit');
   await expect(page.getByRole('row').filter({ hasText: 'Partner top-up credit' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  await expect(ledgerPages.getByRole('button', { name: 'Next page' })).toBeDisabled();
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Export this page (CSV)' }).click();
   expect((await download).suggestedFilename()).toBe('wallet-ledger.csv');
@@ -113,13 +135,15 @@ test('admin ledger presents a useful empty state and bounded pagination', async 
       await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
       return;
     }
+    if (await fulfillAdjacentFinanceRead(route, url)) return;
     await route.fulfill({ status: 404, json: { message: 'Unexpected route' } });
   });
   await page.goto('/admin/ledger');
   await expect(page.getByText('No ledger entries match these filters.')).toBeVisible();
-  await expect(page.getByText('Page 1 of 1')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Previous page' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Next page' })).toBeDisabled();
+  const ledgerPages = page.getByRole('navigation', { name: 'Ledger pages' });
+  await expect(ledgerPages.getByText('Page 1 of 1')).toBeVisible();
+  await expect(ledgerPages.getByRole('button', { name: 'Previous page' })).toBeDisabled();
+  await expect(ledgerPages.getByRole('button', { name: 'Next page' })).toBeDisabled();
 });
 
 test('admin ledger reports read failures with a retry action', async ({ page }) => {
@@ -136,6 +160,7 @@ test('admin ledger reports read failures with a retry action', async ({ page }) 
       await route.fulfill({ status: 503, json: { message: 'Ledger is unavailable.' } });
       return;
     }
+    if (await fulfillAdjacentFinanceRead(route, url)) return;
     await route.fulfill({ status: 404, json: { message: 'Unexpected route' } });
   });
   await page.goto('/admin/ledger');
@@ -172,6 +197,7 @@ test('admin ledger ignores a stale response after a newer filter request', async
       });
       return;
     }
+    if (await fulfillAdjacentFinanceRead(route, url)) return;
     await route.fulfill({ status: 404, json: { message: 'Unexpected route' } });
   });
 
@@ -205,6 +231,7 @@ test('admin ledger surfaces 401 and 403 permission responses', async ({ page }) 
       });
       return;
     }
+    if (await fulfillAdjacentFinanceRead(route, url)) return;
     await route.fulfill({ status: 404, json: { message: 'Unexpected route' } });
   });
 

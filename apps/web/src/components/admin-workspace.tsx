@@ -122,6 +122,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [permissions, setPermissions] = useState<string[]>([]);
+  const [authReady, setAuthReady] = useState(false);
   const [busyId, setBusyId] = useState('');
   const [financeLoading, setFinanceLoading] = useState(false);
   const [topupLoading, setTopupLoading] = useState(false);
@@ -219,6 +220,7 @@ export function AdminWorkspace({ view }: { view: string }) {
 
   const refresh = useCallback(async () => {
     if (!config && view !== 'home') return;
+    if (!authReady) return;
     const topupRequest = view === 'topups' ? ++topupRequestSequence.current : 0;
     const ledgerRequest = view === 'ledger' ? ++ledgerRequestSequence.current : 0;
     const adjustmentRequest = view === 'ledger' ? ++adjustmentRequestSequence.current : 0;
@@ -390,6 +392,7 @@ export function AdminWorkspace({ view }: { view: string }) {
   }, [
     adjustmentPage,
     adjustmentStatus,
+    authReady,
     config,
     ledgerPage,
     ledgerQuery,
@@ -404,12 +407,22 @@ export function AdminWorkspace({ view }: { view: string }) {
     void refresh();
   }, [refresh]);
   useEffect(() => {
+    let active = true;
     apiGet<{ user: { id?: string; permissions: string[] } }>('/v1/auth/me')
       .then(({ user }) => {
+        if (!active) return;
         setPermissions(user.permissions ?? []);
         setCurrentUserId(user.id ?? '');
       })
-      .catch(() => setPermissions([]));
+      .catch(() => {
+        if (active) setPermissions([]);
+      })
+      .finally(() => {
+        if (active) setAuthReady(true);
+      });
+    return () => {
+      active = false;
+    };
   }, []);
   useEffect(() => setDemoMode(isDemoMode()), []);
 
