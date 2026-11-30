@@ -106,12 +106,31 @@ test('all implemented routes render with usable landmarks at supported viewport 
   expect(errors).toEqual([]);
 });
 
-test('unavailable public lead pages explain the issue and allow retry', async ({ page }) => {
+test('seeded public lead page has an accessible, consent-gated enquiry flow', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('franchise-crm-api-mode', 'mock');
     localStorage.setItem('franchise-crm-mock-error-rate', '0');
   });
   await page.goto('/p/demo-lead-page');
+  await expect(
+    page.getByRole('heading', { name: 'A trusted local service partner' }),
+  ).toBeVisible();
+  await page.getByLabel('Your name').fill('Sana Patel');
+  await page.getByLabel('Business name').fill('Patel Home Studio');
+  await page.getByLabel('Mobile').fill('+919876543210');
+  await page.getByLabel('I agree to be contacted about this enquiry.').check();
+  await page.getByRole('button', { name: 'Send enquiry' }).click();
+  await expect(page.getByRole('status')).toContainText(
+    'Thanks. Your enquiry has been sent to the local demo partner.',
+  );
+});
+
+test('unavailable public lead pages explain the issue and allow retry', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
+  await page.goto('/p/unpublished-demo-link');
   await expect(page.getByRole('heading', { name: 'Enquiry page unavailable' })).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toContainText('unavailable');
   const retry = page.getByRole('button', { name: 'Try loading this page again' });

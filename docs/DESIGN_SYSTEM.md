@@ -36,6 +36,7 @@ Existing shared page patterns are `PageHeading`, `.card`, `.button`, `.text-butt
 - Dashboard metric grids use five columns for admin and three for partner at wide desktop, then collapse at tablet/mobile breakpoints.
 - Tables scroll inside `.table-scroll`, not across the page.
 - Finance review uses a compact `.topup-filter`, a contained table, and an adjacent `.topup-detail-panel`. Keep amounts, bank reference, partner, private-proof metadata, decision note and history together before action. A live proof download goes through the authenticated, audited API route; never expose a public URL or storage key.
+- Read-only finance tables use labeled filter forms and a named pagination region. The admin ledger keeps server filters and page count beside the table, provides retry and empty states, and exports only the currently displayed page. No live adjustment affordance appears on this read-only screen.
 - Approval and decline are confirmed in a labelled `.confirmation-dialog` over `.dialog-backdrop`; approval copy states that it credits the wallet and appends an immutable entry. Decline requires a labelled reason. On small screens, stack the action buttons and keep detail labels above values.
 - `:focus-visible` uses a 3px warm accent outline. Do not remove it.
 - At 375, 768, 1280, and 1728px, pages should not overflow horizontally and navigation/actions must not overlap.

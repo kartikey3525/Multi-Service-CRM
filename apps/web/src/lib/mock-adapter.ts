@@ -1071,19 +1071,34 @@ export async function mockApiFetch(
   }
   if (path === '/v1/admin/ledger' && method === 'GET') {
     let items = readMockData().ledger;
-    const search = url.searchParams.get('search')?.trim().toLowerCase();
+    const search = url.searchParams.get('q')?.trim();
+    const searchLower = search?.toLowerCase();
     const type = url.searchParams.get('type');
     const partnerId = url.searchParams.get('partnerId');
     if (search)
-      items = items.filter((item) =>
-        [item.description, item.referenceId, item.referenceType, item.partnerId]
-          .join(' ')
-          .toLowerCase()
-          .includes(search),
+      items = items.filter(
+        (item) =>
+          (searchLower &&
+            String(item.description ?? '')
+              .toLowerCase()
+              .includes(searchLower)) ||
+          (/^[a-f\d]{24}$/i.test(search) &&
+            [item._id, item.referenceId, item.partnerId, item.walletId].some(
+              (id) => String(id ?? '').toLowerCase() === searchLower,
+            )),
       );
-    if (type) items = items.filter((item) => item.type === type);
+    if (type && type !== 'all') items = items.filter((item) => item.type === type);
     if (partnerId) items = items.filter((item) => item.partnerId === partnerId);
-    return json({ items, total: items.length });
+    items.sort(
+      (left, right) =>
+        String(right.createdAt ?? '').localeCompare(String(left.createdAt ?? '')) ||
+        String(right._id ?? '').localeCompare(String(left._id ?? '')),
+    );
+    const total = items.length;
+    const page = Math.max(1, Number(url.searchParams.get('page')) || 1);
+    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize')) || 25));
+    const start = (page - 1) * pageSize;
+    return json({ items: items.slice(start, start + pageSize), total, page, pageSize });
   }
   if (path === '/v1/admin/ledger/adjustments' && method === 'POST') {
     const partnerId = String(body.partnerId ?? '');
@@ -3628,6 +3643,12 @@ function readMockData(): MockData {
         return {
           ...seeded,
           ...stored,
+          leadPages: [
+            ...(stored.leadPages ?? []),
+            ...seeded.leadPages.filter(
+              (page) => !stored.leadPages?.some((existing) => existing.slug === page.slug),
+            ),
+          ],
           settings: {
             ...seeded.settings,
             ...(stored.settings ?? {}),
@@ -3759,6 +3780,21 @@ function demoPlans(): MockPlan[] {
   ];
 }
 
+function demoLeadPages(): PartnerLeadPageRecord[] {
+  return [
+    {
+      _id: '64ac00000000000000000004',
+      partnerId: demoUsers.partner.partner!.id,
+      title: 'Riverside service desk',
+      headline: 'A trusted local service partner',
+      description: 'Tell us what you need and our local team will help you find the right service.',
+      slug: 'demo-lead-page',
+      status: 'published',
+      createdAt: '2026-11-24T10:00:00.000Z',
+    },
+  ];
+}
+
 function initialMockData() {
   return {
     applications: allDemoApplications as MockApplication[],
@@ -3841,7 +3877,7 @@ function initialMockData() {
         updatedAt: '2026-11-24T10:00:00.000Z',
       },
     ] as MockLead[],
-    leadPages: [] as PartnerLeadPageRecord[],
+    leadPages: demoLeadPages(),
     invoiceClients: [
       {
         _id: '64b000000000000000000001',

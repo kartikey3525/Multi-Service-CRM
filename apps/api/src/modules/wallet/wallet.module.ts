@@ -3,6 +3,7 @@ import { S3Client } from '@aws-sdk/client-s3';
 import { IdentityModule } from '../identity/identity.module';
 import { EmailOutboxRepository } from '../notifications/email-outbox.repository';
 import { PartnerDataModule } from '../partners/partner-data.module';
+import { AdminLedgerController } from './admin-ledger.controller';
 import { AdminWalletTopupsController } from './admin-wallet-topups.controller';
 import { LedgerRepository } from './ledger.repository';
 import { LedgerService } from './ledger.service';
@@ -12,7 +13,7 @@ import { WALLET_OBJECT_STORAGE, WalletService } from './wallet.service';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule],
-  controllers: [WalletController, AdminWalletTopupsController],
+  controllers: [WalletController, AdminWalletTopupsController, AdminLedgerController],
   providers: [
     WalletRepository,
     LedgerRepository,

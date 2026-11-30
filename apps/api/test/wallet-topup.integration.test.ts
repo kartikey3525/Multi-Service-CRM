@@ -41,6 +41,7 @@ test(
 
     const [
       { AdminWalletTopupsController },
+      { AdminLedgerController },
       { WalletController },
       { WalletService },
       { WalletRepository },
@@ -56,6 +57,7 @@ test(
       { LedgerEntryModel },
     ] = await Promise.all([
       import('../src/modules/wallet/admin-wallet-topups.controller'),
+      import('../src/modules/wallet/admin-ledger.controller'),
       import('../src/modules/wallet/wallet.controller'),
       import('../src/modules/wallet/wallet.service'),
       import('../src/modules/wallet/wallet.repository'),
@@ -206,7 +208,7 @@ test(
 
       class WalletTopupTestModule {}
       Module({
-        controllers: [WalletController, AdminWalletTopupsController],
+        controllers: [WalletController, AdminWalletTopupsController, AdminLedgerController],
         providers: [
           WalletService,
           WalletRepository,
@@ -249,6 +251,99 @@ test(
       app.setGlobalPrefix('api');
       await app.init();
       const http = app.getHttpServer();
+
+      const ledgerUrl = '/api/v1/admin/ledger';
+      const ledgerEntries = [
+        {
+          partnerId: owner.partner._id,
+          walletId: owner.wallet._id,
+          type: 'credit' as const,
+          amountPaise: 1250,
+          balanceAfterPaise: 100015,
+          referenceType: 'adjustment' as const,
+          referenceId: new mongoose.Types.ObjectId(),
+          idempotencyKey: `m410-owner-${randomUUID()}`,
+          description: 'M4-10 owner finance credit',
+          createdBy: financeAdmin._id,
+          createdAt: new Date('2026-11-28T00:00:00.000Z'),
+        },
+        {
+          partnerId: owner.partner._id,
+          walletId: owner.wallet._id,
+          type: 'debit' as const,
+          amountPaise: 1250,
+          balanceAfterPaise: 98765,
+          referenceType: 'order' as const,
+          referenceId: new mongoose.Types.ObjectId(),
+          idempotencyKey: `m410-owner-debit-${randomUUID()}`,
+          description: 'M4-10 owner finance debit',
+          createdBy: financeAdmin._id,
+          createdAt: new Date('2026-11-28T00:00:00.500Z'),
+        },
+        {
+          partnerId: outside.partner._id,
+          walletId: outside.wallet._id,
+          type: 'debit' as const,
+          amountPaise: 800,
+          balanceAfterPaise: 97965,
+          referenceType: 'order' as const,
+          referenceId: new mongoose.Types.ObjectId(),
+          idempotencyKey: `m410-outside-${randomUUID()}`,
+          description: 'M4-10 outside partner debit',
+          createdBy: financeAdmin._id,
+          createdAt: new Date('2026-11-28T00:00:01.000Z'),
+        },
+      ];
+      const insertedLedgerEntries = await Promise.all(
+        ledgerEntries.map((entry) => LedgerEntryModel.create(entry)),
+      );
+      await request(http).get(ledgerUrl).expect(401);
+      await request(http).get(ledgerUrl).set('x-test-session', ownerSession).expect(403);
+      await request(http).get(ledgerUrl).set('x-test-session', financeSession).expect(403);
+      const networkLedger = await request(http)
+        .get(ledgerUrl)
+        .set('x-test-session', limitedAdminSession)
+        .expect(200);
+      assert.equal(networkLedger.body.total, 4);
+      assert.equal(networkLedger.body.items.length, 4);
+      assert.ok(
+        networkLedger.body.items.some(
+          (entry: { partnerId: string }) => String(entry.partnerId) === String(owner.partner._id),
+        ),
+      );
+      assert.ok(
+        networkLedger.body.items.some(
+          (entry: { partnerId: string }) => String(entry.partnerId) === String(outside.partner._id),
+        ),
+      );
+      assert.equal('idempotencyKey' in networkLedger.body.items[0], false);
+      assert.equal('createdBy' in networkLedger.body.items[0], false);
+      const filteredLedger = await request(http)
+        .get(
+          `${ledgerUrl}?page=1&pageSize=1&partnerId=${String(owner.partner._id)}&type=credit&q=OWNER`,
+        )
+        .set('x-test-session', limitedAdminSession)
+        .expect(200);
+      assert.equal(filteredLedger.body.total, 1);
+      assert.equal(filteredLedger.body.items.length, 1);
+      assert.equal(String(filteredLedger.body.items[0].partnerId), String(owner.partner._id));
+      const exactLedgerId = await request(http)
+        .get(`${ledgerUrl}?q=${String(insertedLedgerEntries[0]!._id)}`)
+        .set('x-test-session', limitedAdminSession)
+        .expect(200);
+      assert.equal(exactLedgerId.body.total, 1);
+      assert.equal(String(exactLedgerId.body.items[0]._id), String(insertedLedgerEntries[0]!._id));
+      const secondLedgerPage = await request(http)
+        .get(`${ledgerUrl}?page=2&pageSize=1`)
+        .set('x-test-session', limitedAdminSession)
+        .expect(200);
+      assert.equal(secondLedgerPage.body.total, 4);
+      assert.equal(secondLedgerPage.body.page, 2);
+      assert.equal(secondLedgerPage.body.items.length, 1);
+      await request(http)
+        .get(`${ledgerUrl}?page=0`)
+        .set('x-test-session', limitedAdminSession)
+        .expect(400);
 
       const proof = Buffer.from('%PDF-1.7\nprivate test proof\n%%EOF');
       await request(http)

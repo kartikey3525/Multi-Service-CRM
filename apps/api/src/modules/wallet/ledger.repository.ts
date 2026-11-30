@@ -13,6 +13,54 @@ function requireFinanceAdmin(actor: Actor) {
 /** Ledger queries and appends are isolated behind this repository; records are append-only. */
 @Injectable()
 export class LedgerRepository {
+  async listForFinance(
+    actor: Actor,
+    input: {
+      page: number;
+      pageSize: number;
+      type?: 'credit' | 'debit';
+      partnerId?: Types.ObjectId;
+      query?: string;
+    },
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.walletRead))
+      throw new ForbiddenException('Finance ledger read permission is required.');
+    const filter: Record<string, unknown> = {};
+    if (input.type) filter.type = input.type;
+    if (input.partnerId) filter.partnerId = input.partnerId;
+    const query = input.query?.trim();
+    if (query) {
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const search: Record<string, unknown>[] = [
+        { description: { $regex: escaped, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(query)) {
+        const objectId = new Types.ObjectId(query);
+        search.push(
+          { _id: objectId },
+          { partnerId: objectId },
+          { walletId: objectId },
+          { referenceId: objectId },
+        );
+      }
+      filter.$or = search;
+    }
+    // Named admin bypass: this is the network-wide finance ledger screen and requires
+    // the admin-only wallet.read permission. Keep the actor scoping helper on every query.
+    const [items, total] = await Promise.all([
+      LedgerEntryModel.find(scopeToActor(actor, filter, 'partnerId'))
+        .select(
+          'partnerId walletId type amountPaise balanceAfterPaise referenceType referenceId description createdAt',
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((input.page - 1) * input.pageSize)
+        .limit(input.pageSize)
+        .lean(),
+      LedgerEntryModel.countDocuments(scopeToActor(actor, filter, 'partnerId')),
+    ]);
+    return { items, total };
+  }
+
   async findForFinance(actor: Actor, idempotencyKey: string, session: ClientSession) {
     requireFinanceAdmin(actor);
     return LedgerEntryModel.findOne(scopeToActor(actor, { idempotencyKey }, 'partnerId'))

@@ -1,12 +1,32 @@
-import { ConflictException, ForbiddenException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import type { ClientSession } from 'mongoose';
 import { Types } from 'mongoose';
+import { z } from 'zod';
 import type { Actor } from '../../common/actor';
 import type { TopupRecord } from './models';
 import { LedgerRepository } from './ledger.repository';
 import type { LedgerEntryRecord } from './ledger.models';
 import { WalletRepository } from './wallet.repository';
+
+const financeLedgerQuery = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    type: z.enum(['all', 'credit', 'debit']).default('all'),
+    partnerId: z
+      .string()
+      .regex(/^[\da-f]{24}$/i)
+      .optional(),
+    q: z.string().trim().max(100).optional(),
+  })
+  .strict();
 
 @Injectable()
 export class LedgerService {
@@ -14,6 +34,19 @@ export class LedgerService {
     @Inject(LedgerRepository) private readonly ledger: LedgerRepository,
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
   ) {}
+
+  async listForFinance(actor: Actor, query: unknown) {
+    const parsed = financeLedgerQuery.safeParse(query);
+    if (!parsed.success) throw new BadRequestException('Invalid ledger filters.');
+    const result = await this.ledger.listForFinance(actor, {
+      page: parsed.data.page,
+      pageSize: parsed.data.pageSize,
+      ...(parsed.data.type === 'all' ? {} : { type: parsed.data.type }),
+      ...(parsed.data.partnerId ? { partnerId: new Types.ObjectId(parsed.data.partnerId) } : {}),
+      ...(parsed.data.q ? { query: parsed.data.q } : {}),
+    });
+    return { ...result, page: parsed.data.page, pageSize: parsed.data.pageSize };
+  }
 
   async findTopupCredit(actor: Actor, topupId: Types.ObjectId, session: ClientSession) {
     return this.ledger.findTopupCredit(actor, topupId, session);
