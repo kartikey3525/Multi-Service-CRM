@@ -1,5 +1,9 @@
 # Decisions
 
+## 2026-11-30 — delegated engineering review for B4
+
+The owner delegated line-by-line engineering reviews, including M4-06 ledger review and Gate B review, to Codex for this run and future runs. Reviews must be labeled `Agent self-review under owner delegation`; no human review or approval may be claimed. The reviewer records specific findings and fixes, and Gate B is only recorded accepted after all B4 acceptance evidence and reviews are complete. Money, credentials, real payments, real outbound messages, and unresolved business/legal decisions remain out of scope.
+
 ## 2026-11-26 — generated frontend screenshots
 
 - **Decision:** Do not track `docs/screenshots/`; keep generated local screenshots and rely on Playwright to regenerate them.

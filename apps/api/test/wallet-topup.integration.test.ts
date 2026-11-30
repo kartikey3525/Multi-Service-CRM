@@ -180,6 +180,19 @@ test(
         });
       const financeAdmin = await createAdmin(financeRole._id, 'Top-up finance');
       const limitedAdmin = await createAdmin(limitedAdminRole._id, 'Limited admin');
+      await LedgerEntryModel.create({
+        partnerId: owner.partner._id,
+        walletId: owner.wallet._id,
+        type: 'credit',
+        amountPaise: 98765,
+        balanceAfterPaise: 98765,
+        referenceType: 'adjustment',
+        referenceId: new mongoose.Types.ObjectId(),
+        idempotencyKey: `test-opening-balance-${randomUUID()}`,
+        description: 'Synthetic opening balance for wallet reconciliation test',
+        createdBy: financeAdmin._id,
+        createdAt: new Date('2026-11-27T00:00:00.000Z'),
+      });
       const ownerSession = 'topup-owner-session';
       const limitedSession = 'topup-limited-session';
       const noWalletSession = 'topup-no-wallet-session';
@@ -529,6 +542,13 @@ test(
       assert.equal((await TopupModel.findById(approvalFixture._id).lean())?.status, 'approved');
       assert.equal((await WalletModel.findById(owner.wallet._id).lean())?.balancePaise, 101516);
       assert.equal(await LedgerEntryModel.countDocuments({ referenceId: approvalFixture._id }), 1);
+      const ownerLedger = await LedgerEntryModel.find({ partnerId: owner.partner._id }).lean();
+      const reconciledPaise = ownerLedger.reduce(
+        (total, entry) =>
+          total + (entry.type === 'credit' ? entry.amountPaise : -entry.amountPaise),
+        0,
+      );
+      assert.equal(reconciledPaise, 101516);
       assert.equal(await AuditModel.countDocuments({ action: 'wallet.topup_approved' }), 1);
       assert.equal(await EmailOutboxModel.countDocuments({ template: 'wallet_topup_approved' }), 1);
       const approvedQueue = await request(http)

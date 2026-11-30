@@ -1,24 +1,60 @@
 async function run() {
   const immutable = db.getSiblingDB('crm_immutable');
+  const authInfo = db.runCommand({ connectionStatus: 1, showPrivileges: true }).authInfo;
+  const ledgerPrivileges =
+    (authInfo?.authenticatedUserPrivileges ?? []).find(
+      (grant) =>
+        grant.resource?.db === 'crm_immutable' &&
+        ['', 'ledger_entries'].includes(grant.resource?.collection ?? ''),
+    )?.actions ?? [];
+  if (!ledgerPrivileges.includes('find') || !ledgerPrivileges.includes('insert')) {
+    throw new Error(
+      'FAIL: runtime role must have find and insert on crm_immutable.ledger_entries.',
+    );
+  }
+  if (ledgerPrivileges.includes('update') || ledgerPrivileges.includes('remove')) {
+    throw new Error('FAIL: runtime role must not update or delete crm_immutable.ledger_entries.');
+  }
   const id = `authorization-probe-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const probe = { _id: id, action: 'authorization_probe', entity: 'probe', createdAt: new Date() };
   await immutable.audit_log.insertOne(probe);
   if ((await immutable.audit_log.findOne({ _id: id }))?.action !== 'authorization_probe') {
     throw new Error('FAIL: runtime role could not read appended audit entry.');
   }
-  for (const [label, operation] of [
-    ['update', () => immutable.audit_log.updateOne({ _id: id }, { $set: { action: 'tampered' } })],
-    ['delete', () => immutable.audit_log.deleteOne({ _id: id })],
+  await immutable.ledger_entries.findOne({ _id: `authorization-probe-${id}` });
+  for (const [collection, label, operation] of [
+    [
+      'audit_log',
+      'update',
+      () => immutable.audit_log.updateOne({ _id: id }, { $set: { action: 'tampered' } }),
+    ],
+    ['audit_log', 'delete', () => immutable.audit_log.deleteOne({ _id: id })],
+    [
+      'ledger_entries',
+      'update',
+      () =>
+        immutable.ledger_entries.updateOne(
+          { _id: `authorization-probe-${id}` },
+          { $set: { description: 'tampered' } },
+        ),
+    ],
+    [
+      'ledger_entries',
+      'delete',
+      () => immutable.ledger_entries.deleteOne({ _id: `authorization-probe-${id}` }),
+    ],
   ]) {
     try {
       await operation();
-      throw new Error(`FAIL: runtime role unexpectedly permitted audit ${label}.`);
+      throw new Error(`FAIL: runtime role unexpectedly permitted ${collection} ${label}.`);
     } catch (error) {
       if (error.message.startsWith('FAIL:')) throw error;
       if (![13, 8000].includes(error.code)) throw error;
     }
   }
-  print('PASS: runtime can find/insert crm_immutable audit entries; update/delete are denied.');
+  print(
+    'PASS: runtime ledger privileges are find+insert only; immutable audit and ledger update/delete are denied.',
+  );
 }
 
 run().catch((error) => {
