@@ -294,7 +294,7 @@ Disposition: **Agent self-review complete, owner delegation, pass** (2026-11-30)
 | M4-10 admin ledger read     | Agent self-review under owner delegation — pass; not a human review        | 2026-11-30; see M4-10 section and `docs/LEDGER_REVIEW_M4-10.md`                                                                 | Read-only endpoint and UI; no ledger writes or applied migration changes.                                                                                  |
 | M4-11 wallet adjustments    | Agent review under owner delegation — pass; not a human review             | 2026-11-30; `docs/LEDGER_REVIEW_M4-11.md`; `make check`; 100-debit Mongo integration                                            | No-overdraft atomic update, append-only ledger, maker-checker, audit/outbox and decision validators verified.                                              |
 | Gate B (end of B4)          | Accepted by agent review under owner delegation; not human-reviewed        | 2026-11-30; M4-06/M4-10/M4-11/M4-12 review packets; `make check`; Mongo integrations 9/9; focused Playwright 14/14              | B4 criteria and delegated reviews verified; no human review is claimed.                                                                                    |
-| M3-13 plan-ID status        | Independent agent review under owner delegation — pass; not human-reviewed | 2026-11-30; final M3-13 task commit recorded below; `make check`; Mongo integrations 9/9; Playwright 15/15                      | Fixed stuck profile loading, internal ID response exposure, and inaccurate legacy entitlement audit `before` value; final reviewer found no further issue. |
+| M3-13 plan-ID status        | Independent agent review under owner delegation — pass; not human-reviewed | 2026-11-30; commit `3497c4a`; `make check`; Mongo integrations 9/9; Playwright 15/15                                            | Fixed stuck profile loading, internal ID response exposure, and inaccurate legacy entitlement audit `before` value; final reviewer found no further issue. |
 
 ## M4-10 admin live-ledger read and UI finish (2026-11-30)
 
@@ -358,7 +358,7 @@ Verification on 2026-11-30:
 
 **Gate B (end of B4): accepted by agent review under owner delegation on 2026-11-30; not human approval.** Evidence: M4-06/M4-10/M4-11/M4-12 review packets; M4-11 100-parallel-debit Mongo acceptance; M4-12 `make check`, 9/9 real-Mongo integrations, migration record, immutable-collection authorization probe, and 14/14 focused Playwright checks.
 
-## M3-13 plan-ID entitlement status (2026-11-30)
+## M3-13 plan-ID entitlement status (commit `3497c4a`, 2026-11-30)
 
 M3-13 adds a default-closed plan-ID entitlement record to the existing application-to-plan-invoice flow. Application approval provisions the entitlement with the partner, application, invoice, plan, and `idQuota` snapshot in the same transaction as partner and draft-invoice creation. Successful payment changes its status to `policy_required` and writes an audit event in the payment transaction. A partner-only `invoices.read` endpoint uses the scoped repository and returns status/quota/date metadata without partner, invoice, or plan IDs. The partner profile shows awaiting-payment, policy-required, loading, empty, and retryable error states. No actual IDs are issued: quota meaning and cadence remain unspecified in QUESTIONS item 11. No ledger path or money behavior changed.
 
