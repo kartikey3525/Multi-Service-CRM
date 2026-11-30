@@ -5,6 +5,7 @@ import { EmailOutboxRepository } from '../notifications/email-outbox.repository'
 import { PartnerDataModule } from '../partners/partner-data.module';
 import { AdminLedgerController } from './admin-ledger.controller';
 import { AdminWalletAdjustmentsController } from './admin-wallet-adjustments.controller';
+import { AdminWalletReconciliationController } from './admin-wallet-reconciliation.controller';
 import { AdminWalletTopupsController } from './admin-wallet-topups.controller';
 import { LedgerRepository } from './ledger.repository';
 import { LedgerService } from './ledger.service';
@@ -13,6 +14,8 @@ import { WalletRepository } from './wallet.repository';
 import { WALLET_OBJECT_STORAGE, WalletService } from './wallet.service';
 import { WalletAdjustmentRepository } from './wallet-adjustment.repository';
 import { WalletAdjustmentService } from './wallet-adjustment.service';
+import { WalletReconciliationRepository } from './wallet-reconciliation.repository';
+import { WalletReconciliationService } from './wallet-reconciliation.service';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule],
@@ -21,6 +24,7 @@ import { WalletAdjustmentService } from './wallet-adjustment.service';
     AdminWalletTopupsController,
     AdminLedgerController,
     AdminWalletAdjustmentsController,
+    AdminWalletReconciliationController,
   ],
   providers: [
     WalletRepository,
@@ -29,6 +33,8 @@ import { WalletAdjustmentService } from './wallet-adjustment.service';
     WalletService,
     WalletAdjustmentRepository,
     WalletAdjustmentService,
+    WalletReconciliationRepository,
+    WalletReconciliationService,
     EmailOutboxRepository,
     {
       provide: WALLET_OBJECT_STORAGE,

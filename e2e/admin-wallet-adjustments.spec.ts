@@ -52,6 +52,10 @@ test('finance admins request and separately approve a wallet adjustment', async 
       await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
       return;
     }
+    if (url.pathname === '/api/v1/admin/wallet/reconciliation/alerts') {
+      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
+      return;
+    }
     if (url.pathname === '/api/v1/admin/wallet/adjustments/targets') {
       await route.fulfill({
         json: {
@@ -123,7 +127,9 @@ test('finance admins request and separately approve a wallet adjustment', async 
   await page.getByRole('button', { name: 'Approve adjustment' }).click();
   await expect(page.getByRole('dialog')).toContainText('Apply ₹12.50');
   await page.getByRole('button', { name: 'Approve adjustment' }).last().click();
-  await expect(page.getByRole('status')).toContainText('approved and posted');
+  await expect(
+    page.locator('main [role="status"]').filter({ hasText: 'approved and posted' }),
+  ).toBeVisible();
   await expect(page.getByText('approved', { exact: true })).toBeVisible();
   expect(calls.some((call) => call.path.endsWith('/approve'))).toBe(true);
   for (const width of [375, 768, 1280, 1728]) {
@@ -151,6 +157,10 @@ test('wallet adjustment form is permission-gated and shows actionable error stat
       return;
     }
     if (url.pathname === '/api/v1/admin/ledger') {
+      await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
+      return;
+    }
+    if (url.pathname === '/api/v1/admin/wallet/reconciliation/alerts') {
       await route.fulfill({ json: { items: [], total: 0, page: 1, pageSize: 25 } });
       return;
     }

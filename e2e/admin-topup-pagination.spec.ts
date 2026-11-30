@@ -172,11 +172,17 @@ test('finance queue reserves table space while the first page is loading', async
 
   await page.goto('/admin/wallet/topups');
   const queueTable = page.getByRole('table').filter({ has: page.locator('.table-skeleton-row') });
+  const queueSummary = page.getByRole('region', { name: 'Top-up queue summary' });
   await expect(queueTable).toHaveAttribute('aria-busy', 'true');
   await expect(page.locator('.table-skeleton-row')).toHaveCount(4);
+  await expect(queueSummary).toHaveAttribute('aria-busy', 'true');
+  await expect(queueSummary.getByRole('status')).toHaveText('Loading top-up summary…');
+  await expect(queueSummary.locator('.topup-summary-skeleton')).toHaveCount(3);
   await expect(page.getByText('No top-up requests', { exact: false })).toHaveCount(0);
 
   releaseQueue();
   await expect(page.getByText('No top-up requests', { exact: true })).toBeVisible();
   await expect(page.locator('.table-skeleton-row')).toHaveCount(0);
+  await expect(queueSummary).toHaveAttribute('aria-busy', 'false');
+  await expect(queueSummary.locator('.topup-summary-skeleton')).toHaveCount(0);
 });

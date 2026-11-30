@@ -1689,6 +1689,24 @@ a.dashboard-metric-card:focus-visible .dashboard-metric-arrow {
   margin-top: 8px;
 }
 
+.wallet-reconciliation {
+  margin-top: 2rem;
+}
+
+.reconciliation-summary {
+  display: grid;
+  gap: 0.35rem;
+  margin: 1rem 0;
+  padding: 1rem 1.1rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface-soft);
+}
+
+.reconciliation-summary p {
+  margin: 0;
+}
+
 .adjustment-note-cell {
   max-width: 260px;
   overflow: hidden;
@@ -2072,6 +2090,20 @@ a.dashboard-metric-card:focus-visible .dashboard-metric-arrow {
 .partner-summary-grid strong {
   font-size: 30px;
   letter-spacing: -0.04em;
+}
+.topup-summary-skeleton {
+  display: block;
+  width: 2.5rem;
+  height: 1.4rem;
+  border-radius: 0.35rem;
+  background: linear-gradient(100deg, #edf2ee 30%, #dfe9e2 48%, #edf2ee 66%);
+  background-size: 220% 100%;
+  animation: dashboard-shimmer 1.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .topup-summary-skeleton {
+    animation: none;
+  }
 }
 .partner-summary-grid small {
   color: var(--subtle);

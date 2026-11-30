@@ -129,11 +129,16 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [topupPage, setTopupPage] = useState(1);
   const [topupTotal, setTopupTotal] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [reconciliationLoading, setReconciliationLoading] = useState(false);
+  const [reconciliationError, setReconciliationError] = useState('');
+  const [reconciliationAlerts, setReconciliationAlerts] = useState<Row[]>([]);
+  const [reconciliationSummary, setReconciliationSummary] = useState<Row>();
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerQuery, setLedgerQuery] = useState('');
   const topupRequestSequence = useRef(0);
   const ledgerRequestSequence = useRef(0);
+  const reconciliationRequestSequence = useRef(0);
   const adjustmentRequestSequence = useRef(0);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [reportsLoading, setReportsLoading] = useState(false);
@@ -322,6 +327,30 @@ export function AdminWorkspace({ view }: { view: string }) {
           } finally {
             if (adjustmentRequest === adjustmentRequestSequence.current)
               setAdjustmentLoading(false);
+          }
+        }
+        if (permissions.includes('wallet.read') && !isDemoMode()) {
+          const requestId = ++reconciliationRequestSequence.current;
+          setReconciliationLoading(true);
+          setReconciliationError('');
+          try {
+            const result = await apiGet<{ items: Row[] }>(
+              '/v1/admin/wallet/reconciliation/alerts?page=1&pageSize=25',
+            );
+            if (requestId === reconciliationRequestSequence.current)
+              setReconciliationAlerts(result.items);
+          } catch (cause) {
+            if (requestId === reconciliationRequestSequence.current) {
+              setReconciliationAlerts([]);
+              setReconciliationError(
+                cause instanceof Error
+                  ? cause.message
+                  : messages.admin.wallet.reconciliationLoadError,
+              );
+            }
+          } finally {
+            if (requestId === reconciliationRequestSequence.current)
+              setReconciliationLoading(false);
           }
         }
       } else if (view === 'topups') {
@@ -906,6 +935,33 @@ export function AdminWorkspace({ view }: { view: string }) {
       );
     } finally {
       setBusyId('');
+    }
+  }
+
+  async function runWalletReconciliation(afterWalletId?: string) {
+    reconciliationRequestSequence.current += 1;
+    setBusyId('wallet-reconciliation');
+    setReconciliationLoading(true);
+    setReconciliationError('');
+    setReconciliationSummary(undefined);
+    setReconciliationAlerts([]);
+    try {
+      const summary = await apiPost<Row>(
+        '/v1/admin/wallet/reconciliation/run',
+        afterWalletId ? { afterWalletId } : {},
+      );
+      setReconciliationSummary(summary);
+      const result = await apiGet<{ items: Row[] }>(
+        '/v1/admin/wallet/reconciliation/alerts?page=1&pageSize=25',
+      );
+      setReconciliationAlerts(result.items);
+    } catch (cause) {
+      setReconciliationError(
+        cause instanceof Error ? cause.message : messages.admin.wallet.reconciliationRunError,
+      );
+    } finally {
+      setBusyId('');
+      setReconciliationLoading(false);
     }
   }
 
@@ -2235,6 +2291,192 @@ export function AdminWorkspace({ view }: { view: string }) {
               </nav>
             </section>
           ) : null}
+          {!demoMode && permissions.includes('wallet.read') ? (
+            <section
+              className="card-subsection wallet-reconciliation"
+              aria-labelledby="reconciliation-title"
+            >
+              <div className="section-heading">
+                <div>
+                  <h2 id="reconciliation-title">{messages.admin.wallet.reconciliationTitle}</h2>
+                  <p className="muted">{messages.admin.wallet.reconciliationDescription}</p>
+                </div>
+                <button
+                  className="button secondary"
+                  onClick={() => void runWalletReconciliation()}
+                  disabled={reconciliationLoading || busyId === 'wallet-reconciliation'}
+                >
+                  {busyId === 'wallet-reconciliation'
+                    ? messages.admin.wallet.reconciliationRunning
+                    : messages.admin.wallet.runReconciliation}
+                </button>
+              </div>
+              {reconciliationError ? (
+                <div className="error" role="alert">
+                  <span>{reconciliationError}</span>{' '}
+                  <button
+                    className="text-button"
+                    onClick={() => void runWalletReconciliation()}
+                    disabled={reconciliationLoading}
+                  >
+                    {messages.admin.wallet.retryReconciliation}
+                  </button>
+                </div>
+              ) : null}
+              {reconciliationSummary ? (
+                <div className="reconciliation-summary" role="status" aria-live="polite">
+                  <strong>
+                    {messages.admin.wallet.reconciliationComplete
+                      .replace('{alerts}', String(reconciliationSummary.alertCount ?? 0))
+                      .replace('{wallets}', String(reconciliationSummary.scannedWallets ?? 0))}
+                  </strong>
+                  {Array.isArray(reconciliationSummary.unverifiableOrderReferences) &&
+                  reconciliationSummary.unverifiableOrderReferences.length ? (
+                    <p>
+                      {messages.admin.wallet.unverifiableOrders.replace(
+                        '{count}',
+                        String(reconciliationSummary.unverifiableOrderReferences.length),
+                      )}
+                    </p>
+                  ) : null}
+                  {Array.isArray(reconciliationSummary.incompleteWalletIds) &&
+                  reconciliationSummary.incompleteWalletIds.length ? (
+                    <p>
+                      {messages.admin.wallet.incompleteWallets.replace(
+                        '{count}',
+                        String(reconciliationSummary.incompleteWalletIds.length),
+                      )}
+                    </p>
+                  ) : null}
+                  {reconciliationSummary.entryLimitReached ? (
+                    <p>{messages.admin.wallet.entryLimitManualFollowup}</p>
+                  ) : null}
+                  {reconciliationSummary.alertLimitReached ? (
+                    <p>{messages.admin.wallet.alertLimitManualFollowup}</p>
+                  ) : null}
+                  {reconciliationSummary.continuation ? (
+                    <div>
+                      <p>
+                        {messages.admin.wallet.continuationAvailable.replace(
+                          '{cursor}',
+                          String(reconciliationSummary.continuation),
+                        )}
+                      </p>
+                      <button
+                        className="button secondary small"
+                        onClick={() =>
+                          void runWalletReconciliation(String(reconciliationSummary.continuation))
+                        }
+                        disabled={reconciliationLoading}
+                      >
+                        {messages.admin.wallet.continueReconciliation}
+                      </button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
+              <h3>{messages.admin.wallet.reconciliationBalances}</h3>
+              {reconciliationLoading && !reconciliationSummary ? (
+                <p role="status">{messages.admin.wallet.reconciliationLoading}</p>
+              ) : Array.isArray(reconciliationSummary?.walletResults) &&
+                reconciliationSummary.walletResults.length ? (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{messages.admin.wallet.partnerWallet}</th>
+                        <th>{messages.admin.wallet.reconciliationStored}</th>
+                        <th>{messages.admin.wallet.reconciliationDerived}</th>
+                        <th>{messages.admin.wallet.reconciliationHeld}</th>
+                        <th>{messages.admin.wallet.reconciliationStatus}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(reconciliationSummary.walletResults as Row[]).map((result) => (
+                        <tr key={String(result.walletId)}>
+                          <td>{String(result.partnerId)}</td>
+                          <td>{money(result.storedBalancePaise)}</td>
+                          <td>
+                            {result.derivedBalancePaise == null
+                              ? messages.admin.wallet.reconciliationIncomplete
+                              : money(result.derivedBalancePaise)}
+                          </td>
+                          <td>{money(result.heldPaise)}</td>
+                          <td>
+                            <span
+                              className={`status-badge ${result.complete ? (result.matches ? 'approved' : 'rejected') : 'pending'}`}
+                            >
+                              {result.complete
+                                ? result.matches
+                                  ? messages.admin.wallet.reconciliationMatches
+                                  : messages.admin.wallet.reconciliationMismatch
+                                : messages.admin.wallet.reconciliationIncomplete}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : reconciliationSummary ? (
+                <div className="empty-state">
+                  <strong>{messages.admin.wallet.noWalletsToReconcile}</strong>
+                  <p>{messages.admin.wallet.noWalletsToReconcileHint}</p>
+                </div>
+              ) : (
+                <p className="muted">{messages.admin.wallet.reconciliationNotRun}</p>
+              )}
+              <h3>{messages.admin.wallet.reconciliationAlerts}</h3>
+              {reconciliationLoading && !reconciliationAlerts.length ? (
+                <p role="status">{messages.admin.wallet.reconciliationLoading}</p>
+              ) : reconciliationAlerts.length ? (
+                <div className="table-scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>{messages.admin.wallet.reconciliationKind}</th>
+                        <th>{messages.admin.wallet.partnerWallet}</th>
+                        <th>{messages.admin.wallet.reconciliationDetails}</th>
+                        <th>{messages.admin.wallet.reconciliationLastSeen}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reconciliationAlerts.map((alert) => {
+                        const details = (alert.details ?? {}) as Row;
+                        const recordProblem =
+                          details.problem === 'status_not_approved'
+                            ? messages.admin.wallet.reconciliationRecordNotApproved
+                            : details.problem === 'wallet_mismatch'
+                              ? messages.admin.wallet.reconciliationRecordWalletMismatch
+                              : messages.admin.wallet.reconciliationRecordMissing;
+                        const description =
+                          alert.kind === 'balance_mismatch'
+                            ? `${money(details.storedBalancePaise)} stored · ${money(details.derivedBalancePaise)} from ledger`
+                            : alert.kind === 'orphan_hold'
+                              ? `${money(details.heldPaise)} held without a hold record`
+                              : alert.kind === 'missing_business_record'
+                                ? `${String(details.referenceType ?? '')} ${String(details.referenceId ?? '')} · ${recordProblem}`
+                                : `${String(details.referenceType ?? '')} ${String(details.referenceId ?? '')}${details.entryCount ? ` · ${String(details.entryCount)} entries` : ''}`;
+                        return (
+                          <tr key={String(alert.id)}>
+                            <td>{label(alert.kind)}</td>
+                            <td>{String(alert.partnerId)}</td>
+                            <td>{description}</td>
+                            <td>{date(alert.lastSeenAt)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : !reconciliationLoading ? (
+                <div className="empty-state">
+                  <strong>{messages.admin.wallet.noReconciliationAlerts}</strong>
+                  <p>{messages.admin.wallet.noReconciliationAlertsHint}</p>
+                </div>
+              ) : null}
+            </section>
+          ) : null}
         </section>
       ) : null}
       {view !== 'content' &&
@@ -3020,22 +3262,49 @@ function WorkspaceTable({
   if (view === 'topups')
     return (
       <div className="topup-review-layout">
-        <section className="partner-summary-grid" aria-label="Top-up queue summary">
+        <section
+          className="partner-summary-grid"
+          aria-label="Top-up queue summary"
+          aria-busy={topupLoading}
+        >
           <article className="card">
             <h2>{messages.admin.wallet.pendingOnPage}</h2>
-            <strong>{rows.filter((row) => row.status === 'pending').length}</strong>
+            <strong>
+              {topupLoading ? (
+                <span className="topup-summary-skeleton" aria-hidden="true" />
+              ) : (
+                rows.filter((row) => row.status === 'pending').length
+              )}
+            </strong>
             <small>Review payment details and private proof before deciding.</small>
           </article>
           <article className="card">
             <h2>{messages.admin.wallet.approvedOnPage}</h2>
-            <strong>{rows.filter((row) => row.status === 'approved').length}</strong>
+            <strong>
+              {topupLoading ? (
+                <span className="topup-summary-skeleton" aria-hidden="true" />
+              ) : (
+                rows.filter((row) => row.status === 'approved').length
+              )}
+            </strong>
             <small>Completed requests in this queue.</small>
           </article>
           <article className="card">
             <h2>{messages.admin.wallet.declinedOnPage}</h2>
-            <strong>{rows.filter((row) => row.status === 'rejected').length}</strong>
+            <strong>
+              {topupLoading ? (
+                <span className="topup-summary-skeleton" aria-hidden="true" />
+              ) : (
+                rows.filter((row) => row.status === 'rejected').length
+              )}
+            </strong>
             <small>Declined requests keep their decision note.</small>
           </article>
+          {topupLoading ? (
+            <span className="sr-only" role="status">
+              {messages.admin.wallet.loadingTopupSummary}
+            </span>
+          ) : null}
         </section>
         <section className="card">
           <header className="section-heading">
