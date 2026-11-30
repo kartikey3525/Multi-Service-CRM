@@ -266,3 +266,13 @@ Verification on 2026-11-28:
 - The Playwright production test server and browser were run. Route audit checks include landmarks and accessible control names, but no full accessibility or manual browser audit was performed. The Mongo collection/migration state remains unverified by this task because Mongo rejected the unauthenticated read-only query.
 
 M4-06 owner ledger review and Gate B acceptance remain pending. This M4-09 slice is read-only UI work and does not cross the gate or authorize ledger changes.
+
+## M4-10 B4 continuation blocked on ledger review (2026-11-30)
+
+Preconditions verified: branch `frontend-demo` is at M4-09 commit `993cc46`, and M4-09 is the latest recorded B4 task. The nine existing development Compose services are running; eight services with health checks are healthy, and Mongo Express has no health check. A read-only Mongo ping returned `{ ok: 1 }`; no collections were queried or changed. `docs/LEDGER_REVIEW_M4-06.md` still records the owner's line-by-line review as pending, so Gate B has not been accepted.
+
+M4-10 was not present in the roadmap archive. Inspection found no admin ledger-read controller/API; the ledger repository and service currently support the M4-06 top-up credit path. The remaining B4 roadmap work is admin live-ledger access, balance adjustments, and reconciliation, all of which require ledger code changes. No independent non-ledger B4 slice remained after M4-09. Per the ledger review rule, implementation stopped before code changes. The roadmap now records M4-10 as blocked and `QUESTIONS.md` item 40 records the review/authorization needed to resume. This is a documentation-only reconciliation; no feature was implemented and no tests were run.
+
+No server, browser, Playwright, responsive, or accessibility checks were run. No Mongo integration, migration, or authorization probe was run; only the Mongo service health and read-only ping were checked. No data or volumes were changed.
+
+Required owner action: complete and record the line-by-line review in `docs/LEDGER_REVIEW_M4-06.md`, then provide owner authorization for the remaining ledger work and Gate B review. M4-10 cannot proceed until that review/authorization is available; Gate B remains unaccepted.
