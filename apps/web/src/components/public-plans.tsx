@@ -87,6 +87,7 @@ export function PublicPlans() {
                   {copy.idQuota}: {plan.idQuota}
                 </span>
               </p>
+              <p className="plan-id-policy-note">{copy.idQuotaPolicyPending}</p>
               <Link
                 className={featured ? 'button' : 'button secondary'}
                 href={`/apply?tier=${plan.tier}`}

@@ -78,3 +78,4 @@ Record implementation decisions and dependencies with date and reason.
 
 - **Decision:** Track each approved plan purchase and its payment state in a MongoDB entitlement record, but do not issue IDs based on the current `idQuota` field. Preserve the quota value as a snapshot and require an owner-approved allocation policy/configuration before any issuance.
 - **Reason:** `docs/QUESTIONS.md` item 11 leaves quota meaning and cadence undefined. Treating zero, null, or a positive number as an allocation instruction would invent a business rule. `awaiting_payment` transitions to `policy_required` after successful payment, with partner-scoped status visibility only.
+- **UI clarification (2026-12-01):** Public plan cards call `idQuota` a configured snapshot and state that allocation is pending and no IDs are issued; the partner status uses the same explicit default-closed explanation. This does not set quota values, meaning, or cadence.

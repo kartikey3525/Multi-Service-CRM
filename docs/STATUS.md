@@ -376,6 +376,24 @@ Verification on 2026-11-30 in this run:
 
 The M3-13 acceptance criteria are proven for entitlement creation/payment state, transaction rollback, permission and partner isolation, response redaction, and profile UI states. **B3 remains complete-but-gated** because the owner has not defined plan-ID quota meaning/cadence; no allocation or IDs are generated. Do not start B5 until that business policy is resolved and B3 is explicitly closed.
 
+## B3 closeout — default-closed quota disclosure (2026-12-01)
+
+Reviewed the B3 criteria in `ROADMAP.md`, SPEC §5.1, QUESTIONS item 11, and the billing README. The only remaining B3 acceptance dependency is the quota meaning and cadence required to issue plan IDs. Existing M3-13 code already keeps allocation default-closed, snapshots `idQuota`, and tests null/zero/positive values without issuing IDs. Since the owner has not supplied that policy, this change does not choose a quota value, target (partner versus downline), or renewal cadence and does not mark B3 closed.
+
+The public plan cards now call the displayed value a configured quota snapshot and state that allocation policy is pending and no IDs are issued. The partner profile uses plain-language copy that the allocation is not available yet and no IDs have been issued. This corrects the presentation without changing plan data, entitlement state, payment, or partner activation. The test-first Playwright regression failed before the copy/UI change because `Configured quota snapshot` was absent.
+
+Verification on 2026-12-01:
+
+- `make check` passed: lint, typecheck, unit tests (API 70 passed/9 Mongo-only skipped in the host unit phase; shared 27/27; web 41/41), production builds (59 Next routes), all 9 real-Mongo integration tests, and `make mongo-probe` (runtime ledger permissions find+insert only; immutable update/delete denied).
+- `pnpm exec playwright test e2e/partner-plan-id-status.spec.ts --workers=1` passed 3/3. The new public quota disclosure check and partner profile state checks passed; profile layout checks covered 375/768/1280/1728px.
+- `pnpm exec playwright test e2e/partner-plan-id-status.spec.ts e2e/frontend-demo-public-auth.spec.ts --workers=1 --grep 'public plans distinguish|partner profile displays|partner plan status recovers|A13 partner can edit staff access|public plan catalogue reflects'` passed 5/5 after updating the existing copy assertions for the profile and public plan cards.
+- `pnpm exec playwright test e2e/partner-plan-id-status.spec.ts e2e/ui-route-audit.spec.ts --workers=1` passed 7/7. The route audit covered all implemented routes at 375/768/1280/1728px with no page-level overflow or page/console errors; the partner profile and public plans disclosures passed. This is route-level accessibility smoke (landmarks and named controls), not a comprehensive accessibility audit.
+- Compose inspection with `.env.example` showed eight health-checked services healthy and Mongo Express running without a health check. No volumes were deleted, renewed, or recreated; `.env` was not read. The Playwright production server and Chromium ran. No manual browser or comprehensive accessibility audit was performed; route checks cover semantic landmarks, named controls, and overflow only.
+
+The policy dependency is still open: confirm production price bands and whether `idQuota` means one-time IDs for the partner, IDs for its downline, an annual allowance, or another rule. Until provided, no plan IDs are issued and B5 must not start. The agent completed its self-review under the attached owner delegation; no human quota decision or B3 acceptance is claimed.
+
+UI/UX backlog disposition: `/plans` and `/partner/profile` were rated Fair for quota disclosure ambiguity. Both now identify the quota as a snapshot and explain the default-closed issuance state. No other Fair/Poor B3 screen issue was found; these two backlog items are resolved.
+
 ### UI/UX backlog disposition from this run
 
 | Screen              | Route                                             | Before | Gap / priority                                                                              | Status                                                                                                            |

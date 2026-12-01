@@ -670,8 +670,10 @@ test('A13 partner can edit staff access, review network performance, and manage 
 
   await page.goto('/partner/profile');
   await expect(page.getByRole('heading', { name: 'Plan ID status' })).toBeVisible();
-  await expect(page.getByText('Allocation policy required')).toBeVisible();
-  await expect(page.getByText(/No IDs have been issued/)).toBeVisible();
+  await expect(page.getByText('ID allocation not available yet')).toBeVisible();
+  await expect(
+    page.getByText(/No IDs have been issued because allocation rules are not configured/),
+  ).toBeVisible();
   await page.getByLabel('Business name').fill('A13 Updated Services');
   await page.getByLabel('Owner name').fill('Aarav A13');
   await page.getByLabel('Business email').fill('aarav.a13@example.demo');
@@ -803,7 +805,10 @@ test('public plan catalogue reflects seeded plans and admin can edit, deactivate
   await page.goto('/plans');
   await expect(page.getByRole('heading', { name: 'Retail Partner Starter' })).toBeVisible();
   await expect(page.getByText(/Demo sample price band/).first()).toBeVisible();
-  await expect(page.getByText(/ID quota/).first()).toBeVisible();
+  await expect(page.getByText(/Configured quota snapshot:/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Allocation policy is pending; no IDs are issued\./).first(),
+  ).toBeVisible();
   await expect(page.getByRole('link', { name: /Apply for this path/ }).first()).toHaveAttribute(
     'href',
     /\/apply\?tier=retailer$/,
