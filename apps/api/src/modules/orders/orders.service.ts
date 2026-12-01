@@ -1,0 +1,146 @@
+import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
+import { OrderDraftInputSchema, validateServiceFormSubmission } from '@franchise-crm/shared';
+import { createHash } from 'node:crypto';
+import mongoose from 'mongoose';
+import type { Actor } from '../../common/actor';
+import { CatalogueRepository } from '../catalogue/catalogue.repository';
+import { OrdersRepository } from './orders.repository';
+import type { OrderRecord } from './models';
+
+@Injectable()
+export class OrdersService {
+  constructor(
+    @Inject(OrdersRepository) private readonly orders: OrdersRepository,
+    @Inject(CatalogueRepository) private readonly catalogue: CatalogueRepository,
+  ) {}
+
+  async createDraft(actor: Actor, body: unknown) {
+    const parsed = OrderDraftInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Order draft details are invalid.');
+    if (!actor.partnerId) throw new ConflictException('An active partner is required.');
+    const requestHash = createHash('sha256').update(stableJson(parsed.data)).digest('hex');
+    const existing = await this.orders.findIdempotent(actor, parsed.data.idempotencyKey);
+    if (existing) return this.replay(existing, requestHash);
+
+    try {
+      const session = await mongoose.startSession();
+      try {
+        let created: OrderRecord | undefined;
+        await session.withTransaction(async () => {
+          const orderable = await this.catalogue.findOrderableServiceForm(
+            parsed.data.serviceId,
+            parsed.data.formVersion,
+            session,
+          );
+          if (!orderable)
+            throw new ConflictException({
+              code: 'SERVICE_NOT_ORDERABLE',
+              message: 'The selected service and published form are not orderable.',
+            });
+          const validation = validateServiceFormSubmission(
+            orderable.version.fields,
+            parsed.data.answers,
+          );
+          if (!validation.success)
+            throw new BadRequestException({
+              code: 'ORDER_FORM_INVALID',
+              errors: validation.errors,
+            });
+          created = await this.orders.createDraft(
+            actor,
+            {
+              partnerId: new mongoose.Types.ObjectId(actor.partnerId),
+              idempotencyKey: parsed.data.idempotencyKey,
+              requestHash,
+              serviceId: new mongoose.Types.ObjectId(parsed.data.serviceId),
+              serviceSnapshot: {
+                key: orderable.service.key,
+                name: orderable.service.name,
+                category: orderable.service.category,
+              },
+              customer: {
+                name: parsed.data.customer.name,
+                ...(parsed.data.customer.mobile ? { mobile: parsed.data.customer.mobile } : {}),
+                ...(parsed.data.customer.email ? { email: parsed.data.customer.email } : {}),
+              },
+              formSnapshot: {
+                version: orderable.version.version,
+                fields: orderable.version.fields,
+                answers: parsed.data.answers,
+              },
+              pricingRevision: orderable.pricing.revision,
+              totalPaise: null,
+              status: 'draft',
+              createdBy: new mongoose.Types.ObjectId(actor.userId),
+            },
+            session,
+          );
+          await this.orders.appendDraftCreatedEvent(actor, created, session);
+        });
+        if (!created) throw new Error('Order transaction returned no draft.');
+        return { statusCode: 201, order: serializeOrder(created) };
+      } finally {
+        await session.endSession();
+      }
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+      const replay = await this.orders.findIdempotent(actor, parsed.data.idempotencyKey);
+      if (!replay) throw error;
+      return this.replay(replay, requestHash);
+    }
+  }
+
+  async list(actor: Actor, pageValue?: string, pageSizeValue?: string) {
+    const page = pageValue === undefined ? 1 : Number(pageValue);
+    const pageSize = pageSizeValue === undefined ? 25 : Number(pageSizeValue);
+    if (
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      !Number.isSafeInteger(pageSize) ||
+      pageSize < 1 ||
+      pageSize > 100
+    )
+      throw new BadRequestException(
+        'Page must be positive and pageSize must be between 1 and 100.',
+      );
+    const result = await this.orders.listForPartner(actor, page, pageSize);
+    return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
+  }
+
+  private replay(order: OrderRecord, requestHash: string) {
+    if (order.requestHash !== requestHash)
+      throw new ConflictException({
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'This idempotency key has already been used for a different order draft.',
+      });
+    return { statusCode: 200, order: serializeOrder(order) };
+  }
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.entries(value as Record<string, unknown>)
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([key, entry]) => `${JSON.stringify(key)}:${stableJson(entry)}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+function serializeOrder(order: OrderRecord) {
+  return {
+    id: String(order._id),
+    service: order.serviceSnapshot,
+    customer: order.customer,
+    formSnapshot: order.formSnapshot,
+    pricingRevision: order.pricingRevision,
+    totalPaise: order.totalPaise,
+    status: order.status,
+    createdAt: new Date(order.createdAt).toISOString(),
+  };
+}
+
+function isDuplicateKey(error: unknown): error is { code: number } {
+  return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 11000);
+}

@@ -14,6 +14,7 @@ const partnerModels = new Set([
   'WalletAdjustmentModel',
   'LedgerEntryModel',
   'PlanIdEntitlementModel',
+  'OrderModel',
 ]);
 const queryMethod =
   /\b([\w$.]+)\.(?:find|findOne|findById|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|estimatedDocumentCount|exists|distinct|aggregate|where)\s*\(/g;
@@ -167,6 +168,21 @@ test('scope guard fixture catches both an illegal model import and an unscoped r
   assert.deepEqual(architectureViolations([entitlementFixture]), [
     `${entitlementFixture.name}: imports partner-scoped model(s) PlanIdEntitlementModel`,
     `${entitlementFixture.name}:2: PlanIdEntitlementModel.find(`,
+  ]);
+  const orderFixture = {
+    name: 'fixture.orders.service.ts',
+    source: "import { OrderModel } from '../orders/models';\nOrderModel.find({ status: 'draft' });",
+  };
+  assert.deepEqual(architectureViolations([orderFixture]), [
+    `${orderFixture.name}: imports partner-scoped model(s) OrderModel`,
+    `${orderFixture.name}:2: OrderModel.find(`,
+  ]);
+  const orderRepositoryFixture = {
+    name: 'fixture.orders.repository.ts',
+    source: "import { OrderModel } from './models';\nOrderModel.find({ status: 'draft' });",
+  };
+  assert.deepEqual(architectureViolations([orderRepositoryFixture]), [
+    `${orderRepositoryFixture.name}:2: OrderModel.find(`,
   ]);
 });
 

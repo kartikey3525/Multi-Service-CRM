@@ -144,3 +144,69 @@ serviceFormSchema.index({ serviceId: 1 }, { unique: true, name: 'form_versions_s
 export const ServiceFormModel =
   (mongoose.models.ServiceForm as mongoose.Model<ServiceFormRecord> | undefined) ??
   mongoose.model<ServiceFormRecord>('ServiceForm', serviceFormSchema);
+
+export interface ServicePricingRecord {
+  _id: Types.ObjectId;
+  serviceId: Types.ObjectId;
+  revision: number;
+  pricePaise: number;
+  gstRateBps: number;
+  taxTreatmentCode: string;
+  effectiveFrom: Date;
+  pricingApproved: boolean;
+  approvedBy: Types.ObjectId | null;
+  approvedAt: Date | null;
+  approvedFormVersion: number | null;
+  formApprovedBy: Types.ObjectId | null;
+  formApprovedAt: Date | null;
+  createdBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const servicePricingSchema = new Schema<ServicePricingRecord>(
+  {
+    serviceId: { type: Schema.Types.ObjectId, required: true },
+    revision: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    pricePaise: { type: Number, required: true, min: 0, validate: integerPaise },
+    gstRateBps: {
+      type: Number,
+      required: true,
+      min: 0,
+      max: 10_000,
+      validate: Number.isSafeInteger,
+    },
+    taxTreatmentCode: {
+      type: String,
+      required: true,
+      trim: true,
+      match: /^[A-Z][A-Z0-9_-]{1,79}$/,
+    },
+    effectiveFrom: { type: Date, required: true },
+    pricingApproved: { type: Boolean, required: true, default: false },
+    approvedBy: { type: Schema.Types.ObjectId, default: null },
+    approvedAt: { type: Date, default: null },
+    approvedFormVersion: {
+      type: Number,
+      default: null,
+      min: 1,
+      validate: (value: number | null) => value === null || Number.isSafeInteger(value),
+    },
+    formApprovedBy: { type: Schema.Types.ObjectId, default: null },
+    formApprovedAt: { type: Date, default: null },
+    createdBy: { type: Schema.Types.ObjectId, required: true },
+  },
+  { timestamps: true, collection: 'service_pricing_settings', strict: 'throw' },
+);
+servicePricingSchema.index(
+  { serviceId: 1, revision: 1 },
+  { unique: true, name: 'service_pricing_revision_unique' },
+);
+servicePricingSchema.index(
+  { serviceId: 1, pricingApproved: 1, effectiveFrom: -1, revision: -1 },
+  { name: 'service_pricing_current_approved' },
+);
+
+export const ServicePricingModel =
+  (mongoose.models.ServicePricing as mongoose.Model<ServicePricingRecord> | undefined) ??
+  mongoose.model<ServicePricingRecord>('ServicePricing', servicePricingSchema);

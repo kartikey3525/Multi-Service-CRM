@@ -3,6 +3,7 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
   Param,
   Patch,
@@ -76,6 +77,32 @@ export class AdminCatalogueController {
     return this.catalogue.updateService(request.actor, request, serviceId, body);
   }
 
+  @Get('services/:serviceId/pricing')
+  @RequirePermission(Permission.servicesRead, 'admin')
+  pricing(@Param('serviceId') serviceId: string, @Req() request: CatalogueRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.catalogue.servicePricing(request.actor, serviceId);
+  }
+
+  @Put('services/:serviceId/pricing')
+  @RequirePermission(Permission.servicesManage, 'admin')
+  savePricing(
+    @Param('serviceId') serviceId: string,
+    @Body() body: unknown,
+    @Req() request: CatalogueRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.catalogue.saveServicePricing(request.actor, request, serviceId, body);
+  }
+
+  @Post('services/:serviceId/pricing/approve')
+  @HttpCode(200)
+  @RequirePermission(Permission.settingsManage, 'admin')
+  approvePricing(@Param('serviceId') serviceId: string, @Req() request: CatalogueRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.catalogue.approveServicePricing(request.actor, request, serviceId);
+  }
+
   @Get('forms')
   @RequirePermission(Permission.servicesRead, 'admin')
   listForms(
@@ -103,5 +130,17 @@ export class AdminCatalogueController {
   ) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.catalogue.saveForm(request.actor, request, serviceId, body);
+  }
+
+  @Post('services/:serviceId/forms/:version/approve')
+  @HttpCode(200)
+  @RequirePermission(Permission.settingsManage, 'admin')
+  approveForm(
+    @Param('serviceId') serviceId: string,
+    @Param('version') version: string,
+    @Req() request: CatalogueRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.catalogue.approveFormVersion(request.actor, request, serviceId, version);
   }
 }

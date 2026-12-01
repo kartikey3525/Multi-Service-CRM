@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Money } from '@franchise-crm/shared';
-import { apiGet, apiPatch, apiPost } from '../lib/api-client';
+import { apiGet, apiPatch, apiPost, apiPut } from '../lib/api-client';
+import { isDemoMode } from '../lib/demo-mode';
 import { PageHeading } from './app-shell';
 import messages from '../messages/en.json';
 
@@ -12,8 +13,8 @@ type Service = {
   name: string;
   category: string;
   active: boolean;
-  basePricePaise: number;
-  costPaise: number;
+  basePricePaise: number | null;
+  costPaise: number | null;
   gstRateBps: number;
   requiredDocuments: string[];
   turnaroundHours: number;
@@ -50,6 +51,16 @@ export function AdminServices() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pricingService, setPricingService] = useState<Service | null>(null);
+  const [pricingBusy, setPricingBusy] = useState(false);
+  const [pricingApproved, setPricingApproved] = useState(false);
+  const [pricingRevision, setPricingRevision] = useState(0);
+  const [pricingForm, setPricingForm] = useState({
+    priceRupees: '',
+    gstRateBps: '0',
+    taxTreatmentCode: '',
+    effectiveFrom: new Date().toISOString().slice(0, 10),
+  });
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -69,14 +80,92 @@ export function AdminServices() {
       key: service.key,
       name: service.name,
       category: service.category,
-      basePrice: asRupees(service.basePricePaise),
-      cost: asRupees(service.costPaise),
+      basePrice: service.basePricePaise === null ? '' : asRupees(service.basePricePaise),
+      cost: service.costPaise === null ? '' : asRupees(service.costPaise),
       gst: String(service.gstRateBps),
       documents: service.requiredDocuments.join(', '),
       turnaround: String(service.turnaroundHours),
     });
     setError('');
     setNotice('');
+  }
+  async function openPricing(service: Service) {
+    setPricingService(service);
+    setPricingBusy(true);
+    setError('');
+    try {
+      const current = await apiGet<{
+        pricingApproved: boolean;
+        revision: number;
+        pricePaise?: number;
+        gstRateBps?: number;
+        taxTreatmentCode?: string;
+        effectiveFrom?: string;
+      }>(`/v1/admin/services/${service._id}/pricing`);
+      setPricingApproved(current.pricingApproved);
+      setPricingRevision(current.revision);
+      setPricingForm({
+        priceRupees: current.pricePaise === undefined ? '' : asRupees(current.pricePaise),
+        gstRateBps: String(current.gstRateBps ?? 0),
+        taxTreatmentCode: current.taxTreatmentCode ?? '',
+        effectiveFrom: current.effectiveFrom?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.error);
+    } finally {
+      setPricingBusy(false);
+    }
+  }
+  async function savePricing(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pricingService) return;
+    setPricingBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const pricePaise = Money.fromRupeesString(pricingForm.priceRupees).paise;
+      const gstRateBps = Number(pricingForm.gstRateBps);
+      if (
+        pricePaise < 0 ||
+        !Number.isSafeInteger(gstRateBps) ||
+        gstRateBps < 0 ||
+        gstRateBps > 10000
+      )
+        throw new Error(copy.pricingInvalid);
+      const pricing = await apiPut<{ pricingApproved: boolean; revision: number }>(
+        `/v1/admin/services/${pricingService._id}/pricing`,
+        {
+          pricePaise,
+          gstRateBps,
+          taxTreatmentCode: pricingForm.taxTreatmentCode,
+          effectiveFrom: `${pricingForm.effectiveFrom}T00:00:00.000Z`,
+        },
+      );
+      setPricingApproved(pricing.pricingApproved);
+      setPricingRevision(pricing.revision);
+      setNotice(copy.pricingSaved);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.error);
+    } finally {
+      setPricingBusy(false);
+    }
+  }
+  async function approvePricing() {
+    if (!pricingService) return;
+    setPricingBusy(true);
+    setError('');
+    try {
+      const result = await apiPost<{ pricingApproved: boolean; revision: number }>(
+        `/v1/admin/services/${pricingService._id}/pricing/approve`,
+      );
+      setPricingApproved(result.pricingApproved);
+      setPricingRevision(result.revision);
+      setNotice(copy.pricingApprovedNotice);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.error);
+    } finally {
+      setPricingBusy(false);
+    }
   }
   function cancel() {
     setEditing('');
@@ -89,12 +178,12 @@ export function AdminServices() {
     setError('');
     setNotice('');
     try {
-      const basePricePaise = Money.fromRupeesString(form.basePrice).paise;
-      const costPaise = Money.fromRupeesString(form.cost).paise;
+      const basePricePaise = form.basePrice ? Money.fromRupeesString(form.basePrice).paise : null;
+      const costPaise = form.cost ? Money.fromRupeesString(form.cost).paise : null;
       const gstRateBps = Number(form.gst);
       const turnaroundHours = Number(form.turnaround);
       if (
-        costPaise > basePricePaise ||
+        (costPaise !== null && (basePricePaise === null || costPaise > basePricePaise)) ||
         !Number.isInteger(gstRateBps) ||
         !Number.isInteger(turnaroundHours)
       )
@@ -161,6 +250,7 @@ export function AdminServices() {
       ) : null}
       <section className="workspace-panel">
         <h2>{editing ? copy.save : copy.create}</h2>
+        <p className="muted">{copy.storedMetadataNote}</p>
         <form className="a6-form-grid" onSubmit={(event) => void save(event)}>
           <label>
             {copy.name}
@@ -194,7 +284,6 @@ export function AdminServices() {
           <label>
             {copy.basePrice}
             <input
-              required
               inputMode="decimal"
               type="number"
               min="0"
@@ -206,7 +295,6 @@ export function AdminServices() {
           <label>
             {copy.cost}
             <input
-              required
               inputMode="decimal"
               type="number"
               min="0"
@@ -269,7 +357,7 @@ export function AdminServices() {
                 <tr>
                   <th>{copy.name}</th>
                   <th>{copy.category}</th>
-                  <th>{copy.partnerPriceColumn}</th>
+                  <th>{copy.legacyPriceColumn}</th>
                   <th>{copy.costColumn}</th>
                   <th>{copy.gstColumn}</th>
                   <th>{copy.documentsColumn}</th>
@@ -286,8 +374,16 @@ export function AdminServices() {
                       <small>{service.key}</small>
                     </td>
                     <td>{service.category}</td>
-                    <td>₹{asRupees(service.basePricePaise)}</td>
-                    <td>₹{asRupees(service.costPaise)}</td>
+                    <td>
+                      {service.basePricePaise === null
+                        ? copy.unpriced
+                        : `₹${asRupees(service.basePricePaise)}`}
+                    </td>
+                    <td>
+                      {service.costPaise === null
+                        ? copy.unpriced
+                        : `₹${asRupees(service.costPaise)}`}
+                    </td>
                     <td>{service.gstRateBps} bps</td>
                     <td>{service.requiredDocuments.join(', ') || copy.none}</td>
                     <td>
@@ -308,6 +404,14 @@ export function AdminServices() {
                       >
                         {service.active ? copy.deactivate : copy.activate}
                       </button>
+                      {!isDemoMode() ? (
+                        <button
+                          className="button button-secondary"
+                          onClick={() => void openPricing(service)}
+                        >
+                          {copy.pricingAction}
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}
@@ -318,6 +422,94 @@ export function AdminServices() {
           <p className="empty-state">{copy.empty}</p>
         )}
       </section>
+      {pricingService && !isDemoMode() ? (
+        <section className="workspace-panel" aria-labelledby="service-pricing-title">
+          <h2 id="service-pricing-title">
+            {copy.pricingTitle}: {pricingService.name}
+          </h2>
+          <p className="muted">{copy.pricingDescription}</p>
+          {pricingBusy ? <p role="status">{copy.pricingLoading}</p> : null}
+          <p className="status-badge">
+            {pricingApproved ? copy.pricingApprovedStatus : copy.pricingPendingStatus} · revision{' '}
+            {pricingRevision}
+          </p>
+          <form className="a6-form-grid" onSubmit={(event) => void savePricing(event)}>
+            <label>
+              {copy.pricingAmount}
+              <input
+                required
+                inputMode="decimal"
+                type="number"
+                min="0"
+                step="0.01"
+                value={pricingForm.priceRupees}
+                onChange={(event) =>
+                  setPricingForm((current) => ({ ...current, priceRupees: event.target.value }))
+                }
+              />
+            </label>
+            <label>
+              {copy.pricingGst}
+              <input
+                required
+                type="number"
+                min="0"
+                max="10000"
+                step="1"
+                value={pricingForm.gstRateBps}
+                onChange={(event) =>
+                  setPricingForm((current) => ({ ...current, gstRateBps: event.target.value }))
+                }
+              />
+            </label>
+            <label>
+              {copy.taxTreatment}
+              <input
+                required
+                pattern="[A-Z][A-Z0-9_-]{1,79}"
+                value={pricingForm.taxTreatmentCode}
+                onChange={(event) =>
+                  setPricingForm((current) => ({
+                    ...current,
+                    taxTreatmentCode: event.target.value.toUpperCase(),
+                  }))
+                }
+              />
+            </label>
+            <label>
+              {copy.effectiveFrom}
+              <input
+                required
+                type="date"
+                value={pricingForm.effectiveFrom}
+                onChange={(event) =>
+                  setPricingForm((current) => ({ ...current, effectiveFrom: event.target.value }))
+                }
+              />
+            </label>
+            <div className="a6-form-actions">
+              <button className="button" disabled={pricingBusy}>
+                {copy.savePricing}
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                disabled={pricingBusy || pricingApproved || pricingRevision === 0}
+                onClick={() => void approvePricing()}
+              >
+                {copy.approvePricing}
+              </button>
+              <button
+                className="button button-secondary"
+                type="button"
+                onClick={() => setPricingService(null)}
+              >
+                {copy.cancel}
+              </button>
+            </div>
+          </form>
+        </section>
+      ) : null}
     </main>
   );
 }

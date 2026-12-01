@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { DashboardMetrics, DashboardSection, MetricCard } from './dashboard-primitives';
 import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
@@ -123,6 +123,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   }>();
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [search, setSearch] = useState('');
+  const draftKeys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async () => {
     setError('');
@@ -227,16 +228,42 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setError('');
     setNotice('');
     try {
-      const result = await apiPost<{ order: OrderRecord; trackingToken: string }>('/v1/orders', {
-        serviceId: service._id,
-        customerName,
-        formVersion,
-        formData,
-        amountPaise: service.basePricePaise,
-      });
-      setNotice(
-        `Order ${result.order.orderNumber} placed. Customer tracking token: ${result.trackingToken}`,
-      );
+      if (isDemoMode()) {
+        const result = await apiPost<{ order: OrderRecord; trackingToken: string }>('/v1/orders', {
+          serviceId: service._id,
+          customerName,
+          formVersion,
+          formData,
+          amountPaise: service.basePricePaise,
+        });
+        setNotice(
+          `Order ${result.order.orderNumber} placed. Customer tracking token: ${result.trackingToken}`,
+        );
+      } else {
+        const email = formData.customer_email ?? formData.email;
+        const mobile = formData.customer_mobile ?? formData.mobile;
+        const keySeed = JSON.stringify({
+          serviceId: service._id,
+          customerName,
+          formVersion,
+          formData,
+        });
+        const idempotencyKey = draftKeys.current.get(keySeed) ?? crypto.randomUUID();
+        draftKeys.current.set(keySeed, idempotencyKey);
+        const result = await apiPost<{ id: string }>('/v1/partner/orders/drafts', {
+          idempotencyKey,
+          serviceId: service._id,
+          formVersion,
+          customer: {
+            name: customerName,
+            ...(typeof email === 'string' && email ? { email } : {}),
+            ...(typeof mobile === 'string' && mobile ? { mobile } : {}),
+          },
+          answers: formData,
+        });
+        draftKeys.current.delete(keySeed);
+        setNotice(messages.partner.orders.draftSaved.replace('{id}', result.id));
+      }
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not place order.');
@@ -650,7 +677,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   <PartnerServiceOrderForm
                     service={service}
                     busy={busy}
-                    disabled={!wallet || wallet.balancePaise < service.basePricePaise}
+                    disabled={
+                      isDemoMode() && (!wallet || wallet.balancePaise < service.basePricePaise)
+                    }
                     onOrder={createOrder}
                   />
                 </article>

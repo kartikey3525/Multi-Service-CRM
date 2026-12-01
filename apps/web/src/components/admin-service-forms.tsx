@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { apiGet, apiPut } from '../lib/api-client';
+import { apiGet, apiPost, apiPut } from '../lib/api-client';
 import { PageHeading } from './app-shell';
 import messages from '../messages/en.json';
+import { isDemoMode } from '../lib/demo-mode';
 
 type FieldType =
   'text' | 'textarea' | 'number' | 'email' | 'phone' | 'date' | 'select' | 'checkbox';
@@ -39,6 +40,8 @@ export function AdminServiceForms() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [pricingApproved, setPricingApproved] = useState(false);
+  const [approvedFormVersion, setApprovedFormVersion] = useState<number | null>(null);
   const refresh = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -60,12 +63,21 @@ export function AdminServiceForms() {
     setLoading(true);
     setError('');
     setNotice('');
-    apiGet<{ form: { version: number; fields: Field[] }; versionCount: number }>(
-      `/v1/admin/forms/${serviceId}`,
-    )
-      .then(({ form }) => {
+    const formRequest = apiGet<{
+      form: { version: number; fields: Field[] };
+      versionCount: number;
+    }>(`/v1/admin/forms/${serviceId}`);
+    const pricingRequest = isDemoMode()
+      ? Promise.resolve(null)
+      : apiGet<{ pricingApproved: boolean; approvedFormVersion: number | null }>(
+          `/v1/admin/services/${serviceId}/pricing`,
+        );
+    Promise.all([formRequest, pricingRequest])
+      .then(([{ form }, pricing]) => {
         setFields(form.fields);
         setVersion(form.version);
+        setPricingApproved(pricing?.pricingApproved ?? false);
+        setApprovedFormVersion(pricing?.approvedFormVersion ?? null);
       })
       .catch(() => setError(copy.error))
       .finally(() => setLoading(false));
@@ -87,6 +99,23 @@ export function AdminServiceForms() {
       });
       setVersion(result.version);
       setNotice(copy.saved.replace('{version}', String(result.version)));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : copy.error);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function approveCurrentVersion() {
+    if (!selected || !version) return;
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const result = await apiPost<{ approvedFormVersion: number }>(
+        `/v1/admin/services/${selected.serviceId}/forms/${version}/approve`,
+      );
+      setApprovedFormVersion(result.approvedFormVersion);
+      setNotice(copy.versionApproved.replace('{version}', String(result.approvedFormVersion)));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.error);
     } finally {
@@ -136,6 +165,24 @@ export function AdminServiceForms() {
               <p className="form-version">
                 {selected.serviceName} · version {version}
               </p>
+            ) : null}
+            {!isDemoMode() ? (
+              <section className="card" aria-label={copy.approvalDescription}>
+                <p>{copy.approvalDescription}</p>
+                <p role="status">
+                  {pricingApproved && approvedFormVersion === version && version > 0
+                    ? copy.versionApproved.replace('{version}', String(version))
+                    : copy.versionPending}
+                </p>
+                <button
+                  className="button button-secondary"
+                  type="button"
+                  disabled={busy || !pricingApproved || !version || approvedFormVersion === version}
+                  onClick={() => void approveCurrentVersion()}
+                >
+                  {copy.approveVersion}
+                </button>
+              </section>
             ) : null}
             <div className="a6-fields">
               {fields.map((field, index) => (

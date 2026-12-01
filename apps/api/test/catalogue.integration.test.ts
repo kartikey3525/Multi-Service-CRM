@@ -14,6 +14,12 @@ const require = createRequire(__filename);
 const migration = require('../migrations/202612010023-service-catalogue.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
+const pricingMigration = require('../migrations/202612010024-service-pricing-approval.js') as {
+  up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
+};
+const orderMigration = require('../migrations/202612010025-order-drafts.js') as {
+  up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
+};
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -37,7 +43,8 @@ test(
       { SessionService },
       { PartnersRepository },
       { AuditModel, RoleModel, UserModel },
-      { CatalogueServiceModel, ServiceCategoryModel, ServiceFormModel },
+      { CatalogueServiceModel, ServiceCategoryModel, ServiceFormModel, ServicePricingModel },
+      { OrderModel, OrderEventModel },
       { PartnerModel, PartnerUserModel },
     ] = await Promise.all([
       import('../src/modules/catalogue/catalogue.controller'),
@@ -49,6 +56,7 @@ test(
       import('../src/modules/partners/partners.repository'),
       import('../src/modules/identity/models'),
       import('../src/modules/catalogue/models'),
+      import('../src/modules/orders/models'),
       import('../src/modules/partners/models'),
     ]);
     const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
@@ -58,6 +66,8 @@ test(
       const db = mongoose.connection.db;
       if (!db) throw new Error('Test MongoDB connection has no database handle.');
       await migration.up(db);
+      await pricingMigration.up(db);
+      await orderMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -65,6 +75,9 @@ test(
         CatalogueServiceModel.init(),
         ServiceCategoryModel.init(),
         ServiceFormModel.init(),
+        ServicePricingModel.init(),
+        OrderModel.init(),
+        OrderEventModel.init(),
         PartnerModel.init(),
         PartnerUserModel.init(),
       ]);
@@ -86,7 +99,14 @@ test(
         key: `catalogue-partner-${randomUUID()}`,
         name: 'Partner service reader',
         kind: 'partner',
-        permissions: ['services.read'],
+        permissions: ['services.read', 'orders.create', 'orders.read'],
+        system: false,
+      });
+      const pricingRole = await RoleModel.create({
+        key: `catalogue-pricing-approver-${randomUUID()}`,
+        name: 'Catalogue pricing approver',
+        kind: 'admin',
+        permissions: ['services.read', 'services.manage', 'settings.manage'],
         system: false,
       });
       const manager = await UserModel.create({
@@ -119,6 +139,16 @@ test(
         totpEnabled: true,
         failedLogins: 0,
       });
+      const pricingApprover = await UserModel.create({
+        email: `pricing-approver-${randomUUID()}@example.test`,
+        name: 'Pricing Approver',
+        passwordHash: 'unused',
+        kind: 'admin',
+        status: 'active',
+        roleIds: [pricingRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
       const partner = await PartnerModel.create({
         code: `CAT-${randomUUID().slice(0, 8)}`,
         path: [],
@@ -136,6 +166,33 @@ test(
       });
       partner.path = [partner._id];
       await partner.save();
+      const secondPartnerUser = await UserModel.create({
+        email: `partner-two-${randomUUID()}@example.test`,
+        name: 'Second Partner User',
+        passwordHash: 'unused',
+        kind: 'partner',
+        status: 'active',
+        roleIds: [partnerRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
+      const secondPartner = await PartnerModel.create({
+        code: `CAT-${randomUUID().slice(0, 8)}`,
+        path: [],
+        tier: 'retailer',
+        status: 'active',
+        applicationId: new mongoose.Types.ObjectId(),
+        ownerUserId: secondPartnerUser._id,
+        businessName: 'Second Catalogue Test Partner',
+        legalType: 'LLP',
+        mobile: '9876543211',
+        email: secondPartnerUser.email,
+        city: 'Pune',
+        state: 'Maharashtra',
+        pin: '411002',
+      });
+      secondPartner.path = [secondPartner._id];
+      await secondPartner.save();
       await PartnerUserModel.create({
         partnerId: partner._id,
         userId: partnerUser._id,
@@ -143,16 +200,38 @@ test(
         staffPermissions: [],
         status: 'active',
       });
+      await PartnerUserModel.create({
+        partnerId: secondPartner._id,
+        userId: secondPartnerUser._id,
+        role: 'owner',
+        staffPermissions: [],
+        status: 'active',
+      });
       sessions.set('catalogue-manager', { userId: String(manager._id), kind: 'admin' });
       sessions.set('catalogue-reader', { userId: String(reader._id), kind: 'admin' });
       sessions.set('catalogue-partner', { userId: String(partnerUser._id), kind: 'partner' });
+      sessions.set('catalogue-partner-two', {
+        userId: String(secondPartnerUser._id),
+        kind: 'partner',
+      });
+      sessions.set('catalogue-pricing-approver', {
+        userId: String(pricingApprover._id),
+        kind: 'admin',
+      });
 
       class CatalogueTestModule {}
+      const [{ OrdersController }, { OrdersRepository }, { OrdersService }] = await Promise.all([
+        import('../src/modules/orders/orders.controller'),
+        import('../src/modules/orders/orders.repository'),
+        import('../src/modules/orders/orders.service'),
+      ]);
       Module({
-        controllers: [CatalogueController, AdminCatalogueController],
+        controllers: [CatalogueController, AdminCatalogueController, OrdersController],
         providers: [
           CatalogueRepository,
           CatalogueService,
+          OrdersRepository,
+          OrdersService,
           AuditService,
           PermissionGuard,
           PartnersRepository,
@@ -189,8 +268,8 @@ test(
         .set('x-test-session', 'catalogue-manager')
         .send({
           key: 'tax_filing',
-          name: 'Tax filing support',
-          category: 'Tax and compliance',
+          name: 'SYNTHETIC-Tax filing support',
+          category: 'SYNTHETIC-Tax and compliance',
           description: 'Prepare a filing packet.',
           basePricePaise: 125000,
           costPaise: 80000,
@@ -202,9 +281,98 @@ test(
         .expect(201);
       const serviceId = created.body.service._id as string;
       assert.equal(created.body.service.basePricePaise, 125000);
-      assert.equal(
-        'costPaise' in (await request(http).get('/api/v1/services').expect(200)).body.items[0],
-        false,
+      await t.test(
+        'service prices and published forms remain hidden until approved settings exist',
+        async () => {
+          const publicBeforeApproval = await request(http).get('/api/v1/services').expect(200);
+          assert.equal(
+            publicBeforeApproval.body.items.some(
+              (service: { _id: string }) => service._id === serviceId,
+            ),
+            false,
+          );
+          await request(http)
+            .get(`/api/v1/admin/services/${serviceId}/pricing`)
+            .set('x-test-session', 'catalogue-manager')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(body.pricingApproved, false);
+              assert.equal(body.approvedBy, null);
+            });
+          await request(http)
+            .put(`/api/v1/admin/services/${serviceId}/pricing`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({
+              pricePaise: 125000,
+              gstRateBps: 1800,
+              taxTreatmentCode: 'SYNTHETIC_STANDARD',
+              effectiveFrom: '2026-01-01T00:00:00.000Z',
+            })
+            .expect(200)
+            .expect(({ body }) => assert.equal(body.pricingApproved, false));
+          await request(http)
+            .put(`/api/v1/admin/forms/${serviceId}`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({
+              expectedVersion: 0,
+              fields: [
+                { key: 'customer_name', label: 'Customer name', type: 'text', required: true },
+              ],
+            })
+            .expect(200);
+          await request(http)
+            .get(`/api/v1/services/${serviceId}/form`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(404);
+          const unapprovedOrderCount = await OrderModel.countDocuments({});
+          const blockedOrder = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({
+              idempotencyKey: `unapproved-${randomUUID()}`,
+              serviceId,
+              formVersion: 1,
+              customer: { name: 'SYNTHETIC-Customer', mobile: '9876543212' },
+              answers: { customer_name: 'SYNTHETIC-Customer' },
+            })
+            .expect(409);
+          assert.equal(blockedOrder.body.code, 'SERVICE_NOT_ORDERABLE');
+          assert.equal(await OrderModel.countDocuments({}), unapprovedOrderCount);
+          await request(http)
+            .post(`/api/v1/admin/services/${serviceId}/forms/1/approve`)
+            .set('x-test-session', 'catalogue-pricing-approver')
+            .expect(409);
+          await request(http)
+            .post(`/api/v1/admin/services/${serviceId}/pricing/approve`)
+            .set('x-test-session', 'catalogue-manager')
+            .expect(403);
+          await request(http)
+            .post(`/api/v1/admin/services/${serviceId}/pricing/approve`)
+            .set('x-test-session', 'catalogue-pricing-approver')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(body.pricingApproved, true);
+              assert.ok(body.approvedBy);
+              assert.ok(body.approvedAt);
+            });
+          const publicAfterApproval = await request(http).get('/api/v1/services').expect(200);
+          const visible = publicAfterApproval.body.items.find(
+            (service: { _id: string }) => service._id === serviceId,
+          );
+          assert.ok(visible);
+          assert.equal(visible.basePricePaise, 125000);
+          assert.equal('costPaise' in visible, false);
+          assert.ok(
+            await AuditModel.exists({
+              action: 'catalogue.service_pricing_approved',
+              entityId: serviceId,
+            }),
+          );
+          await request(http)
+            .get(`/api/v1/services/${serviceId}/form`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(404);
+        },
       );
       const invalid = await request(http)
         .post('/api/v1/admin/services')
@@ -220,14 +388,18 @@ test(
       assert.ok(invalid.body.message);
 
       await request(http)
-        .put(`/api/v1/admin/forms/${serviceId}`)
+        .get(`/api/v1/admin/forms/${serviceId}`)
         .set('x-test-session', 'catalogue-manager')
-        .send({
-          expectedVersion: 0,
-          fields: [{ key: 'customer_name', label: 'Customer name', type: 'text', required: true }],
-        })
         .expect(200)
-        .expect(({ body }) => assert.equal(body.version, 1));
+        .expect(({ body }) => assert.equal(body.form.version, 1));
+      await request(http)
+        .post(`/api/v1/admin/services/${serviceId}/forms/1/approve`)
+        .set('x-test-session', 'catalogue-pricing-approver')
+        .expect(200)
+        .expect(({ body }) => {
+          assert.equal(body.approvedFormVersion, 1);
+          assert.ok(body.formApprovedAt);
+        });
       await request(http)
         .put(`/api/v1/admin/forms/${serviceId}`)
         .set('x-test-session', 'catalogue-manager')
@@ -246,6 +418,131 @@ test(
         .set('x-test-session', 'catalogue-partner')
         .expect(200)
         .expect(({ body }) => assert.equal(body.serviceId, serviceId));
+      await t.test(
+        'partner draft orders snapshot the approved form and scope idempotent reads',
+        async () => {
+          const draftBody = {
+            idempotencyKey: `catalogue-order-${randomUUID()}`,
+            serviceId,
+            formVersion: 1,
+            customer: {
+              name: 'SYNTHETIC-Customer',
+              email: 'customer@example.test',
+              mobile: '9876543212',
+            },
+            answers: { customer_name: 'SYNTHETIC-Customer' },
+          };
+          const createdDraft = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send(draftBody)
+            .expect(201);
+          assert.equal(createdDraft.body.status, 'draft');
+          assert.equal(createdDraft.body.totalPaise, null);
+          assert.equal(createdDraft.body.formSnapshot.version, 1);
+          assert.equal(await OrderEventModel.countDocuments({ orderId: createdDraft.body.id }), 1);
+          const replay = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send(draftBody)
+            .expect(200);
+          assert.equal(replay.body.id, createdDraft.body.id);
+          assert.equal(await OrderEventModel.countDocuments({ orderId: createdDraft.body.id }), 1);
+          const concurrentBody = { ...draftBody, idempotencyKey: `parallel-${randomUUID()}` };
+          const [parallelFirst, parallelSecond] = await Promise.all([
+            request(http)
+              .post('/api/v1/partner/orders/drafts')
+              .set('x-test-session', 'catalogue-partner')
+              .send(concurrentBody),
+            request(http)
+              .post('/api/v1/partner/orders/drafts')
+              .set('x-test-session', 'catalogue-partner')
+              .send(concurrentBody),
+          ]);
+          assert.ok([200, 201].includes(parallelFirst.status));
+          assert.ok([200, 201].includes(parallelSecond.status));
+          assert.equal(parallelFirst.body.id, parallelSecond.body.id);
+          assert.equal(await OrderEventModel.countDocuments({ orderId: parallelFirst.body.id }), 1);
+          const mismatchedReplay = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({ ...draftBody, answers: { customer_name: 'Different' } })
+            .expect(409);
+          assert.equal(mismatchedReplay.body.code, 'IDEMPOTENCY_KEY_REUSED');
+          await request(http)
+            .get('/api/v1/partner/orders')
+            .set('x-test-session', 'catalogue-partner')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.ok(
+                body.items.some((item: { id: string }) => item.id === createdDraft.body.id),
+              );
+            });
+          await request(http)
+            .get('/api/v1/partner/orders')
+            .set('x-test-session', 'catalogue-partner-two')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(
+                body.items.some((item: { id: string }) => item.id === createdDraft.body.id),
+                false,
+              );
+            });
+          await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-manager')
+            .send(draftBody)
+            .expect(403);
+          await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({ ...draftBody, idempotencyKey: `invalid-${randomUUID()}`, answers: {} })
+            .expect(400);
+          const countBeforeUnknownAnswer = await OrderModel.countDocuments({});
+          await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({
+              ...draftBody,
+              idempotencyKey: `unknown-${randomUUID()}`,
+              answers: {
+                customer_name: 'SYNTHETIC-Customer',
+                private_note: 'not in approved form',
+              },
+            })
+            .expect(400);
+          assert.equal(await OrderModel.countDocuments({}), countBeforeUnknownAnswer);
+          const rollbackKey = `rollback-${randomUUID()}`;
+          const rollbackBody = { ...draftBody, idempotencyKey: rollbackKey };
+          const eventsBeforeRollback = await OrderEventModel.countDocuments({});
+          const originalEventCreate = OrderEventModel.create;
+          try {
+            OrderEventModel.create = (async () => {
+              throw new Error('Synthetic order event insert failure.');
+            }) as typeof OrderEventModel.create;
+            await request(http)
+              .post('/api/v1/partner/orders/drafts')
+              .set('x-test-session', 'catalogue-partner')
+              .send(rollbackBody)
+              .expect(500);
+          } finally {
+            OrderEventModel.create = originalEventCreate;
+          }
+          assert.equal(await OrderModel.countDocuments({ idempotencyKey: rollbackKey }), 0);
+          assert.equal(await OrderEventModel.countDocuments({}), eventsBeforeRollback);
+          const rollbackRetry = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send(rollbackBody)
+            .expect(201);
+          assert.equal(await OrderModel.countDocuments({ idempotencyKey: rollbackKey }), 1);
+          assert.equal(await OrderEventModel.countDocuments({ orderId: rollbackRetry.body.id }), 1);
+          await request(http)
+            .get('/api/v1/partner/orders')
+            .set('x-test-session', 'catalogue-manager')
+            .expect(403);
+        },
+      );
       await request(http)
         .get('/api/v1/admin/forms')
         .set('x-test-session', 'catalogue-partner')
@@ -310,6 +607,23 @@ test(
               active: true,
             },
           ]);
+          await ServicePricingModel.create(
+            records.slice(0, 2).map((service, index) => ({
+              serviceId: service._id,
+              revision: 1,
+              pricePaise: index === 0 ? 200 : 100,
+              gstRateBps: 0,
+              taxTreatmentCode: 'SYNTHETIC_TEST',
+              effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+              pricingApproved: true,
+              approvedBy: pricingApprover._id,
+              approvedAt: new Date(),
+              approvedFormVersion: null,
+              formApprovedBy: null,
+              formApprovedAt: null,
+              createdBy: manager._id,
+            })),
+          );
           const fullPage = await request(http)
             .get('/api/v1/services?page=1&pageSize=100')
             .expect(200);

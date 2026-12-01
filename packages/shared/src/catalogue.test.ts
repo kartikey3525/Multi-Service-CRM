@@ -3,6 +3,8 @@ import test from 'node:test';
 import {
   ServiceCategoryInputSchema,
   ServiceFormFieldSchema,
+  ServicePricingDraftSchema,
+  OrderDraftInputSchema,
   ServiceManagementInputSchema,
   type ServiceFormField,
   validateServiceFormSubmission,
@@ -51,6 +53,46 @@ test('service management accepts an unpriced draft but blocks invalid integer-pa
   );
 });
 
+test('pricing approvals and partner draft orders validate paise, opaque tax codes and idempotency keys', () => {
+  const pricing = {
+    pricePaise: 0,
+    gstRateBps: 0,
+    taxTreatmentCode: 'SYNTHETIC_UNSET',
+    effectiveFrom: '2026-12-01T00:00:00.000Z',
+  };
+  assert.equal(ServicePricingDraftSchema.safeParse(pricing).success, true);
+  assert.equal(ServicePricingDraftSchema.safeParse({ ...pricing, pricePaise: 1.5 }).success, false);
+  assert.equal(
+    ServicePricingDraftSchema.safeParse({ ...pricing, gstRateBps: 10001 }).success,
+    false,
+  );
+  assert.equal(
+    ServicePricingDraftSchema.safeParse({ ...pricing, taxTreatmentCode: 'gst-law' }).success,
+    false,
+  );
+
+  const draft = {
+    idempotencyKey: 'SYNTHETIC-order-001',
+    serviceId: '507f1f77bcf86cd799439012',
+    formVersion: 1,
+    customer: { name: 'SYNTHETIC-Customer', email: 'customer@example.test', mobile: '9876543212' },
+    answers: { name: 'SYNTHETIC-Customer' },
+  };
+  assert.equal(OrderDraftInputSchema.safeParse(draft).success, true);
+  assert.equal(
+    OrderDraftInputSchema.safeParse({ ...draft, idempotencyKey: 'short' }).success,
+    false,
+  );
+  assert.equal(
+    OrderDraftInputSchema.safeParse({ ...draft, serviceId: 'not-an-id' }).success,
+    false,
+  );
+  assert.equal(
+    OrderDraftInputSchema.safeParse({ ...draft, answers: { 'bad key': 'value' } }).success,
+    false,
+  );
+});
+
 test('service form fields allow supported types and require select options', () => {
   const field = {
     key: 'business_name',
@@ -92,6 +134,14 @@ test('published form submissions enforce required, type, and select-option rules
       business_name: 'Valid',
       entity_type: 'LLP',
       employee_count: 'NaN',
+    }).success,
+    false,
+  );
+  assert.equal(
+    validateServiceFormSubmission(fields, {
+      business_name: 'Valid',
+      entity_type: 'LLP',
+      private_note: 'not in the approved form',
     }).success,
     false,
   );

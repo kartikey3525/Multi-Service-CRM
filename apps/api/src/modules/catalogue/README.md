@@ -9,18 +9,22 @@ Service categories, services, documents, and versioned forms.
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,
   integer-paise catalogue reads with bounded `page`/`pageSize` pagination.
 - `GET /v1/services/:serviceId/form` requires a partner with `services.read`;
-  inactive or unpriced services and services without a published form are hidden.
+  inactive or unpriced services and services without an approved form are hidden.
 - `GET/POST/PATCH /v1/admin/services` requires an administrator with
   `services.manage`. `GET /v1/admin/forms` and `GET /v1/admin/forms/:serviceId`
   require `services.read`; `PUT /v1/admin/forms/:serviceId` requires
   `services.manage` and an `expectedVersion` for optimistic concurrency.
+- `GET/PUT /v1/admin/services/:serviceId/pricing` requires `services.read` /
+  `services.manage`; `POST .../pricing/approve` and `POST
+/v1/admin/services/:serviceId/forms/:version/approve` require
+  `settings.manage`.
 
 Controller -> `CatalogueService` -> `CatalogueRepository` is the only route to
 the three global configuration collections: `service_categories`, `services`,
 and `form_versions`. They are platform catalogue configuration, not partner-
 owned records, so `scopeToActor` does not apply; management methods enforce the
-admin kind and permission again in the repository. No partner or order data is
-stored in these collections.
+admin kind and permission again in the repository. Partner-owned order data is
+stored only through the OrdersRepository.
 
 ## Invariants
 
@@ -32,13 +36,23 @@ stored in these collections.
 - An active service may remain unpriced in admin configuration; it is excluded
   from public/orderable catalogue and partner form reads until finance configures
   a price. Demo/test amounts are illustrative, not approved live bands.
+- `service_pricing_settings` keeps revisioned integer-paise amount, basis-point
+  rate, opaque tax-treatment code, effective-from timestamp, and approval
+  metadata. New revisions default to unapproved; public/orderable reads require
+  an approved, effective record. No tax calculation is implied by the metadata.
+- Draft form versions may be saved on an unpriced service. Only a settings
+  manager may approve an exact immutable version, and only after an effective
+  pricing revision is approved.
 - Each form save appends an immutable version in a Mongo transaction, audits the
   version change, and rejects stale `expectedVersion` values with 409.
 - Forms accept only bounded, non-executable field definitions. The partner
-  renderer validates required/type/select values before submitting the selected
-  form version and values with the order request.
-- Service and form changes are audited. No payment, tax calculation, order
-  persistence, or plan-ID issuance is added here.
+  renderer and API validate required/type/select values and reject unknown keys
+  against the exact approved form version.
+- Service, pricing, and form-approval changes are audited. With no approved
+  settings record, public reads hide the service and draft-order creation
+  returns `SERVICE_NOT_ORDERABLE` without writing.
+- No production price or tax policy is seeded. No payment, invoice, tax
+  calculation, or plan-ID issuance is implemented here.
 
 ## Tests that protect this module
 
@@ -57,6 +71,10 @@ stored in these collections.
   creation through service management, and unauthorized-write denial.
   An unpriced-service integration case verifies that admins retain the null-price
   configuration while public catalogue and partner form reads keep it hidden.
+- M5-05 integration covers default-closed pricing and form approval, permissioned
+  approval/audit, transactional partner order snapshots and immutable events,
+  idempotent replay/conflict, validation no-write behavior, 403/cross-partner
+  isolation, and rollback after a synthetic event insert failure.
 - `packages/shared/src/catalogue.test.ts`: category/service/form contracts and
   dynamic submission validation.
 - The web mock adapter tests exercise permissions, version conflicts, and the
@@ -102,3 +120,16 @@ The existing repository filters and ordering implement the expected behavior.
 The integration test was not run against Mongo in this environment because
 Docker access was denied and `MONGODB_TEST_URI` was unavailable; see
 `docs/STATUS.md`.
+
+## M5-05 default-closed service pricing and partner draft orders
+
+Pricing and form publication use approved settings rather than invented live
+values. New service pricing revisions stay unapproved until a settings manager
+approves integer-paise values and opaque tax metadata. Partner order drafts
+snapshot an effective approved service/form version, remain unpriced
+(`totalPaise: null`), and append an immutable event in the same transaction.
+The catalogue is global configuration; order reads and idempotency checks use
+`scopeToActor` in the OrdersRepository. No payment, wallet hold, tax calculation,
+invoice, or customer record creation occurs in this slice. See
+`docs/QUESTIONS.md` item 47 and `docs/STATUS.md` for the delegated design and
+fresh local verification.

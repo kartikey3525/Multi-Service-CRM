@@ -7,14 +7,13 @@ import {
   CatalogueServiceModel,
   ServiceCategoryModel,
   ServiceFormModel,
+  ServicePricingModel,
   type CatalogueServiceRecord,
   type ServiceCategoryRecord,
   type ServiceFormRecord,
   type ServiceFormVersionRecord,
+  type ServicePricingRecord,
 } from './models';
-
-const publicServiceFields =
-  '_id key name category description basePricePaise gstRateBps requiredDocuments turnaroundHours active createdAt updatedAt';
 
 /**
  * Catalogue collections are global configuration, not partner-owned records.
@@ -24,17 +23,155 @@ const publicServiceFields =
 @Injectable()
 export class CatalogueRepository {
   async listPublicServices(page = 1, pageSize = 100) {
-    const filter = { active: true, basePricePaise: { $ne: null } };
-    const [items, total] = await Promise.all([
-      CatalogueServiceModel.find(filter)
-        .select(publicServiceFields)
-        .sort({ category: 1, key: 1 })
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .lean<CatalogueServiceRecord[]>(),
-      CatalogueServiceModel.countDocuments(filter),
+    const now = new Date();
+    const [result] = await CatalogueServiceModel.aggregate<{
+      items: CatalogueServiceRecord[];
+      total: Array<{ value: number }>;
+    }>([
+      { $match: { active: true } },
+      {
+        $lookup: {
+          from: 'service_pricing_settings',
+          let: { serviceId: '$_id' },
+          pipeline: [
+            {
+              $match: {
+                $expr: { $eq: ['$serviceId', '$$serviceId'] },
+                pricingApproved: true,
+                effectiveFrom: { $lte: now },
+              },
+            },
+            { $sort: { effectiveFrom: -1, revision: -1 } },
+            { $limit: 1 },
+          ],
+          as: 'approvedPricing',
+        },
+      },
+      { $unwind: '$approvedPricing' },
+      {
+        $facet: {
+          items: [
+            { $sort: { category: 1, key: 1 } },
+            { $skip: (page - 1) * pageSize },
+            { $limit: pageSize },
+            {
+              $project: {
+                _id: 1,
+                key: 1,
+                name: 1,
+                category: 1,
+                description: 1,
+                active: 1,
+                requiredDocuments: 1,
+                turnaroundHours: 1,
+                createdAt: 1,
+                updatedAt: 1,
+                basePricePaise: '$approvedPricing.pricePaise',
+                gstRateBps: '$approvedPricing.gstRateBps',
+              },
+            },
+          ],
+          total: [{ $count: 'value' }],
+        },
+      },
     ]);
-    return { items, total };
+    return { items: result?.items ?? [], total: result?.total[0]?.value ?? 0 };
+  }
+
+  async getServicePricing(actor: Actor, serviceId: string) {
+    requireAdmin(actor, Permission.servicesRead);
+    const service = await CatalogueServiceModel.findById(serviceId).select('_id key name').lean();
+    if (!service) return null;
+    const pricing = await ServicePricingModel.findOne({ serviceId: service._id })
+      .sort({ revision: -1 })
+      .lean<ServicePricingRecord>();
+    return { service, pricing };
+  }
+
+  async createPricingDraft(
+    actor: Actor,
+    serviceId: string,
+    draft: Omit<
+      ServicePricingRecord,
+      | '_id'
+      | 'serviceId'
+      | 'revision'
+      | 'pricingApproved'
+      | 'approvedBy'
+      | 'approvedAt'
+      | 'approvedFormVersion'
+      | 'formApprovedBy'
+      | 'formApprovedAt'
+      | 'createdBy'
+      | 'createdAt'
+      | 'updatedAt'
+    >,
+    session: ClientSession,
+  ) {
+    requireAdmin(actor, Permission.servicesManage);
+    const service = await CatalogueServiceModel.findById(serviceId)
+      .select('_id')
+      .session(session)
+      .lean();
+    if (!service) return null;
+    const current = await ServicePricingModel.findOne({ serviceId: service._id })
+      .sort({ revision: -1 })
+      .session(session)
+      .lean();
+    const record = {
+      serviceId: service._id,
+      revision: (current?.revision ?? 0) + 1,
+      ...draft,
+      pricingApproved: false,
+      approvedBy: null,
+      approvedAt: null,
+      approvedFormVersion: null,
+      formApprovedBy: null,
+      formApprovedAt: null,
+      createdBy: new Types.ObjectId(actor.userId),
+    };
+    const [created] = await ServicePricingModel.create([record], { session });
+    if (!created) throw new Error('Pricing draft insert returned no document.');
+    return created.toObject() as ServicePricingRecord;
+  }
+
+  async approvePricing(actor: Actor, serviceId: string, session: ClientSession) {
+    requireAdmin(actor, Permission.settingsManage);
+    const service = await CatalogueServiceModel.findById(serviceId)
+      .select('_id')
+      .session(session)
+      .lean();
+    if (!service) return null;
+    const draft = await ServicePricingModel.findOne({
+      serviceId: service._id,
+      pricingApproved: false,
+    })
+      .sort({ revision: -1 })
+      .session(session)
+      .lean<ServicePricingRecord>();
+    if (!draft) return null;
+    return ServicePricingModel.findOneAndUpdate(
+      { _id: draft._id, pricingApproved: false },
+      {
+        $set: {
+          pricingApproved: true,
+          approvedBy: new Types.ObjectId(actor.userId),
+          approvedAt: new Date(),
+        },
+      },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean<ServicePricingRecord>();
+  }
+
+  async currentApprovedPricing(serviceId: Types.ObjectId, session?: ClientSession) {
+    return ServicePricingModel.findOne({
+      serviceId,
+      pricingApproved: true,
+      effectiveFrom: { $lte: new Date() },
+    })
+      .sort({ effectiveFrom: -1, revision: -1 })
+      .session(session ?? null)
+      .lean<ServicePricingRecord>();
   }
 
   async listPublicCategories(page = 1, pageSize = 100) {
@@ -121,15 +258,74 @@ export class CatalogueRepository {
     const service = await CatalogueServiceModel.findOne({
       _id: serviceId,
       active: true,
-      basePricePaise: { $ne: null },
     })
       .select('_id key name category')
       .lean<Pick<CatalogueServiceRecord, '_id' | 'key' | 'name' | 'category'> | null>();
     if (!service) return null;
+    const pricing = await this.currentApprovedPricing(service._id);
+    if (!pricing?.approvedFormVersion) return null;
     const form = await ServiceFormModel.findOne({
       serviceId: service._id,
     }).lean<ServiceFormRecord>();
-    return { service, form };
+    const approved = form?.versions.find(
+      (version) => version.version === pricing.approvedFormVersion,
+    );
+    return approved
+      ? { service, form: { latestVersion: approved.version, versions: [approved] } }
+      : null;
+  }
+
+  async findOrderableServiceForm(serviceId: string, formVersion: number, session?: ClientSession) {
+    const service = await CatalogueServiceModel.findOne({ _id: serviceId, active: true })
+      .select('_id key name category requiredDocuments')
+      .session(session ?? null)
+      .lean();
+    if (!service) return null;
+    const pricing = await this.currentApprovedPricing(service._id, session);
+    if (!pricing || pricing.approvedFormVersion !== formVersion) return null;
+    const form = await ServiceFormModel.findOne({ serviceId: service._id })
+      .session(session ?? null)
+      .lean<ServiceFormRecord>();
+    const version = form?.versions.find((entry) => entry.version === formVersion);
+    return version ? { service, pricing, version } : null;
+  }
+
+  async approveFormVersion(
+    actor: Actor,
+    serviceId: string,
+    version: number,
+    session: ClientSession,
+  ) {
+    requireAdmin(actor, Permission.settingsManage);
+    const service = await CatalogueServiceModel.findById(serviceId)
+      .select('_id')
+      .session(session)
+      .lean();
+    if (!service) return null;
+    const form = await ServiceFormModel.findOne({ serviceId: service._id })
+      .session(session)
+      .lean<ServiceFormRecord>();
+    if (!form?.versions.some((entry) => entry.version === version)) return null;
+    const pricing = await ServicePricingModel.findOne({
+      serviceId: service._id,
+      pricingApproved: true,
+      effectiveFrom: { $lte: new Date() },
+    })
+      .sort({ effectiveFrom: -1, revision: -1 })
+      .session(session)
+      .lean<ServicePricingRecord>();
+    if (!pricing) return null;
+    return ServicePricingModel.findOneAndUpdate(
+      { _id: pricing._id },
+      {
+        $set: {
+          approvedFormVersion: version,
+          formApprovedBy: new Types.ObjectId(actor.userId),
+          formApprovedAt: new Date(),
+        },
+      },
+      { session, returnDocument: 'after', runValidators: true },
+    ).lean<ServicePricingRecord>();
   }
 
   async appendFormVersion(

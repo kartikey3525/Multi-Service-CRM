@@ -11,9 +11,16 @@ type Service = {
   category: string;
   basePricePaise: number;
   gstRateBps: number;
+  priceConfigured?: boolean;
   requiredDocuments?: string[];
   turnaroundHours?: number;
 };
+
+function priceLabel(pricePaise: number): string {
+  const rupees = Math.floor(pricePaise / 100).toLocaleString('en-IN');
+  const paise = String(pricePaise % 100).padStart(2, '0');
+  return `₹${rupees}.${paise}`;
+}
 
 export function PublicServices() {
   const copy = messages.publicSite.services;
@@ -66,6 +73,9 @@ export function PublicServices() {
                   </span>
                   <p className="service-overline">{category}</p>
                   <h3>{service.name}</h3>
+                  <p className="service-price">
+                    {copy.priceLabel}: <strong>{priceLabel(service.basePricePaise)}</strong>
+                  </p>
                   <p>{copy.serviceLink}</p>
                   <ul className="service-meta">
                     <li>

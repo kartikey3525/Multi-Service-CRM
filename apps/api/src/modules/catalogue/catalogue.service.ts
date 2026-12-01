@@ -6,11 +6,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  Money,
   ServiceFormResponseSchema,
   ServiceFormSaveSchema,
   ServiceManagementInputSchema,
   ServiceManagementPatchSchema,
   ServiceManagementRecordSchema,
+  ServicePricingDraftSchema,
   ServiceSchema,
 } from '@franchise-crm/shared';
 import mongoose from 'mongoose';
@@ -55,6 +57,126 @@ export class CatalogueService {
       page,
       pageSize,
     };
+  }
+
+  async servicePricing(actor: Actor, serviceId: string) {
+    if (!mongoose.Types.ObjectId.isValid(serviceId))
+      throw new BadRequestException('Service ID is invalid.');
+    const result = await this.catalogue.getServicePricing(actor, serviceId);
+    if (!result) throw new NotFoundException('Service not found.');
+    return {
+      service: result.service,
+      ...(result.pricing
+        ? serializePricing(result.pricing)
+        : {
+            pricingApproved: false,
+            approvedBy: null,
+            approvedAt: null,
+            revision: 0,
+          }),
+    };
+  }
+
+  async saveServicePricing(actor: Actor, request: Request, serviceId: string, body: unknown) {
+    if (!mongoose.Types.ObjectId.isValid(serviceId))
+      throw new BadRequestException('Service ID is invalid.');
+    const parsed = ServicePricingDraftSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Service pricing details are invalid.');
+    return this.withSession(async (session) => {
+      const before = await this.catalogue.getServicePricing(actor, serviceId);
+      if (!before) throw new NotFoundException('Service not found.');
+      let draft;
+      try {
+        draft = await this.catalogue.createPricingDraft(
+          actor,
+          serviceId,
+          {
+            pricePaise: Money.fromPaise(parsed.data.pricePaise).paise,
+            gstRateBps: parsed.data.gstRateBps,
+            taxTreatmentCode: parsed.data.taxTreatmentCode,
+            effectiveFrom: new Date(parsed.data.effectiveFrom),
+          },
+          session,
+        );
+      } catch (error) {
+        if (isDuplicateKey(error))
+          throw new ConflictException({
+            code: 'PRICING_REVISION_CONFLICT',
+            message: 'Service pricing changed concurrently; reload before saving.',
+          });
+        throw error;
+      }
+      if (!draft) throw new NotFoundException('Service not found.');
+      await this.audit.record(
+        request,
+        {
+          action: 'catalogue.service_pricing_draft_created',
+          entity: 'service_pricing',
+          entityId: serviceId,
+          before: before.pricing ? serializePricing(before.pricing) : null,
+          after: serializePricing(draft),
+        },
+        session,
+      );
+      return serializePricing(draft);
+    });
+  }
+
+  async approveServicePricing(actor: Actor, request: Request, serviceId: string) {
+    if (!mongoose.Types.ObjectId.isValid(serviceId))
+      throw new BadRequestException('Service ID is invalid.');
+    return this.withSession(async (session) => {
+      const before = await this.catalogue.getServicePricing(actor, serviceId);
+      if (!before) throw new NotFoundException('Service not found.');
+      const approved = await this.catalogue.approvePricing(actor, serviceId, session);
+      if (!approved) throw new ConflictException('No pending service pricing draft exists.');
+      await this.audit.record(
+        request,
+        {
+          action: 'catalogue.service_pricing_approved',
+          entity: 'service_pricing',
+          entityId: serviceId,
+          before: before.pricing ? serializePricing(before.pricing) : null,
+          after: serializePricing(approved),
+        },
+        session,
+      );
+      return serializePricing(approved);
+    });
+  }
+
+  async approveFormVersion(
+    actor: Actor,
+    request: Request,
+    serviceId: string,
+    versionValue: string,
+  ) {
+    if (!mongoose.Types.ObjectId.isValid(serviceId))
+      throw new BadRequestException('Service ID is invalid.');
+    const version = Number(versionValue);
+    if (!Number.isSafeInteger(version) || version < 1)
+      throw new BadRequestException('Form version is invalid.');
+    return this.withSession(async (session) => {
+      const before = await this.catalogue.getServicePricing(actor, serviceId);
+      if (!before) throw new NotFoundException('Service not found.');
+      const approved = await this.catalogue.approveFormVersion(actor, serviceId, version, session);
+      if (!approved)
+        throw new ConflictException(
+          'Approved pricing and the requested form version are required.',
+        );
+      await this.audit.record(
+        request,
+        {
+          action: 'catalogue.service_form_version_approved',
+          entity: 'service_form',
+          entityId: serviceId,
+          before: { approvedFormVersion: before.pricing?.approvedFormVersion ?? null },
+          after: { approvedFormVersion: version, formApprovedAt: approved.formApprovedAt },
+        },
+        session,
+      );
+      return serializePricing(approved);
+    });
   }
 
   async createService(actor: Actor, request: Request, body: unknown) {
@@ -278,6 +400,36 @@ function formatForm(
 
 function isDuplicateKey(error: unknown): error is { code: number } {
   return Boolean(error && typeof error === 'object' && 'code' in error && error.code === 11000);
+}
+
+function serializePricing(pricing: {
+  _id: unknown;
+  revision: number;
+  pricePaise: number;
+  gstRateBps: number;
+  taxTreatmentCode: string;
+  effectiveFrom: Date;
+  pricingApproved: boolean;
+  approvedBy: unknown;
+  approvedAt: Date | null;
+  approvedFormVersion: number | null;
+  formApprovedBy: unknown;
+  formApprovedAt: Date | null;
+}) {
+  return {
+    id: String(pricing._id),
+    revision: pricing.revision,
+    pricePaise: pricing.pricePaise,
+    gstRateBps: pricing.gstRateBps,
+    taxTreatmentCode: pricing.taxTreatmentCode,
+    effectiveFrom: new Date(pricing.effectiveFrom).toISOString(),
+    pricingApproved: pricing.pricingApproved,
+    approvedBy: pricing.approvedBy ? String(pricing.approvedBy) : null,
+    approvedAt: pricing.approvedAt ? new Date(pricing.approvedAt).toISOString() : null,
+    approvedFormVersion: pricing.approvedFormVersion,
+    formApprovedBy: pricing.formApprovedBy ? String(pricing.formApprovedBy) : null,
+    formApprovedAt: pricing.formApprovedAt ? new Date(pricing.formApprovedAt).toISOString() : null,
+  };
 }
 
 function pagination(pageValue?: string, pageSizeValue?: string) {

@@ -1,0 +1,93 @@
+import mongoose, { Schema, Types } from 'mongoose';
+
+export interface OrderRecord {
+  _id: Types.ObjectId;
+  partnerId: Types.ObjectId;
+  idempotencyKey: string;
+  requestHash: string;
+  serviceId: Types.ObjectId;
+  serviceSnapshot: { key: string; name: string; category: string };
+  customer: { name: string; email?: string; mobile?: string };
+  formSnapshot: {
+    version: number;
+    fields: unknown[];
+    answers: Record<string, string | number | boolean>;
+  };
+  pricingRevision: number;
+  totalPaise: null;
+  status: 'draft';
+  createdBy: Types.ObjectId;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+const orderSchema = new Schema<OrderRecord>(
+  {
+    partnerId: { type: Schema.Types.ObjectId, required: true },
+    idempotencyKey: { type: String, required: true, trim: true, maxlength: 120 },
+    requestHash: { type: String, required: true, match: /^[a-f0-9]{64}$/ },
+    serviceId: { type: Schema.Types.ObjectId, required: true },
+    serviceSnapshot: {
+      key: { type: String, required: true },
+      name: { type: String, required: true },
+      category: { type: String, required: true },
+    },
+    customer: {
+      name: { type: String, required: true, trim: true },
+      email: { type: String, trim: true, lowercase: true, default: undefined },
+      mobile: { type: String, trim: true },
+    },
+    formSnapshot: {
+      version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+      fields: { type: [Schema.Types.Mixed], required: true },
+      answers: { type: Schema.Types.Mixed, required: true },
+    },
+    pricingRevision: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    totalPaise: {
+      type: Schema.Types.Mixed,
+      default: null,
+      validate: (value: unknown) => value === null,
+    },
+    status: { type: String, required: true, enum: ['draft'] },
+    createdBy: { type: Schema.Types.ObjectId, required: true },
+  },
+  { timestamps: true, collection: 'orders', strict: 'throw' },
+);
+orderSchema.index(
+  { partnerId: 1, idempotencyKey: 1 },
+  { unique: true, name: 'orders_partner_idempotency_unique' },
+);
+orderSchema.index({ partnerId: 1, createdAt: -1, _id: -1 }, { name: 'orders_partner_created' });
+
+export const OrderModel =
+  (mongoose.models.Order as mongoose.Model<OrderRecord> | undefined) ??
+  mongoose.model<OrderRecord>('Order', orderSchema, 'orders');
+
+export interface OrderEventRecord {
+  orderId: Types.ObjectId;
+  partnerId: Types.ObjectId;
+  event: 'draft_created';
+  actorUserId: Types.ObjectId;
+  createdAt: Date;
+}
+
+const orderEventSchema = new Schema<OrderEventRecord>(
+  {
+    orderId: { type: Schema.Types.ObjectId, required: true },
+    partnerId: { type: Schema.Types.ObjectId, required: true },
+    event: { type: String, required: true, enum: ['draft_created'] },
+    actorUserId: { type: Schema.Types.ObjectId, required: true },
+    createdAt: { type: Date, required: true, default: Date.now },
+  },
+  { collection: 'order_events', strict: 'throw', versionKey: false, timestamps: false },
+);
+orderEventSchema.index({ orderId: 1, createdAt: 1 }, { name: 'order_events_order_created' });
+
+const immutableConnection = mongoose.connection.useDb(
+  process.env.MONGODB_IMMUTABLE_DATABASE ?? 'crm_immutable',
+  { useCache: true },
+);
+
+export const OrderEventModel =
+  (immutableConnection.models.OrderEvent as mongoose.Model<OrderEventRecord> | undefined) ??
+  immutableConnection.model<OrderEventRecord>('OrderEvent', orderEventSchema, 'order_events');

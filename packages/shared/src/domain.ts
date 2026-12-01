@@ -250,6 +250,44 @@ export const ServiceFormResponseSchema = z
   })
   .strict();
 
+export const ServicePricingDraftSchema = z
+  .object({
+    pricePaise: z.number().int().nonnegative().safe(),
+    gstRateBps: z.number().int().min(0).max(10_000).safe(),
+    taxTreatmentCode: z
+      .string()
+      .trim()
+      .regex(/^[A-Z][A-Z0-9_-]{1,79}$/),
+    effectiveFrom: isoDate,
+  })
+  .strict();
+export type ServicePricingDraft = z.infer<typeof ServicePricingDraftSchema>;
+
+export const OrderDraftInputSchema = z
+  .object({
+    idempotencyKey: z
+      .string()
+      .trim()
+      .min(8)
+      .max(120)
+      .regex(/^[A-Za-z0-9._:-]+$/),
+    serviceId: id,
+    formVersion: z.number().int().positive().safe(),
+    customer: z
+      .object({
+        name: z.string().trim().min(1).max(120),
+        email: z.union([z.string().trim().email().max(254), z.literal('')]).optional(),
+        mobile: z.string().trim().min(7).max(24).optional(),
+      })
+      .strict(),
+    answers: z.record(
+      z.string().regex(/^[a-z][a-zA-Z0-9_]{0,39}$/),
+      z.union([z.string().max(2000), z.number().finite(), z.boolean()]),
+    ),
+  })
+  .strict();
+export type OrderDraftInput = z.infer<typeof OrderDraftInputSchema>;
+
 export type ServiceFormSubmissionResult = {
   success: boolean;
   errors: Array<{ field: string; message: string }>;
@@ -264,6 +302,11 @@ export function validateServiceFormSubmission(
   const fields = ServiceFormFieldsSchema.safeParse(inputFields);
   if (!fields.success)
     return { success: false, errors: [{ field: '', message: 'Form definition is invalid.' }] };
+  const allowedKeys = new Set(fields.data.map((field) => field.key));
+  for (const key of Object.keys(inputValues)) {
+    if (!allowedKeys.has(key))
+      errors.push({ field: key, message: 'This field is not part of the approved form.' });
+  }
   for (const field of fields.data) {
     const value = inputValues[field.key];
     const empty = value === undefined || value === null || value === '';
