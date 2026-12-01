@@ -16,6 +16,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 | Local server/site reachability     | 2026-12-01, Codex, host curl to site and `/api/health` failed to connect; Playwright server was a separate ephemeral process                              | Host routes unverified                |
 | Web container health/shared import | 2026-12-01, Codex, `make up-dev`; Compose reported web healthy                                                                                            | Verified in Compose                   |
 | M5-02 categories/Mongo integration | 2026-12-01, Codex, `make api-test`; 16/16 real-Mongo integration tests passed, including six category subtests                                            | Verified locally                      |
+| M5-03 unpriced service/Mongo guard | 2026-12-01, Codex, `make api-test`; 17/17 real-Mongo integration tests including category and unpriced guard cases                                        | Verified locally                      |
 
 Docker was denied in the sandbox but was available for this task through elevated local execution.
 
@@ -33,6 +34,12 @@ Docker was denied in the sandbox but was available for this task through elevate
 - Added six real-Mongo subtests for public response/access, inactive filtering, sort order, bounded pagination including empty pages, normalized category reuse through service creation, and role denial without writes. The schema-contract test exposed that Mongoose rejected allowed empty descriptions and null turnaround times; fixed the model defaults/validator.
 - API lint, typecheck, build, and `git diff --check` passed. API unit tests passed 76 with 10 Mongo-only skipped. The full `make api-test` passed 16/16 against local test-only Mongo databases; focused catalogue integration passed 7/7 including the six subtests.
 - No server smoke test, browser, Playwright, responsive sweep, or comprehensive accessibility check was run; no web files changed. The existing Compose stack was inspected and already healthy; this task did not rebuild/restart it, apply migrations, or alter named volumes. `.env` was not read.
+
+## 2026-12-01 — M5-03 owner-dependent price gate
+
+- B5 still awaits owner-approved live service/pricing configuration. To keep that business input from being replaced by invented demo values, M5-03 proves the documented behavior when price remains unset: admin visibility, public catalogue exclusion, and 404 for a partner form read even when the service has a published form. Scope and assumptions are recorded in `QUESTIONS.md` item 45.
+- Added one real-Mongo unpriced-service regression subtest. Existing repository filters already enforced the required behavior, so no runtime code or migration changed. Focused `catalogue.integration.test.ts` passed 8/8 (parent test plus six category cases and the price-gate case); API typecheck passed. Final lint, build, unit, and full API integration checks are recorded after completion.
+- API lint, typecheck, build, and `git diff --check` passed; API unit tests passed 76 with 10 Mongo-only skipped. The full `make api-test` passed 17/17 against test-only Mongo databases; focused catalogue integration passed 8/8 including seven catalogue subtests. No web files changed; no server smoke, browser, Playwright, responsive, or accessibility checks ran. Compose/Mongo were inspected and already running; no volume was deleted, renewed, or recreated, and `.env` was not read.
 
 2026-11-26 A1 dashboard changes: `make check` passed lint, typecheck, unit tests (web 16/16, shared 17/17, API 17 passed/2 Mongo-only skipped), and builds; Docker denied access at API integration. Browser and responsive checks were not run.
 

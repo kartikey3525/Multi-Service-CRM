@@ -399,6 +399,55 @@ test(
           assert.equal(await ServiceCategoryModel.countDocuments({ key }), 0);
         },
       );
+
+      await t.test(
+        'active unpriced services remain admin-configurable but are not public or partner-orderable',
+        async () => {
+          const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+          const pending = await request(http)
+            .post('/api/v1/admin/services')
+            .set('x-test-session', 'catalogue-manager')
+            .send({
+              key: `pending_${suffix}`,
+              name: 'Pending price test service',
+              category: 'Pending price checks',
+              basePricePaise: null,
+              costPaise: null,
+              gstRateBps: 0,
+              active: true,
+            })
+            .expect(201);
+          const pendingId = pending.body.service._id as string;
+          const adminList = await request(http)
+            .get('/api/v1/admin/services')
+            .set('x-test-session', 'catalogue-manager')
+            .expect(200);
+          const adminService = adminList.body.items.find(
+            (item: { _id: string }) => item._id === pendingId,
+          );
+          assert.ok(adminService);
+          assert.equal(adminService.basePricePaise, null);
+
+          await request(http)
+            .put(`/api/v1/admin/forms/${pendingId}`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({
+              expectedVersion: 0,
+              fields: [
+                { key: 'customer_name', label: 'Customer name', type: 'text', required: true },
+              ],
+            })
+            .expect(200);
+          const publicList = await request(http).get('/api/v1/services').expect(200);
+          const publicIds = publicList.body.items.map((item: { _id: string }) => item._id);
+          assert.equal(publicIds.includes(pendingId), false);
+          assert.ok(publicIds.includes(serviceId));
+          await request(http)
+            .get(`/api/v1/services/${pendingId}/form`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(404);
+        },
+      );
     } finally {
       await app?.close();
       await mongoose.disconnect();

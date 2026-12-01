@@ -428,6 +428,13 @@ These are follow-up operational/configuration reviews, not blockers to M5-01. B3
 - Checks: API lint, typecheck, unit tests (76 passed, 10 Mongo-only skipped), and build passed. The first focused Mongo run showed 4/6 category subtests passing and exposed the model mismatch; the follow-up focused run passed all 6 category subtests (7/7 including the parent test). The full `make api-test` passed 16/16 real-Mongo integration tests, including all six category subtests. `git diff --check` passed.
 - No browser, Playwright, responsive, accessibility, or API server smoke checks were run for this API-only slice. Docker Compose was already running; no stack rebuild, migration, or volume operation was performed for this task. `.env` was not read.
 
+## M5-03 — owner-dependent service price gate (2026-12-01)
+
+- Scope selected from the remaining B5 acceptance gap: prove that a service with no approved/configured price remains editable by admin staff but cannot enter public or partner-orderable reads. `QUESTIONS.md` item 45 records criteria and assumptions. Existing implementation already applies the null-price filters; this task adds the missing real-Mongo acceptance test rather than changing behavior.
+- Added a regression flow that creates an active unpriced service through the permitted admin API, verifies the admin retains `basePricePaise: null`, publishes a form version, then confirms the public catalogue excludes the service while a priced service remains visible and the partner form endpoint returns 404.
+- Focused real-Mongo catalogue integration passed 8/8 tests including the six category checks and new unpriced-service check. API lint, typecheck, unit tests (76 passed, 10 Mongo-only skipped), and build passed. The full `make api-test` passed 17/17 real-Mongo integration tests. `git diff --check` passed.
+- No production/demo fallback price, order submission endpoint, form approval rule, or UI change was added. Browser, Playwright, responsive, and accessibility checks were not run; this task changes only API integration tests and documentation. No migration or volume operation was needed, and `.env` was not read.
+
 ### UI/UX backlog disposition from this run
 
 | Screen              | Route                                             | Before | Gap / priority                                                                              | Status                                                                                                            |

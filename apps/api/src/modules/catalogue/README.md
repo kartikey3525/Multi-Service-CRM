@@ -52,6 +52,8 @@ stored in these collections.
   Six category subtests cover public access/envelope, inactive filtering,
   deterministic sort, bounded pagination and empty pages, normalized idempotent
   creation through service management, and unauthorized-write denial.
+  An unpriced-service integration case verifies that admins retain the null-price
+  configuration while public catalogue and partner form reads keep it hidden.
 - `packages/shared/src/catalogue.test.ts`: category/service/form contracts and
   dynamic submission validation.
 - The web mock adapter tests exercise permissions, version conflicts, and the
@@ -78,3 +80,12 @@ rejected both and returned 500. The model now stores the empty description and
 accepts null turnaround time, matching the shared schema and Mongo validator.
 API typecheck passed. This task adds no category CRUD lifecycle, production
 price, order persistence, payment, or form-approval rule.
+
+## M5-03 unpriced service guard
+
+Verified 2026-12-01: the real-Mongo integration test creates an active service
+with `basePricePaise: null`, confirms an admin can still inspect that
+configuration, publishes a form version, and verifies the public catalogue
+omits the service and the partner form route returns 404. The existing API
+filters already enforce this behavior; the task closes the missing acceptance
+test gap without adding a price, order endpoint, or form lifecycle rule.
