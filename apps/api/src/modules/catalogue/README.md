@@ -50,3 +50,14 @@ stored in these collections.
   dynamic submission validation.
 - The web mock adapter tests exercise permissions, version conflicts, and the
   published partner form path; Playwright covers dynamic order form submission.
+
+## Local Mongo acceptance
+
+Verified 2026-12-01: `make up-dev` applied migration
+`202612010023-service-catalogue.js`; the documented `make migrate-dev` target
+then exited successfully with no migration work remaining. The focused real-
+Mongo `catalogue.integration.test.ts` passed 1/1 against the local replica set
+using a separate test-only database. The test covers service creation, public
+price redaction, invalid fractional paise, immutable form versioning and stale
+write rejection, partner/admin access, and audit records. No production
+catalogue values were seeded or approved by this test.
