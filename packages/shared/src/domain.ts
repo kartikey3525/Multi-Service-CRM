@@ -69,6 +69,31 @@ export const OrderSchema = z.object({
 });
 export type OrderRecord = z.infer<typeof OrderSchema>;
 
+export const AdminOrderQueueResponseSchema = z
+  .object({
+    items: z.array(
+      z
+        .object({
+          _id: id,
+          orderNumber: id,
+          partnerId: id,
+          customerName: z.string(),
+          serviceId: id,
+          serviceName: z.string(),
+          status: z.enum(['draft', 'cancelled']),
+          totalPaise: z.null(),
+          createdAt: isoDate,
+          updatedAt: isoDate,
+        })
+        .strict(),
+    ),
+    total: z.number().int().safe().nonnegative(),
+    page: z.number().int().positive().safe(),
+    pageSize: z.number().int().positive().max(100).safe(),
+  })
+  .strict();
+export type AdminOrderQueueResponse = z.infer<typeof AdminOrderQueueResponseSchema>;
+
 export const OrderEventSchema = z.object({
   _id: id,
   orderId: id,

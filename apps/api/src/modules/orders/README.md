@@ -3,7 +3,9 @@
 ## Purpose
 
 Partner-owned customer orders, lifecycle, documents, and status links. M5-05
-adds partner draft creation/listing and M5-06 adds scoped draft cancellation.
+adds partner draft creation/listing, M5-06 adds scoped draft cancellation,
+M5-07 adds partner draft detail, and M5-08 adds a read-only admin queue/detail
+for those draft and cancelled records.
 
 ## API
 
@@ -18,6 +20,15 @@ adds partner draft creation/listing and M5-06 adds scoped draft cancellation.
 - `POST /v1/partner/orders/drafts/:orderId/cancel` requires partner
   `orders.create`; a scoped draft is cancelled with a required reason. Repeated
   cancellation is idempotent and does not add another event.
+- `GET /v1/admin/orders?page=&pageSize=` requires admin `orders.read`; it
+  returns a deterministic, bounded page of safe order summaries. The default
+  page size is 25 and the maximum is 100. Until the lifecycle assigns a
+  business order number, the admin screen uses the Mongo order ID as reference;
+  draft totals remain `null`.
+- `GET /v1/admin/orders/:orderId` requires admin `orders.read`; it returns the
+  saved draft/cancelled snapshot and chronological safe event history. It does
+  not include idempotency keys, request hashes, actor IDs, private keys, or
+  payment/ledger data.
 
 ## Data access and invariants
 
@@ -33,6 +44,13 @@ adds partner draft creation/listing and M5-06 adds scoped draft cancellation.
   tax calculation, or customer record is created by this slice.
 - Partner/key replay returns the original draft; reusing the key with different
   request content returns `IDEMPOTENCY_KEY_REUSED`.
+- Admin order and event queries are read-only and pass through `scopeToActor`;
+  the explicit `admin` actor path is network-wide after the endpoint's
+  `orders.read` guard. Partner list/detail reads remain restricted to the
+  actor's authorized subtree.
+- API-mode `/admin/orders` uses the paged admin read API and a safe draft detail
+  panel with loading, empty, retry/error, and back-navigation states. Demo
+  mode keeps its seeded queue and existing legacy detail panel.
 - M5-06 permits only the documented `draft` to `cancelled` transition. The order
   update and `draft_cancelled` reason/actor/time event share a transaction; the
   event remains append-only. Migration `202612010026-order-draft-cancellation.js`
@@ -52,8 +70,10 @@ isolation, append-only event creation, and transaction rollback on synthetic
 create/cancel event-write failures. It also checks cancellation authorization,
 not-found isolation, reason validation, retry/concurrent idempotency, safe
 partner detail snapshots/event order, and no wallet/ledger side effects.
+It also verifies admin queue/detail permission checks, bounded pagination,
+allowlisted response fields, and event history against real MongoDB.
 `MONGODB_TEST_URI` must identify a test-only database.
 
-Remaining B6 acceptance—status transitions, holds/releases/settlement,
+Remaining B6 acceptance—submit/status transitions, holds/releases/settlement,
 conversion, SLA pause, customer linkage, and status-link privacy—belongs to
 later roadmap tasks and is not claimed complete here.

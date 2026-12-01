@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
+  AdminOrderQueueResponseSchema,
   OrderCancelInputSchema,
   OrderDraftInputSchema,
   PartnerOrderDetailResponseSchema,
@@ -118,6 +119,66 @@ export class OrdersService {
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
   }
 
+  async listForAdmin(actor: Actor, pageValue?: string, pageSizeValue?: string) {
+    const { page, pageSize } = parsePage(pageValue, pageSizeValue);
+    const result = await this.orders.listForAdmin(actor, page, pageSize);
+    return AdminOrderQueueResponseSchema.parse({
+      items: result.items.map((order) => ({
+        _id: String(order._id),
+        orderNumber: String(order._id),
+        partnerId: String(order.partnerId),
+        customerName: order.customer.name,
+        serviceId: String(order.serviceId),
+        serviceName: order.serviceSnapshot.name,
+        status: order.status,
+        totalPaise: order.totalPaise,
+        createdAt: new Date(order.createdAt).toISOString(),
+        updatedAt: new Date(order.updatedAt).toISOString(),
+      })),
+      total: result.total,
+      page,
+      pageSize,
+    });
+  }
+
+  async detailForAdmin(actor: Actor, orderId: string) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const order = await this.orders.findAdminOrderForRead(
+      actor,
+      new mongoose.Types.ObjectId(orderId),
+    );
+    if (!order) throw new NotFoundException('Order not found.');
+    const events = await this.orders.listEventsForAdminOrder(actor, order);
+    return PartnerOrderDetailResponseSchema.parse({
+      order: {
+        id: String(order._id),
+        status: order.status,
+        serviceSnapshot: {
+          key: order.serviceSnapshot.key,
+          name: order.serviceSnapshot.name,
+          category: order.serviceSnapshot.category,
+        },
+        customer: {
+          name: order.customer.name,
+          ...(order.customer.email ? { email: order.customer.email } : {}),
+          ...(order.customer.mobile ? { mobile: order.customer.mobile } : {}),
+        },
+        formSnapshot: {
+          version: order.formSnapshot.version,
+          fields: order.formSnapshot.fields,
+          answers: order.formSnapshot.answers,
+        },
+        totalPaise: null,
+        createdAt: new Date(order.createdAt).toISOString(),
+      },
+      events: events.map((event) => ({
+        event: event.event,
+        ...(event.reason ? { reason: event.reason } : {}),
+        createdAt: new Date(event.createdAt).toISOString(),
+      })),
+    });
+  }
+
   async detail(actor: Actor, orderId: string) {
     if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
     const order = await this.orders.findPartnerOrderForRead(
@@ -216,6 +277,20 @@ function stableJson(value: unknown): string {
       .join(',')}}`;
   }
   return JSON.stringify(value);
+}
+
+function parsePage(pageValue?: string, pageSizeValue?: string) {
+  const page = pageValue === undefined ? 1 : Number(pageValue);
+  const pageSize = pageSizeValue === undefined ? 25 : Number(pageSizeValue);
+  if (
+    !Number.isSafeInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger(pageSize) ||
+    pageSize < 1 ||
+    pageSize > 100
+  )
+    throw new BadRequestException('Page must be positive and pageSize must be between 1 and 100.');
+  return { page, pageSize };
 }
 
 function serializeOrder(order: OrderRecord) {

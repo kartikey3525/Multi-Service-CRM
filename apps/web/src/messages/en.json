@@ -216,6 +216,14 @@
     "disableTwoFactor": "Disable authenticator"
   },
   "admin": {
+    "orderQueue": {
+      "loading": "Loading orders…",
+      "retry": "Retry loading orders",
+      "pages": "Order queue pages",
+      "previous": "Previous page",
+      "next": "Next page",
+      "pageOf": "Page {page} of {pages}"
+    },
     "dashboard": {
       "snapshot": "Operations snapshot",
       "retry": "Try again",

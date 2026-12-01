@@ -89,7 +89,7 @@ test(
         key: `catalogue-manager-${randomUUID()}`,
         name: 'Catalogue manager',
         kind: 'admin',
-        permissions: ['services.read', 'services.manage'],
+        permissions: ['services.read', 'services.manage', 'orders.read'],
         system: false,
       });
       const readerRole = await RoleModel.create({
@@ -280,13 +280,24 @@ test(
       });
 
       class CatalogueTestModule {}
-      const [{ OrdersController }, { OrdersRepository }, { OrdersService }] = await Promise.all([
+      const [
+        { OrdersController },
+        { AdminOrdersController },
+        { OrdersRepository },
+        { OrdersService },
+      ] = await Promise.all([
         import('../src/modules/orders/orders.controller'),
+        import('../src/modules/orders/admin-orders.controller'),
         import('../src/modules/orders/orders.repository'),
         import('../src/modules/orders/orders.service'),
       ]);
       Module({
-        controllers: [CatalogueController, AdminCatalogueController, OrdersController],
+        controllers: [
+          CatalogueController,
+          AdminCatalogueController,
+          OrdersController,
+          AdminOrdersController,
+        ],
         providers: [
           CatalogueRepository,
           CatalogueService,
@@ -787,6 +798,84 @@ test(
             assert.equal(JSON.stringify(body).includes('requestHash'), false);
             assert.equal(JSON.stringify(body).includes('actorUserId'), false);
           }
+        },
+      );
+      await t.test(
+        'admin order queue requires orders.read and returns a bounded safe page',
+        async () => {
+          const draft = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({
+              idempotencyKey: `admin-queue-${randomUUID()}`,
+              serviceId,
+              formVersion: 1,
+              customer: { name: 'SYNTHETIC-Admin queue customer' },
+              answers: { customer_name: 'SYNTHETIC-Admin queue customer' },
+            })
+            .expect(201);
+          await request(http).get('/api/v1/admin/orders').expect(401);
+          await request(http)
+            .get('/api/v1/admin/orders')
+            .set('x-test-session', 'catalogue-reader')
+            .expect(403);
+          await request(http)
+            .get('/api/v1/admin/orders')
+            .set('x-test-session', 'catalogue-partner')
+            .expect(403);
+          await request(http)
+            .get('/api/v1/admin/orders?page=0')
+            .set('x-test-session', 'catalogue-manager')
+            .expect(400);
+          const response = await request(http)
+            .get('/api/v1/admin/orders?page=1&pageSize=10')
+            .set('x-test-session', 'catalogue-manager');
+          assert.equal(response.status, 200, JSON.stringify(response.body));
+          assert.equal(response.body.page, 1);
+          assert.equal(response.body.pageSize, 10);
+          const item = response.body.items.find(
+            (order: { _id: string }) => order._id === draft.body.id,
+          );
+          assert.ok(item);
+          assert.equal(item.partnerId, String(partner._id));
+          assert.equal(item.status, 'draft');
+          assert.equal(item.totalPaise, null);
+          assert.equal(item.customerName, 'SYNTHETIC-Admin queue customer');
+          assert.equal(JSON.stringify(item).includes('idempotencyKey'), false);
+          assert.equal(JSON.stringify(item).includes('requestHash'), false);
+          assert.equal(JSON.stringify(item).includes('actorUserId'), false);
+
+          const firstPage = await request(http)
+            .get('/api/v1/admin/orders?page=1&pageSize=1')
+            .set('x-test-session', 'catalogue-manager')
+            .expect(200);
+          const secondPage = await request(http)
+            .get('/api/v1/admin/orders?page=2&pageSize=1')
+            .set('x-test-session', 'catalogue-manager')
+            .expect(200);
+          assert.equal(firstPage.body.total, response.body.total);
+          assert.equal(secondPage.body.total, response.body.total);
+          assert.equal(firstPage.body.items.length, 1);
+          assert.equal(secondPage.body.items.length, 1);
+          assert.notEqual(firstPage.body.items[0]._id, secondPage.body.items[0]._id);
+
+          await request(http)
+            .get(`/api/v1/admin/orders/${draft.body.id}`)
+            .set('x-test-session', 'catalogue-reader')
+            .expect(403);
+          await request(http)
+            .get(`/api/v1/admin/orders/${draft.body.id}`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(403);
+          const detail = await request(http)
+            .get(`/api/v1/admin/orders/${draft.body.id}`)
+            .set('x-test-session', 'catalogue-manager')
+            .expect(200);
+          assert.equal(detail.body.order.id, draft.body.id);
+          assert.equal(detail.body.order.status, 'draft');
+          assert.equal(detail.body.order.customer.name, 'SYNTHETIC-Admin queue customer');
+          assert.equal(detail.body.events[0].event, 'draft_created');
+          assert.equal(JSON.stringify(detail.body).includes('actorUserId'), false);
         },
       );
       await request(http)

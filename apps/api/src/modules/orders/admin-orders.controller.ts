@@ -1,0 +1,31 @@
+import { BadRequestException, Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import type { Request } from 'express';
+import { Permission } from '@franchise-crm/shared';
+import type { Actor } from '../../common/actor';
+import { RequirePermission } from '../identity/identity.decorator';
+import { OrdersService } from './orders.service';
+
+type OrdersRequest = Request & { actor?: Actor };
+
+@Controller('v1/admin/orders')
+export class AdminOrdersController {
+  constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
+
+  @Get()
+  @RequirePermission(Permission.ordersRead, 'admin')
+  list(
+    @Req() request: OrdersRequest,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.listForAdmin(request.actor, page, pageSize);
+  }
+
+  @Get(':orderId')
+  @RequirePermission(Permission.ordersRead, 'admin')
+  detail(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.detailForAdmin(request.actor, orderId);
+  }
+}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  AdminOrderQueueResponseSchema,
   ServiceCategoryInputSchema,
   ServiceFormFieldSchema,
   ServicePricingDraftSchema,
@@ -11,6 +12,39 @@ import {
   type ServiceFormField,
   validateServiceFormSubmission,
 } from './domain';
+
+test('admin order queue response is bounded to safe draft summary fields', () => {
+  const record = {
+    _id: '64b400000000000000000001',
+    orderNumber: '64b400000000000000000001',
+    partnerId: '64b200000000000000000001',
+    customerName: 'SYNTHETIC-Customer',
+    serviceId: '64b300000000000000000001',
+    serviceName: 'SYNTHETIC-Service',
+    status: 'draft',
+    totalPaise: null,
+    createdAt: '2026-12-01T10:00:00.000Z',
+    updatedAt: '2026-12-01T10:00:00.000Z',
+  };
+  assert.deepEqual(
+    AdminOrderQueueResponseSchema.parse({ items: [record], total: 1, page: 1, pageSize: 25 }),
+    { items: [record], total: 1, page: 1, pageSize: 25 },
+  );
+  assert.equal(
+    AdminOrderQueueResponseSchema.safeParse({
+      items: [{ ...record, requestHash: 'internal' }],
+      total: 1,
+      page: 1,
+      pageSize: 25,
+    }).success,
+    false,
+  );
+  assert.equal(
+    AdminOrderQueueResponseSchema.safeParse({ items: [record], total: 1, page: 1, pageSize: 101 })
+      .success,
+    false,
+  );
+});
 
 test('catalogue category contracts normalize keys and reject malformed category values', () => {
   assert.equal(

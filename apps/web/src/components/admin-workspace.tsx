@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeading } from './app-shell';
 import { apiDownload, apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
-import { OrderDetailPanel } from './order-detail';
+import { AdminDraftOrderDetail, OrderDetailPanel } from './order-detail';
 import { DashboardMetrics, MetricCard } from './dashboard-primitives';
 import messages from '../messages/en.json';
 import { isDemoMode } from '../lib/demo-mode';
@@ -116,6 +116,9 @@ export function AdminWorkspace({ view }: { view: string }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [summary, setSummary] = useState<Record<string, number>>({});
   const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [orderLoading, setOrderLoading] = useState(false);
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderTotal, setOrderTotal] = useState(0);
   const [orderBreakdown, setOrderBreakdown] = useState<Array<{ status: string; count: number }>>(
     [],
   );
@@ -232,6 +235,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     }
     if (view === 'ledger') setLedgerLoading(true);
     if (view === 'home') setDashboardLoading(true);
+    if (view === 'orders') setOrderLoading(true);
     if (view === 'commissions' || view === 'payouts') setFinanceLoading(true);
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'reports') setReportsLoading(true);
@@ -262,6 +266,13 @@ export function AdminWorkspace({ view }: { view: string }) {
           ).length,
         });
         setRows(orders.items.slice(0, 8));
+      } else if (view === 'orders') {
+        const result = await apiGet<PageData & { page?: number; pageSize?: number }>(
+          `${config!.endpoint}?page=${orderPage}&pageSize=25`,
+        );
+        setRows(result.items);
+        setOrderTotal(result.total ?? result.items.length);
+        if (result.page && result.page !== orderPage) setOrderPage(result.page);
       } else if (view === 'reports') {
         const result = await apiGet<AdminReportData>(config!.endpoint);
         setReportData(result);
@@ -384,6 +395,7 @@ export function AdminWorkspace({ view }: { view: string }) {
         setAdjustmentLoading(false);
       if (view === 'commissions' || view === 'payouts') setFinanceLoading(false);
       if (view === 'home') setDashboardLoading(false);
+      if (view === 'orders') setOrderLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'reports') setReportsLoading(false);
       if (view === 'settings') setSettingsLoading(false);
@@ -397,6 +409,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     ledgerPage,
     ledgerQuery,
     ledgerType,
+    orderPage,
     permissions,
     topupPage,
     topupStatus,
@@ -1171,6 +1184,7 @@ export function AdminWorkspace({ view }: { view: string }) {
             view === 'reports' ||
             view === 'settings' ||
             view === 'content' ||
+            view === 'orders' ||
             view === 'ledger') && (
             <button className="text-button" onClick={() => void refresh()}>
               {view === 'ledger'
@@ -1181,11 +1195,13 @@ export function AdminWorkspace({ view }: { view: string }) {
                     ? messages.admin.reports.retry
                     : view === 'settings'
                       ? messages.admin.settingsManagement.retry
-                      : view === 'content'
-                        ? messages.admin.content.retry
-                        : view === 'commissions'
-                          ? messages.admin.commissions.retry
-                          : messages.admin.payouts.retry}
+                      : view === 'orders'
+                        ? messages.admin.orderQueue.retry
+                        : view === 'content'
+                          ? messages.admin.content.retry
+                          : view === 'commissions'
+                            ? messages.admin.commissions.retry
+                            : messages.admin.payouts.retry}
             </button>
           )}
         </p>
@@ -2572,6 +2588,10 @@ export function AdminWorkspace({ view }: { view: string }) {
               topupStatus={topupStatus}
               topupPage={topupPage}
               topupTotal={topupTotal}
+              orderLoading={orderLoading}
+              orderPage={orderPage}
+              orderTotal={orderTotal}
+              onOrderPageChange={setOrderPage}
               onTopupStatusChange={(status) => {
                 setTopupPage(1);
                 setTopupStatus(status);
@@ -3013,6 +3033,10 @@ function WorkspaceTable({
   topupStatus,
   topupPage,
   topupTotal,
+  orderLoading,
+  orderPage,
+  orderTotal,
+  onOrderPageChange,
   onTopupStatusChange,
   onTopupPageChange,
   onTopup,
@@ -3031,6 +3055,10 @@ function WorkspaceTable({
   topupStatus: string;
   topupPage: number;
   topupTotal: number;
+  orderLoading: boolean;
+  orderPage: number;
+  orderTotal: number;
+  onOrderPageChange: (page: number) => void;
   onTopupStatusChange: (status: string) => void;
   onTopupPageChange: (page: number) => void;
   onTopup: (row: Row, action: 'approve' | 'reject') => void;
@@ -3664,8 +3692,14 @@ function WorkspaceTable({
                 <tr>
                   <td colSpan={7}>
                     <div className="empty-state">
-                      <strong>No orders in the queue</strong>
-                      <span>New partner requests will appear here.</span>
+                      {orderLoading ? (
+                        <strong>{messages.admin.orderQueue.loading}</strong>
+                      ) : (
+                        <>
+                          <strong>No orders in the queue</strong>
+                          <span>New partner requests will appear here.</span>
+                        </>
+                      )}
                     </div>
                   </td>
                 </tr>
@@ -3675,8 +3709,36 @@ function WorkspaceTable({
         </div>
         {selectedOrderId ? (
           <section id="order-detail" className="admin-order-detail">
-            <OrderDetailPanel orderId={selectedOrderId} role="admin" backHref="/admin/orders" />
+            {demoMode ? (
+              <OrderDetailPanel orderId={selectedOrderId} role="admin" backHref="/admin/orders" />
+            ) : (
+              <AdminDraftOrderDetail orderId={selectedOrderId} backHref="/admin/orders" />
+            )}
           </section>
+        ) : null}
+        {orderLoading ? <p role="status">{messages.admin.orderQueue.loading}</p> : null}
+        {!demoMode ? (
+          <nav className="topup-pagination" aria-label={messages.admin.orderQueue.pages}>
+            <button
+              className="button secondary small"
+              disabled={orderLoading || orderPage <= 1}
+              onClick={() => onOrderPageChange(Math.max(1, orderPage - 1))}
+            >
+              {messages.admin.orderQueue.previous}
+            </button>
+            <span>
+              {messages.admin.orderQueue.pageOf
+                .replace('{page}', String(orderPage))
+                .replace('{pages}', String(Math.max(1, Math.ceil(orderTotal / 25))))}
+            </span>
+            <button
+              className="button secondary small"
+              disabled={orderLoading || orderPage >= Math.max(1, Math.ceil(orderTotal / 25))}
+              onClick={() => onOrderPageChange(orderPage + 1)}
+            >
+              {messages.admin.orderQueue.next}
+            </button>
+          </nav>
         ) : null}
       </>
     );

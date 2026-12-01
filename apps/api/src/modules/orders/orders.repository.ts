@@ -121,6 +121,38 @@ export class OrdersRepository {
     return { items, total };
   }
 
+  async listForAdmin(actor: Actor, page: number, pageSize: number) {
+    this.requireAdminPermission(actor, Permission.ordersRead);
+    const [items, total] = await Promise.all([
+      OrderModel.find(scopeToActor(actor, {}, 'partnerId'))
+        .select(
+          '_id partnerId serviceId customer serviceSnapshot status totalPaise createdAt updatedAt',
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .lean<OrderRecord[]>(),
+      OrderModel.countDocuments(scopeToActor(actor, {}, 'partnerId')),
+    ]);
+    return { items, total };
+  }
+
+  async findAdminOrderForRead(actor: Actor, orderId: Types.ObjectId) {
+    this.requireAdminPermission(actor, Permission.ordersRead);
+    return OrderModel.findOne(
+      scopeToActor(actor, { _id: orderId }, 'partnerId'),
+    ).lean<OrderRecord>();
+  }
+
+  async listEventsForAdminOrder(actor: Actor, order: OrderRecord) {
+    this.requireAdminPermission(actor, Permission.ordersRead);
+    return OrderEventModel.find(
+      scopeToActor(actor, { orderId: order._id, partnerId: order.partnerId }, 'partnerId'),
+    )
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+  }
+
   private actorPartnerId(actor: Actor) {
     if (
       actor.kind !== 'partner' ||
@@ -133,6 +165,11 @@ export class OrdersRepository {
 
   private requirePermission(actor: Actor, permission: string) {
     if (actor.kind !== 'partner' || !actor.permissions.has(permission))
+      throw new ForbiddenException('Permission denied.');
+  }
+
+  private requireAdminPermission(actor: Actor, permission: string) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(permission))
       throw new ForbiddenException('Permission denied.');
   }
 }
