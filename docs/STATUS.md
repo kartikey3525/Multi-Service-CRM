@@ -394,6 +394,22 @@ The policy dependency is still open: confirm production price bands and whether 
 
 UI/UX backlog disposition: `/plans` and `/partner/profile` were rated Fair for quota disclosure ambiguity. Both now identify the quota as a snapshot and explain the default-closed issuance state. No other Fair/Poor B3 screen issue was found; these two backlog items are resolved.
 
+## B3 quota decision and closure under owner delegation (2026-12-01)
+
+The owner delegated the unresolved QUESTIONS item 11 decisions to the agent and explicitly authorized B3 closure and M5-01 continuation. The quota policy is now: purchasing partner only; `idQuota` counts issuable partner plan IDs; consume on issue and restore only when revoked before assignment/activation; grant once per configured plan term at purchase/renewal; no rollover; mid-term upgrades prorate the incremental quota by remaining term days and round down to whole IDs. Rationale and assumptions are recorded in `QUESTIONS.md` item 11. This is an agent decision under owner delegation, not a human review.
+
+Plan pricing remains the existing admin-configured integer-paise range on each plan (`priceMinPaise`/`priceMaxPaise`). No values were added or approved as live prices; demo and test values remain illustrative. No code path currently issues plan IDs, so issuance stays closed. A future issuance implementation must use an explicit default-off `planIdIssuanceEnabled` configuration and require term dates and a persisted policy before it can issue; this delegated decision does not activate that feature.
+
+**B3 is closed under owner delegation, 2026-12-01.** Existing B3 engineering evidence remains in the M3-01–M3-13 sections above; the delegated decision resolves the final policy dependency without changing payment, tax, legal, or ledger behavior. B5 may proceed in roadmap order. All previous wording that B3 was blocked pending owner decision is historical and superseded by this section.
+
+### Owner review needed
+
+- Owner may override the delegated quota policy before plan-ID issuance is implemented or enabled.
+- Finance/owner must approve production plan-price ranges before live plan purchases; current UI/test fixture values are illustrative only.
+- The plan-term duration must be configured and persisted before quota grants, renewal, or mid-term proration can be implemented. Plan-ID issuance remains default-closed until those configuration values and its explicit default-off flag are available.
+
+These are follow-up operational/configuration reviews, not blockers to M5-01. B3 gate closure is recorded as delegated and is not represented as a human approval.
+
 ### UI/UX backlog disposition from this run
 
 | Screen              | Route                                             | Before | Gap / priority                                                                              | Status                                                                                                            |
