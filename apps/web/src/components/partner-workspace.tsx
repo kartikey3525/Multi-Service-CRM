@@ -100,6 +100,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [wallet, setWallet] = useState<WalletRecord>();
   const [demoMode, setDemoMode] = useState(false);
   const [dashboardLoading, setDashboardLoading] = useState(true);
+  const [orderLoading, setOrderLoading] = useState(false);
   const [ledger, setLedger] = useState<Row[]>([]);
   const [topups, setTopups] = useState<Row[]>([]);
   const [payoutRows, setPayoutRows] = useState<Row[]>([]);
@@ -108,6 +109,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [cancellationOrderId, setCancellationOrderId] = useState('');
+  const [cancellationReason, setCancellationReason] = useState('');
+  const [cancellationBusyId, setCancellationBusyId] = useState('');
   const [customerLoading, setCustomerLoading] = useState(false);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
@@ -128,6 +132,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const refresh = useCallback(async () => {
     setError('');
     if (view === 'dashboard') setDashboardLoading(true);
+    if (view === 'orders') setOrderLoading(true);
     if (view === 'customers') setCustomerLoading(true);
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'team') setTeamLoading(true);
@@ -157,6 +162,29 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setServices(result.items);
         const balance = await apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet');
         setWallet(balance.wallet);
+      } else if (view === 'orders' && !isDemoMode()) {
+        const result = await apiGet<{
+          items: Array<{
+            id: string;
+            service: { name: string; key: string };
+            customer: { name: string };
+            status: string;
+            totalPaise: number | null;
+            createdAt: string;
+          }>;
+          total: number;
+        }>('/v1/partner/orders?page=1&pageSize=100');
+        setRows(
+          result.items.map((order) => ({
+            _id: order.id,
+            orderNumber: `Draft ${order.id.slice(-6)}`,
+            customerName: order.customer.name,
+            serviceId: order.service.name,
+            status: order.status,
+            totalPaise: order.totalPaise,
+            updatedAt: order.createdAt,
+          })),
+        );
       } else if (view === 'wallet') {
         const [balance, requests] = await Promise.all([
           apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet'),
@@ -206,6 +234,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
     } finally {
       if (view === 'dashboard') setDashboardLoading(false);
+      if (view === 'orders') setOrderLoading(false);
       if (view === 'customers') setCustomerLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'team') setTeamLoading(false);
@@ -269,6 +298,26 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : 'Could not place order.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function cancelDraft(event: React.FormEvent<HTMLFormElement>, orderId: string) {
+    event.preventDefault();
+    const reason = cancellationReason.trim();
+    if (!reason) return;
+    setCancellationBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await apiPost(`/v1/partner/orders/drafts/${orderId}/cancel`, { reason });
+      setNotice(messages.partner.orders.cancelSuccess);
+      setCancellationOrderId('');
+      setCancellationReason('');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.partner.orders.cancelError);
+    } finally {
+      setCancellationBusyId('');
     }
   }
 
@@ -647,14 +696,17 @@ export function PartnerWorkspace({ view }: { view: string }) {
               {error}{' '}
               {(view === 'commissions' ||
                 view === 'payouts' ||
+                view === 'orders' ||
                 view === 'tickets' ||
                 view === 'team') && (
                 <button className="text-button" onClick={() => void refresh()}>
-                  {view === 'tickets'
-                    ? messages.partner.tickets.retry
-                    : view === 'team'
-                      ? messages.partner.network.retry
-                      : 'Try again'}
+                  {view === 'orders'
+                    ? messages.partner.orders.retry
+                    : view === 'tickets'
+                      ? messages.partner.tickets.retry
+                      : view === 'team'
+                        ? messages.partner.network.retry
+                        : 'Try again'}
                 </button>
               )}
             </p>
@@ -819,33 +871,104 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   placeholder="Order number, customer, or status"
                 />
               </label>
-              <GenericTable
-                rows={filteredRows}
-                columns={[
-                  'orderNumber',
-                  'customerName',
-                  'serviceId',
-                  'status',
-                  'totalPaise',
-                  'updatedAt',
-                ]}
-                renderAction={(row) => (
-                  <div className="actions">
-                    <a className="text-button" href={`/partner/orders/${String(row._id)}`}>
-                      View order {String(row.orderNumber)}
-                    </a>
-                    {row.status === 'query' ? (
-                      <a className="text-button" href={`/partner/orders/${String(row._id)}`}>
-                        Respond to query
-                      </a>
-                    ) : (
-                      <a className="text-button" href={`/status/demo-order-${String(row._id)}`}>
-                        Track
-                      </a>
-                    )}
-                  </div>
-                )}
-              />
+              {orderLoading ? <p role="status">{messages.partner.orders.loadingList}</p> : null}
+              {!orderLoading && rows.length === 0 && !error ? (
+                <div className="empty-state">
+                  <strong>{messages.partner.orders.emptyTitle}</strong>
+                  <p>{messages.partner.orders.emptyDescription}</p>
+                </div>
+              ) : null}
+              {rows.length > 0 ? (
+                <GenericTable
+                  rows={filteredRows}
+                  columns={[
+                    'orderNumber',
+                    'customerName',
+                    'serviceId',
+                    'status',
+                    'totalPaise',
+                    'updatedAt',
+                  ]}
+                  renderAction={(row) => {
+                    const orderId = String(row._id ?? row.id);
+                    return (
+                      <div className="actions">
+                        {demoMode ? (
+                          <>
+                            <a className="text-button" href={`/partner/orders/${orderId}`}>
+                              View order {String(row.orderNumber)}
+                            </a>
+                            {row.status === 'query' ? (
+                              <a className="text-button" href={`/partner/orders/${orderId}`}>
+                                Respond to query
+                              </a>
+                            ) : (
+                              <a className="text-button" href={`/status/demo-order-${orderId}`}>
+                                Track
+                              </a>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            {row.status === 'draft' &&
+                            user?.permissions?.includes('orders.create') ? (
+                              <button
+                                className="text-button"
+                                type="button"
+                                onClick={() => {
+                                  setCancellationOrderId(orderId);
+                                  setCancellationReason('');
+                                  setError('');
+                                }}
+                              >
+                                {messages.partner.orders.cancelDraft}
+                              </button>
+                            ) : null}
+                            {cancellationOrderId === orderId ? (
+                              <form
+                                className="form"
+                                onSubmit={(event) => void cancelDraft(event, orderId)}
+                              >
+                                <label className="field">
+                                  <span>{messages.partner.orders.cancelReason}</span>
+                                  <textarea
+                                    value={cancellationReason}
+                                    onChange={(event) => setCancellationReason(event.target.value)}
+                                    maxLength={300}
+                                    required
+                                  />
+                                </label>
+                                <div className="actions">
+                                  <button
+                                    className="button small"
+                                    type="submit"
+                                    disabled={cancellationBusyId === orderId}
+                                  >
+                                    {cancellationBusyId === orderId
+                                      ? messages.partner.orders.cancelling
+                                      : messages.partner.orders.confirmCancel}
+                                  </button>
+                                  <button
+                                    className="button secondary small"
+                                    type="button"
+                                    disabled={cancellationBusyId === orderId}
+                                    onClick={() => {
+                                      setCancellationOrderId('');
+                                      setCancellationReason('');
+                                    }}
+                                  >
+                                    {messages.partner.orders.keepDraft}
+                                  </button>
+                                </div>
+                              </form>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+                    );
+                  }}
+                />
+              ) : null}
             </section>
           ) : null}
           {view === 'customers' ? (

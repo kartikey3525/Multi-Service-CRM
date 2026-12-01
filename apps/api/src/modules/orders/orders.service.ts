@@ -1,5 +1,15 @@
-import { BadRequestException, ConflictException, Inject, Injectable } from '@nestjs/common';
-import { OrderDraftInputSchema, validateServiceFormSubmission } from '@franchise-crm/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import {
+  OrderCancelInputSchema,
+  OrderDraftInputSchema,
+  validateServiceFormSubmission,
+} from '@franchise-crm/shared';
 import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { Actor } from '../../common/actor';
@@ -105,6 +115,47 @@ export class OrdersService {
       );
     const result = await this.orders.listForPartner(actor, page, pageSize);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
+  }
+
+  async cancelDraft(actor: Actor, orderId: string, body: unknown) {
+    const parsed = OrderCancelInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Order cancellation details are invalid.');
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+
+    const session = await mongoose.startSession();
+    try {
+      let cancelled: OrderRecord | undefined;
+      await session.withTransaction(async () => {
+        const order = await this.orders.findPartnerOrder(actor, orderId, session);
+        if (!order) throw new NotFoundException('Order not found.');
+        if (order.status === 'cancelled') {
+          cancelled = order;
+          return;
+        }
+        if (order.status !== 'draft')
+          throw new ConflictException('Only draft orders can be cancelled.');
+
+        const updated = await this.orders.cancelDraft(
+          actor,
+          new mongoose.Types.ObjectId(orderId),
+          session,
+        );
+        if (!updated) {
+          const latest = await this.orders.findPartnerOrder(actor, orderId, session);
+          if (latest?.status === 'cancelled') {
+            cancelled = latest;
+            return;
+          }
+          throw new ConflictException('Order is no longer an open draft.');
+        }
+        await this.orders.appendDraftCancelledEvent(actor, updated, parsed.data.reason, session);
+        cancelled = updated;
+      });
+      if (!cancelled) throw new Error('Order cancellation transaction returned no order.');
+      return serializeOrder(cancelled);
+    } finally {
+      await session.endSession();
+    }
   }
 
   private replay(order: OrderRecord, requestHash: string) {

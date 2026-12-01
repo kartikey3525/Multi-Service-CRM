@@ -4,6 +4,7 @@ import {
   ServiceCategoryInputSchema,
   ServiceFormFieldSchema,
   ServicePricingDraftSchema,
+  OrderCancelInputSchema,
   OrderDraftInputSchema,
   ServiceManagementInputSchema,
   type ServiceFormField,
@@ -89,6 +90,19 @@ test('pricing approvals and partner draft orders validate paise, opaque tax code
   );
   assert.equal(
     OrderDraftInputSchema.safeParse({ ...draft, answers: { 'bad key': 'value' } }).success,
+    false,
+  );
+});
+
+test('draft cancellation requires a bounded non-empty reason and rejects extra fields', () => {
+  assert.equal(
+    OrderCancelInputSchema.parse({ reason: '  Customer withdrew request  ' }).reason,
+    'Customer withdrew request',
+  );
+  assert.equal(OrderCancelInputSchema.safeParse({ reason: '   ' }).success, false);
+  assert.equal(OrderCancelInputSchema.safeParse({ reason: 'x'.repeat(301) }).success, false);
+  assert.equal(
+    OrderCancelInputSchema.safeParse({ reason: 'valid', partnerId: 'forged' }).success,
     false,
   );
 });

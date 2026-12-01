@@ -288,6 +288,11 @@ export const OrderDraftInputSchema = z
   .strict();
 export type OrderDraftInput = z.infer<typeof OrderDraftInputSchema>;
 
+export const OrderCancelInputSchema = z
+  .object({ reason: z.string().trim().min(1).max(300) })
+  .strict();
+export type OrderCancelInput = z.infer<typeof OrderCancelInputSchema>;
+
 export type ServiceFormSubmissionResult = {
   success: boolean;
   errors: Array<{ field: string; message: string }>;

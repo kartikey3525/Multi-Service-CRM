@@ -174,3 +174,92 @@ test('API mode partner order form submits a draft without a price or wallet hold
   expect(submitted?.idempotencyKey).toEqual(expect.any(String));
   expect(submitted).not.toHaveProperty('totalPaise');
 });
+
+test('API mode partner order book cancels only drafts and keeps recoverable errors visible', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
+  const orderId = '64b000000000000000000005';
+  await page.route('**/api/v1/auth/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        user: {
+          name: 'SYNTHETIC-Partner',
+          permissions: ['orders.read', 'orders.create'],
+          partner: {
+            id: '64b000000000000000000003',
+            tier: 'retailer',
+            status: 'active',
+            businessName: 'SYNTHETIC-Partner Co',
+          },
+        },
+      }),
+    });
+  });
+  let orderStatus = 'draft';
+  let failFirstCancel = true;
+  let submittedReason = '';
+  await page.route('**/api/v1/partner/orders**', async (route) => {
+    const { pathname } = new URL(route.request().url());
+    if (route.request().method() === 'POST' && pathname.endsWith(`/drafts/${orderId}/cancel`)) {
+      const body = route.request().postDataJSON() as { reason: string };
+      submittedReason = body.reason;
+      if (failFirstCancel) {
+        failFirstCancel = false;
+        await route.fulfill({
+          status: 503,
+          contentType: 'application/json',
+          body: JSON.stringify({ message: 'Temporary cancellation failure.' }),
+        });
+        return;
+      }
+      orderStatus = 'cancelled';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ id: orderId, status: orderStatus, totalPaise: null }),
+      });
+      return;
+    }
+    if (route.request().method() === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          items: [
+            {
+              id: orderId,
+              service: { name: 'SYNTHETIC-Service', key: 'synthetic_service' },
+              customer: { name: 'SYNTHETIC Customer' },
+              status: orderStatus,
+              totalPaise: null,
+              createdAt: '2026-12-01T00:00:00.000Z',
+            },
+          ],
+          total: 1,
+          page: 1,
+          pageSize: 100,
+        }),
+      });
+      return;
+    }
+    await route.fallback();
+  });
+
+  await page.goto('/partner/orders');
+  await page.getByRole('button', { name: 'Cancel draft' }).click();
+  await page.getByLabel('Reason for cancellation').fill('Customer withdrew request');
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText(
+    'Temporary cancellation failure.',
+  );
+  await expect(page.getByLabel('Reason for cancellation')).toHaveValue('Customer withdrew request');
+
+  await page.getByRole('button', { name: 'Confirm cancellation' }).click();
+  await expect(page.getByRole('status')).toContainText('Draft cancellation recorded.');
+  await expect(page.getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Cancel draft' })).toHaveCount(0);
+  expect(submittedReason).toBe('Customer withdrew request');
+});

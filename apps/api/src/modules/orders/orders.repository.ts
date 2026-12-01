@@ -48,6 +48,50 @@ export class OrdersRepository {
     if (!event) throw new Error('Order event insert returned no record.');
   }
 
+  async findPartnerOrder(actor: Actor, orderId: string, session: ClientSession) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    if (!Types.ObjectId.isValid(orderId)) return null;
+    return OrderModel.findOne(
+      scopeToActor(actor, { _id: new Types.ObjectId(orderId) }, 'partnerId'),
+    )
+      .session(session)
+      .lean<OrderRecord>();
+  }
+
+  async cancelDraft(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    return OrderModel.findOneAndUpdate(
+      scopeToActor(actor, { _id: orderId, status: 'draft' }, 'partnerId'),
+      { $set: { status: 'cancelled' } },
+      { returnDocument: 'after', session },
+    ).lean<OrderRecord>();
+  }
+
+  async appendDraftCancelledEvent(
+    actor: Actor,
+    order: OrderRecord,
+    reason: string,
+    session: ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    if (actor.kind !== 'partner' || !actor.partnerPath?.includes(String(order.partnerId)))
+      throw new ForbiddenException('Order partner is outside the actor hierarchy.');
+    const [event] = await OrderEventModel.create(
+      [
+        {
+          orderId: order._id,
+          partnerId: order.partnerId,
+          event: 'draft_cancelled',
+          actorUserId: new Types.ObjectId(actor.userId),
+          createdAt: new Date(),
+          reason,
+        },
+      ],
+      { session },
+    );
+    if (!event) throw new Error('Order cancellation event insert returned no record.');
+  }
+
   async listForPartner(actor: Actor, page: number, pageSize: number) {
     this.requirePermission(actor, Permission.ordersRead);
     const [items, total] = await Promise.all([

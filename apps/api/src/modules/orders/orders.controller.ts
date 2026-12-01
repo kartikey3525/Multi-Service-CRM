@@ -3,7 +3,9 @@ import {
   Body,
   Controller,
   Get,
+  HttpCode,
   Inject,
+  Param,
   Post,
   Query,
   Req,
@@ -32,6 +34,18 @@ export class OrdersController {
     const result = await this.orders.createDraft(request.actor, body);
     response.status(result.statusCode);
     return result.order;
+  }
+
+  @Post('drafts/:orderId/cancel')
+  @HttpCode(200)
+  @RequirePermission(Permission.ordersCreate, 'partner')
+  cancelDraft(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Req() request: OrdersRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.cancelDraft(request.actor, orderId, body);
   }
 
   @Get()

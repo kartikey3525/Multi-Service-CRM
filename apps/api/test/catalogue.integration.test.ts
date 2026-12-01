@@ -20,6 +20,9 @@ const pricingMigration = require('../migrations/202612010024-service-pricing-app
 const orderMigration = require('../migrations/202612010025-order-drafts.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
+const cancellationMigration = require('../migrations/202612010026-order-draft-cancellation.js') as {
+  up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
+};
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -68,6 +71,7 @@ test(
       await migration.up(db);
       await pricingMigration.up(db);
       await orderMigration.up(db);
+      await cancellationMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -100,6 +104,13 @@ test(
         name: 'Partner service reader',
         kind: 'partner',
         permissions: ['services.read', 'orders.create', 'orders.read'],
+        system: false,
+      });
+      const partnerReadOnlyRole = await RoleModel.create({
+        key: `catalogue-partner-reader-${randomUUID()}`,
+        name: 'Partner order reader',
+        kind: 'partner',
+        permissions: ['services.read', 'orders.read'],
         system: false,
       });
       const pricingRole = await RoleModel.create({
@@ -176,6 +187,16 @@ test(
         totpEnabled: true,
         failedLogins: 0,
       });
+      const partnerReadOnlyUser = await UserModel.create({
+        email: `partner-reader-${randomUUID()}@example.test`,
+        name: 'Partner Read Only User',
+        passwordHash: 'unused',
+        kind: 'partner',
+        status: 'active',
+        roleIds: [partnerReadOnlyRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
       const secondPartner = await PartnerModel.create({
         code: `CAT-${randomUUID().slice(0, 8)}`,
         path: [],
@@ -207,11 +228,22 @@ test(
         staffPermissions: [],
         status: 'active',
       });
+      await PartnerUserModel.create({
+        partnerId: secondPartner._id,
+        userId: partnerReadOnlyUser._id,
+        role: 'staff',
+        staffPermissions: [],
+        status: 'active',
+      });
       sessions.set('catalogue-manager', { userId: String(manager._id), kind: 'admin' });
       sessions.set('catalogue-reader', { userId: String(reader._id), kind: 'admin' });
       sessions.set('catalogue-partner', { userId: String(partnerUser._id), kind: 'partner' });
       sessions.set('catalogue-partner-two', {
         userId: String(secondPartnerUser._id),
+        kind: 'partner',
+      });
+      sessions.set('catalogue-partner-reader', {
+        userId: String(partnerReadOnlyUser._id),
         kind: 'partner',
       });
       sessions.set('catalogue-pricing-approver', {
@@ -541,6 +573,127 @@ test(
             .get('/api/v1/partner/orders')
             .set('x-test-session', 'catalogue-manager')
             .expect(403);
+        },
+      );
+      await t.test(
+        'partners may cancel only scoped drafts with an immutable reason event',
+        async () => {
+          const cancelKey = `cancel-${randomUUID()}`;
+          const cancelBody = {
+            idempotencyKey: cancelKey,
+            serviceId,
+            formVersion: 1,
+            customer: { name: 'SYNTHETIC-Cancellation customer' },
+            answers: { customer_name: 'SYNTHETIC-Cancellation customer' },
+          };
+          const createdOrder = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send(cancelBody)
+            .expect(201);
+          const orderId = createdOrder.body.id as string;
+          const eventCountBefore = await OrderEventModel.countDocuments({ orderId });
+          const walletCountBefore = await db.collection('wallets').countDocuments({});
+          const ledgerDb = db.client.db(`${databaseName}_immutable`);
+          const ledgerCountBefore = await ledgerDb.collection('ledger_entries').countDocuments({});
+
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .send({ reason: 'Customer withdrew request' })
+            .expect(401);
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .set('x-test-session', 'catalogue-partner-reader')
+            .send({ reason: 'Customer withdrew request' })
+            .expect(403);
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .set('x-test-session', 'catalogue-partner-two')
+            .send({ reason: 'Customer withdrew request' })
+            .expect(404);
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: '  ' })
+            .expect(400);
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${'f'.repeat(24)}/cancel`)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: 'Customer withdrew request' })
+            .expect(404);
+
+          const originalEventCreate = OrderEventModel.create;
+          try {
+            OrderEventModel.create = (async () => {
+              throw new Error('Synthetic cancellation event insert failure.');
+            }) as typeof OrderEventModel.create;
+            await request(http)
+              .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+              .set('x-test-session', 'catalogue-partner')
+              .send({ reason: 'Customer withdrew request' })
+              .expect(500);
+          } finally {
+            OrderEventModel.create = originalEventCreate;
+          }
+          assert.equal(
+            await OrderModel.findById(orderId)
+              .lean()
+              .then((order) => order?.status),
+            'draft',
+          );
+          assert.equal(await OrderEventModel.countDocuments({ orderId }), eventCountBefore);
+
+          const concurrent = await Promise.all([
+            request(http)
+              .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+              .set('x-test-session', 'catalogue-partner')
+              .send({ reason: 'Customer withdrew request' }),
+            request(http)
+              .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+              .set('x-test-session', 'catalogue-partner')
+              .send({ reason: 'Customer withdrew request' }),
+          ]);
+          for (const response of concurrent) {
+            assert.equal(response.status, 200);
+            assert.equal(response.body.status, 'cancelled');
+          }
+          const cancelled = concurrent[0]!.body;
+          assert.equal(cancelled.totalPaise, null);
+          assert.equal(
+            await OrderModel.countDocuments({ _id: new mongoose.Types.ObjectId(orderId) }),
+            1,
+          );
+          assert.equal(await OrderEventModel.countDocuments({ orderId }), eventCountBefore + 1);
+          const cancelEvent = await OrderEventModel.findOne({
+            orderId: new mongoose.Types.ObjectId(orderId),
+            event: 'draft_cancelled',
+          }).lean();
+          assert.equal(cancelEvent?.reason, 'Customer withdrew request');
+          assert.equal(String(cancelEvent?.actorUserId), String(partnerUser._id));
+          assert.ok(cancelEvent?.createdAt instanceof Date);
+
+          const repeated = await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: 'A retry must not add a second event' })
+            .expect(200);
+          assert.equal(repeated.body.status, 'cancelled');
+          assert.equal(await OrderEventModel.countDocuments({ orderId }), eventCountBefore + 1);
+          assert.equal(await db.collection('wallets').countDocuments({}), walletCountBefore);
+          assert.equal(
+            await ledgerDb.collection('ledger_entries').countDocuments({}),
+            ledgerCountBefore,
+          );
+          await request(http)
+            .get('/api/v1/partner/orders')
+            .set('x-test-session', 'catalogue-partner')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(
+                body.items.find((item: { id: string }) => item.id === orderId)?.status,
+                'cancelled',
+              );
+            });
         },
       );
       await request(http)

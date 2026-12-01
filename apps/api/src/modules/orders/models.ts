@@ -15,7 +15,7 @@ export interface OrderRecord {
   };
   pricingRevision: number;
   totalPaise: null;
-  status: 'draft';
+  status: 'draft' | 'cancelled';
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -48,7 +48,7 @@ const orderSchema = new Schema<OrderRecord>(
       default: null,
       validate: (value: unknown) => value === null,
     },
-    status: { type: String, required: true, enum: ['draft'] },
+    status: { type: String, required: true, enum: ['draft', 'cancelled'] },
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true, collection: 'orders', strict: 'throw' },
@@ -66,7 +66,8 @@ export const OrderModel =
 export interface OrderEventRecord {
   orderId: Types.ObjectId;
   partnerId: Types.ObjectId;
-  event: 'draft_created';
+  event: 'draft_created' | 'draft_cancelled';
+  reason?: string;
   actorUserId: Types.ObjectId;
   createdAt: Date;
 }
@@ -75,7 +76,8 @@ const orderEventSchema = new Schema<OrderEventRecord>(
   {
     orderId: { type: Schema.Types.ObjectId, required: true },
     partnerId: { type: Schema.Types.ObjectId, required: true },
-    event: { type: String, required: true, enum: ['draft_created'] },
+    event: { type: String, required: true, enum: ['draft_created', 'draft_cancelled'] },
+    reason: { type: String, maxlength: 300 },
     actorUserId: { type: Schema.Types.ObjectId, required: true },
     createdAt: { type: Date, required: true, default: Date.now },
   },
