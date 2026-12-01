@@ -2,7 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Money } from '@franchise-crm/shared';
+import type { PartnerOrderDetailResponse } from '@franchise-crm/shared';
 import { apiGet, apiPost } from '../lib/api-client';
+import { isDemoMode } from '../lib/demo-mode';
 import messages from '../messages/en.json';
 import { PageHeading } from './app-shell';
 
@@ -54,8 +56,154 @@ export function PartnerOrderDetail({ orderId }: { orderId: string }) {
         description={messages.partner.orders.detailDescription}
         breadcrumb={[messages.shell.partnerWorkspace, messages.partner.orders.label]}
       />
-      <OrderDetailPanel orderId={orderId} role="partner" backHref="/partner/orders" />
+      {isDemoMode() ? (
+        <OrderDetailPanel orderId={orderId} role="partner" backHref="/partner/orders" />
+      ) : (
+        <PartnerDraftOrderDetail orderId={orderId} />
+      )}
     </main>
+  );
+}
+
+function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
+  const [detail, setDetail] = useState<PartnerOrderDetailResponse>();
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    setDetail(undefined);
+    try {
+      setDetail(
+        await apiGet<PartnerOrderDetailResponse>(
+          `/v1/partner/orders/${encodeURIComponent(orderId)}`,
+        ),
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : messages.partner.orders.detailLoadError);
+    } finally {
+      setLoading(false);
+    }
+  }, [orderId]);
+
+  useEffect(() => {
+    void refresh();
+  }, [refresh]);
+
+  return (
+    <section className="card order-detail-panel" aria-label={messages.partner.orders.detailTitle}>
+      {loading ? <p role="status">{messages.partner.orders.loading}</p> : null}
+      {error ? (
+        <div className="empty-state">
+          <p className="error" role="alert">
+            {error}
+          </p>
+          <button className="button secondary" type="button" onClick={() => void refresh()}>
+            {messages.partner.orders.detailRetry}
+          </button>
+          <a className="text-button" href="/partner/orders">
+            {messages.partner.orders.backToList}
+          </a>
+        </div>
+      ) : null}
+      {!loading && !error && detail ? (
+        <>
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">{detail.order.serviceSnapshot.key}</p>
+              <h2>{detail.order.customer.name}</h2>
+            </div>
+            <span className={`status-badge ${detail.order.status}`}>
+              {statusLabel(detail.order.status)}
+            </span>
+          </div>
+
+          <section className="order-detail-section" aria-label={messages.partner.orders.snapshot}>
+            <h3>{messages.partner.orders.snapshot}</h3>
+            <dl className="order-detail-summary">
+              <div>
+                <dt>{messages.partner.orders.service}</dt>
+                <dd>{detail.order.serviceSnapshot.name}</dd>
+              </div>
+              <div>
+                <dt>{messages.partner.orders.created}</dt>
+                <dd>{date(detail.order.createdAt)}</dd>
+              </div>
+              {detail.order.customer.email ? (
+                <div>
+                  <dt>{messages.partner.orders.email}</dt>
+                  <dd>{detail.order.customer.email}</dd>
+                </div>
+              ) : null}
+              {detail.order.customer.mobile ? (
+                <div>
+                  <dt>{messages.partner.orders.mobile}</dt>
+                  <dd>{detail.order.customer.mobile}</dd>
+                </div>
+              ) : null}
+            </dl>
+            <p className="muted">{messages.partner.orders.priceUnavailable}</p>
+          </section>
+
+          <section
+            className="order-detail-section"
+            aria-label={messages.partner.orders.formAnswers}
+          >
+            <h3>{messages.partner.orders.formAnswers}</h3>
+            {Object.keys(detail.order.formSnapshot.answers).length ? (
+              <dl className="order-detail-summary">
+                {Object.entries(detail.order.formSnapshot.answers).map(([key, value]) => {
+                  const field = detail.order.formSnapshot.fields.find(
+                    (candidate) =>
+                      candidate &&
+                      typeof candidate === 'object' &&
+                      'key' in candidate &&
+                      candidate.key === key,
+                  );
+                  const label =
+                    field && typeof field === 'object' && 'label' in field
+                      ? String(field.label)
+                      : key;
+                  return (
+                    <div key={key}>
+                      <dt>{label}</dt>
+                      <dd>{String(value)}</dd>
+                    </div>
+                  );
+                })}
+              </dl>
+            ) : (
+              <p className="muted">{messages.partner.orders.noFormAnswers}</p>
+            )}
+          </section>
+
+          <section className="order-detail-section" aria-label={messages.partner.orders.timeline}>
+            <h3>{messages.partner.orders.timeline}</h3>
+            {detail.events.length ? (
+              <ol className="order-timeline">
+                {detail.events.map((event, index) => (
+                  <li key={`${event.event}-${event.createdAt}-${index}`}>
+                    <span className={`status-badge ${event.event}`}>
+                      {event.event === 'draft_created'
+                        ? messages.partner.orders.draftCreatedEvent
+                        : messages.partner.orders.draftCancelledEvent}
+                    </span>
+                    <time dateTime={event.createdAt}>{date(event.createdAt)}</time>
+                    {event.reason ? <p>{event.reason}</p> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="muted">{messages.partner.orders.noTimeline}</p>
+            )}
+          </section>
+          <a className="text-button" href="/partner/orders">
+            {messages.partner.orders.backToList}
+          </a>
+        </>
+      ) : null}
+    </section>
   );
 }
 

@@ -258,8 +258,101 @@ test('API mode partner order book cancels only drafts and keeps recoverable erro
   await expect(page.getByLabel('Reason for cancellation')).toHaveValue('Customer withdrew request');
 
   await page.getByRole('button', { name: 'Confirm cancellation' }).click();
-  await expect(page.getByRole('status')).toContainText('Draft cancellation recorded.');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Draft cancellation recorded.' }),
+  ).toBeVisible();
   await expect(page.getByText('cancelled', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel draft' })).toHaveCount(0);
   expect(submittedReason).toBe('Customer withdrew request');
+});
+
+test('API mode partner order detail reads the scoped snapshot and retries failures', async ({
+  page,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
+  const orderId = '64b000000000000000000006';
+  await page.route('**/api/v1/auth/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        user: {
+          name: 'SYNTHETIC-Partner',
+          permissions: ['orders.read'],
+          partner: {
+            id: '64b000000000000000000003',
+            tier: 'retailer',
+            status: 'active',
+            businessName: 'SYNTHETIC-Partner Co',
+          },
+        },
+      }),
+    });
+  });
+  let detailAttempts = 0;
+  const detailPath = `**/api/v1/partner/orders/${orderId}`;
+  await page.route(detailPath, async (route) => {
+    detailAttempts += 1;
+    if (detailAttempts === 1) {
+      await route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ message: 'Temporary order detail failure.' }),
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        order: {
+          id: orderId,
+          status: 'cancelled',
+          serviceSnapshot: {
+            key: 'synthetic_service',
+            name: 'SYNTHETIC-Service',
+            category: 'SYNTHETIC',
+          },
+          customer: { name: 'SYNTHETIC Customer', email: 'customer@example.test' },
+          formSnapshot: {
+            version: 2,
+            fields: [{ key: 'customer_name', label: 'Customer name', type: 'text' }],
+            answers: { customer_name: 'SYNTHETIC Customer' },
+          },
+          totalPaise: null,
+          createdAt: '2026-12-01T10:00:00.000Z',
+        },
+        events: [
+          { event: 'draft_created', createdAt: '2026-12-01T10:00:00.000Z' },
+          {
+            event: 'draft_cancelled',
+            reason: 'Customer withdrew request',
+            createdAt: '2026-12-01T10:05:00.000Z',
+          },
+        ],
+      }),
+    });
+  });
+
+  await page.goto(`/partner/orders/${orderId}`);
+  await expect(page.locator('main [role="alert"]')).toContainText(
+    'Temporary order detail failure.',
+  );
+  await page.getByRole('button', { name: 'Retry' }).click();
+  await expect(page.getByText('SYNTHETIC-Service', { exact: true })).toBeVisible();
+  await expect(page.getByText('cancelled', { exact: true })).toBeVisible();
+  await expect(page.getByText('Customer withdrew request', { exact: true })).toBeVisible();
+  await expect(page.getByText('Customer name', { exact: true })).toBeVisible();
+  await expect(
+    page.getByText('Pricing and charges are not available for this draft.', { exact: true }),
+  ).toBeVisible();
+  expect(detailAttempts).toBe(2);
+  expect(await page.locator('main').count()).toBe(1);
+  await expect(page.getByRole('link', { name: 'Back to orders' })).toBeVisible();
+  for (const width of [375, 768, 1280, 1728]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+  }
 });

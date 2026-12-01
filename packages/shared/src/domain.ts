@@ -293,6 +293,42 @@ export const OrderCancelInputSchema = z
   .strict();
 export type OrderCancelInput = z.infer<typeof OrderCancelInputSchema>;
 
+export const PartnerOrderDetailResponseSchema = z
+  .object({
+    order: z
+      .object({
+        id,
+        status: z.enum(['draft', 'cancelled']),
+        serviceSnapshot: z
+          .object({ key: z.string(), name: z.string(), category: z.string() })
+          .strict(),
+        customer: z
+          .object({ name: z.string(), email: z.string().optional(), mobile: z.string().optional() })
+          .strict(),
+        formSnapshot: z
+          .object({
+            version: z.number().int().safe().positive(),
+            fields: z.array(z.unknown()),
+            answers: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
+          })
+          .strict(),
+        totalPaise: z.null(),
+        createdAt: isoDate,
+      })
+      .strict(),
+    events: z.array(
+      z
+        .object({
+          event: z.enum(['draft_created', 'draft_cancelled']),
+          reason: z.string().optional(),
+          createdAt: isoDate,
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+export type PartnerOrderDetailResponse = z.infer<typeof PartnerOrderDetailResponseSchema>;
+
 export type ServiceFormSubmissionResult = {
   success: boolean;
   errors: Array<{ field: string; message: string }>;

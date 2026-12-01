@@ -48,6 +48,13 @@ export class OrdersController {
     return this.orders.cancelDraft(request.actor, orderId, body);
   }
 
+  @Get(':orderId')
+  @RequirePermission(Permission.ordersRead, 'partner')
+  detail(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.detail(request.actor, orderId);
+  }
+
   @Get()
   @RequirePermission(Permission.ordersRead, 'partner')
   list(

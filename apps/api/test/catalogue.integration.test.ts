@@ -113,6 +113,13 @@ test(
         permissions: ['services.read', 'orders.read'],
         system: false,
       });
+      const partnerServicesOnlyRole = await RoleModel.create({
+        key: `catalogue-partner-services-only-${randomUUID()}`,
+        name: 'Partner without order access',
+        kind: 'partner',
+        permissions: ['services.read'],
+        system: false,
+      });
       const pricingRole = await RoleModel.create({
         key: `catalogue-pricing-approver-${randomUUID()}`,
         name: 'Catalogue pricing approver',
@@ -197,6 +204,16 @@ test(
         totpEnabled: true,
         failedLogins: 0,
       });
+      const partnerServicesOnlyUser = await UserModel.create({
+        email: `partner-services-only-${randomUUID()}@example.test`,
+        name: 'Partner Services Only User',
+        passwordHash: 'unused',
+        kind: 'partner',
+        status: 'active',
+        roleIds: [partnerServicesOnlyRole._id],
+        totpEnabled: true,
+        failedLogins: 0,
+      });
       const secondPartner = await PartnerModel.create({
         code: `CAT-${randomUUID().slice(0, 8)}`,
         path: [],
@@ -235,6 +252,13 @@ test(
         staffPermissions: [],
         status: 'active',
       });
+      await PartnerUserModel.create({
+        partnerId: secondPartner._id,
+        userId: partnerServicesOnlyUser._id,
+        role: 'staff',
+        staffPermissions: [],
+        status: 'active',
+      });
       sessions.set('catalogue-manager', { userId: String(manager._id), kind: 'admin' });
       sessions.set('catalogue-reader', { userId: String(reader._id), kind: 'admin' });
       sessions.set('catalogue-partner', { userId: String(partnerUser._id), kind: 'partner' });
@@ -244,6 +268,10 @@ test(
       });
       sessions.set('catalogue-partner-reader', {
         userId: String(partnerReadOnlyUser._id),
+        kind: 'partner',
+      });
+      sessions.set('catalogue-partner-services-only', {
+        userId: String(partnerServicesOnlyUser._id),
         kind: 'partner',
       });
       sessions.set('catalogue-pricing-approver', {
@@ -694,6 +722,71 @@ test(
                 'cancelled',
               );
             });
+        },
+      );
+      await t.test(
+        'partner order details return scoped snapshots and ordered safe events',
+        async () => {
+          const detailOrder = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({
+              idempotencyKey: `detail-${randomUUID()}`,
+              serviceId,
+              formVersion: 1,
+              customer: {
+                name: 'SYNTHETIC-Order detail customer',
+                email: 'detail@example.test',
+              },
+              answers: { customer_name: 'SYNTHETIC-Order detail customer' },
+            })
+            .expect(201);
+          const orderId = detailOrder.body.id as string;
+          await request(http)
+            .post(`/api/v1/partner/orders/drafts/${orderId}/cancel`)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: 'SYNTHETIC-Order detail cancellation reason' })
+            .expect(200);
+
+          const detailUrl = `/api/v1/partner/orders/${orderId}`;
+          await request(http).get(detailUrl).expect(401);
+          await request(http)
+            .get(detailUrl)
+            .set('x-test-session', 'catalogue-partner-services-only')
+            .expect(403);
+          await request(http)
+            .get(`/api/v1/partner/orders/${'f'.repeat(24)}`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(404);
+          await request(http)
+            .get(detailUrl)
+            .set('x-test-session', 'catalogue-partner-two')
+            .expect(404);
+
+          const detailResponse = await request(http)
+            .get(detailUrl)
+            .set('x-test-session', 'catalogue-partner');
+          assert.equal(detailResponse.status, 200, JSON.stringify(detailResponse.body));
+          {
+            const { body } = detailResponse;
+            assert.equal(body.order.id, orderId);
+            assert.equal(body.order.status, 'cancelled');
+            assert.equal(body.order.customer.name, 'SYNTHETIC-Order detail customer');
+            assert.equal(body.order.customer.email, 'detail@example.test');
+            assert.equal(body.order.serviceSnapshot.key, 'tax_filing');
+            assert.equal(body.order.formSnapshot.version, 1);
+            assert.equal(body.order.totalPaise, null);
+            assert.ok(Date.parse(body.order.createdAt));
+            assert.deepEqual(
+              body.events.map((event: { event: string }) => event.event),
+              ['draft_created', 'draft_cancelled'],
+            );
+            assert.equal(body.events[1].reason, 'SYNTHETIC-Order detail cancellation reason');
+            assert.ok(Date.parse(body.events[0].createdAt) <= Date.parse(body.events[1].createdAt));
+            assert.equal(JSON.stringify(body).includes('idempotencyKey'), false);
+            assert.equal(JSON.stringify(body).includes('requestHash'), false);
+            assert.equal(JSON.stringify(body).includes('actorUserId'), false);
+          }
         },
       );
       await request(http)

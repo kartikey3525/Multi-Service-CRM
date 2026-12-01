@@ -58,6 +58,22 @@ export class OrdersRepository {
       .lean<OrderRecord>();
   }
 
+  async findPartnerOrderForRead(actor: Actor, orderId: Types.ObjectId) {
+    this.requirePermission(actor, Permission.ordersRead);
+    return OrderModel.findOne(
+      scopeToActor(actor, { _id: orderId }, 'partnerId'),
+    ).lean<OrderRecord>();
+  }
+
+  async listEventsForPartnerOrder(actor: Actor, order: OrderRecord) {
+    this.requirePermission(actor, Permission.ordersRead);
+    return OrderEventModel.find(
+      scopeToActor(actor, { orderId: order._id, partnerId: order.partnerId }, 'partnerId'),
+    )
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+  }
+
   async cancelDraft(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {
     this.requirePermission(actor, Permission.ordersCreate);
     return OrderModel.findOneAndUpdate(

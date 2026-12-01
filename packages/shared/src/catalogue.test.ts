@@ -6,6 +6,7 @@ import {
   ServicePricingDraftSchema,
   OrderCancelInputSchema,
   OrderDraftInputSchema,
+  PartnerOrderDetailResponseSchema,
   ServiceManagementInputSchema,
   type ServiceFormField,
   validateServiceFormSubmission,
@@ -103,6 +104,47 @@ test('draft cancellation requires a bounded non-empty reason and rejects extra f
   assert.equal(OrderCancelInputSchema.safeParse({ reason: 'x'.repeat(301) }).success, false);
   assert.equal(
     OrderCancelInputSchema.safeParse({ reason: 'valid', partnerId: 'forged' }).success,
+    false,
+  );
+});
+
+test('partner order detail response is constrained to safe draft data and event fields', () => {
+  const detail = {
+    order: {
+      id: '64b000000000000000000001',
+      status: 'cancelled',
+      serviceSnapshot: {
+        key: 'synthetic_service',
+        name: 'SYNTHETIC-Service',
+        category: 'SYNTHETIC',
+      },
+      customer: { name: 'SYNTHETIC Customer' },
+      formSnapshot: { version: 1, fields: [], answers: { customer_name: 'SYNTHETIC Customer' } },
+      totalPaise: null,
+      createdAt: '2026-12-01T10:00:00.000Z',
+    },
+    events: [
+      { event: 'draft_created', createdAt: '2026-12-01T10:00:00.000Z' },
+      {
+        event: 'draft_cancelled',
+        reason: 'SYNTHETIC-Reason',
+        createdAt: '2026-12-01T10:05:00.000Z',
+      },
+    ],
+  };
+  assert.deepEqual(PartnerOrderDetailResponseSchema.parse(detail), detail);
+  assert.equal(
+    PartnerOrderDetailResponseSchema.safeParse({
+      ...detail,
+      order: { ...detail.order, requestHash: 'internal' },
+    }).success,
+    false,
+  );
+  assert.equal(
+    PartnerOrderDetailResponseSchema.safeParse({
+      ...detail,
+      events: [{ ...detail.events[0], actorUserId: '64b000000000000000000002' }],
+    }).success,
     false,
   );
 });

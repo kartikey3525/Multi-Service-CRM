@@ -8,6 +8,7 @@ import {
 import {
   OrderCancelInputSchema,
   OrderDraftInputSchema,
+  PartnerOrderDetailResponseSchema,
   validateServiceFormSubmission,
 } from '@franchise-crm/shared';
 import { createHash } from 'node:crypto';
@@ -115,6 +116,44 @@ export class OrdersService {
       );
     const result = await this.orders.listForPartner(actor, page, pageSize);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
+  }
+
+  async detail(actor: Actor, orderId: string) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const order = await this.orders.findPartnerOrderForRead(
+      actor,
+      new mongoose.Types.ObjectId(orderId),
+    );
+    if (!order) throw new NotFoundException('Order not found.');
+    const events = await this.orders.listEventsForPartnerOrder(actor, order);
+    return PartnerOrderDetailResponseSchema.parse({
+      order: {
+        id: String(order._id),
+        status: order.status,
+        serviceSnapshot: {
+          key: order.serviceSnapshot.key,
+          name: order.serviceSnapshot.name,
+          category: order.serviceSnapshot.category,
+        },
+        customer: {
+          name: order.customer.name,
+          ...(order.customer.email ? { email: order.customer.email } : {}),
+          ...(order.customer.mobile ? { mobile: order.customer.mobile } : {}),
+        },
+        formSnapshot: {
+          version: order.formSnapshot.version,
+          fields: order.formSnapshot.fields,
+          answers: order.formSnapshot.answers,
+        },
+        totalPaise: null,
+        createdAt: new Date(order.createdAt).toISOString(),
+      },
+      events: events.map((event) => ({
+        event: event.event,
+        ...(event.reason ? { reason: event.reason } : {}),
+        createdAt: new Date(event.createdAt).toISOString(),
+      })),
+    });
   }
 
   async cancelDraft(actor: Actor, orderId: string, body: unknown) {
