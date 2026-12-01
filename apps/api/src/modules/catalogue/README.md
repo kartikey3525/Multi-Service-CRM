@@ -49,6 +49,9 @@ stored in these collections.
 - `apps/api/test/catalogue.integration.test.ts`: real replica-set migration,
   service creation, audit, public redaction, stale form-write conflict, and
   partner/admin access (`MONGODB_TEST_URI` must target a test-only database).
+  Public service-list coverage verifies active/priced visibility, deterministic
+  key ordering within a category, bounded pagination, total counts, empty pages,
+  and public cost redaction.
   Six category subtests cover public access/envelope, inactive filtering,
   deterministic sort, bounded pagination and empty pages, normalized idempotent
   creation through service management, and unauthorized-write denial.
@@ -89,3 +92,13 @@ configuration, publishes a form version, and verifies the public catalogue
 omits the service and the partner form route returns 404. The existing API
 filters already enforce this behavior; the task closes the missing acceptance
 test gap without adding a price, order endpoint, or form lifecycle rule.
+
+## M5-04 public service catalogue acceptance
+
+Added a real-Mongo API subtest for the public service-list contract: active and
+priced visibility, key ordering within a category, page-size limits, stable
+pagination and totals, empty out-of-range pages, and omission of internal cost.
+The existing repository filters and ordering implement the expected behavior.
+The integration test was not run against Mongo in this environment because
+Docker access was denied and `MONGODB_TEST_URI` was unavailable; see
+`docs/STATUS.md`.

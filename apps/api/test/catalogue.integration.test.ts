@@ -256,6 +256,101 @@ test(
       );
 
       await t.test(
+        'public service catalogue filters, sorts, paginates, and redacts consistently',
+        async () => {
+          const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+          const category = `M5-04 catalogue ${suffix}`;
+          const records = await CatalogueServiceModel.create([
+            {
+              key: `m504_${suffix}_b`,
+              name: 'Sorted service B',
+              category,
+              description: '',
+              basePricePaise: 200,
+              costPaise: 100,
+              gstRateBps: 0,
+              requiredDocuments: [],
+              turnaroundHours: null,
+              active: true,
+            },
+            {
+              key: `m504_${suffix}_a`,
+              name: 'Sorted service A',
+              category,
+              description: '',
+              basePricePaise: 100,
+              costPaise: 50,
+              gstRateBps: 0,
+              requiredDocuments: [],
+              turnaroundHours: null,
+              active: true,
+            },
+            {
+              key: `m504_${suffix}_inactive`,
+              name: 'Inactive service',
+              category,
+              description: '',
+              basePricePaise: 100,
+              costPaise: 50,
+              gstRateBps: 0,
+              requiredDocuments: [],
+              turnaroundHours: null,
+              active: false,
+            },
+            {
+              key: `m504_${suffix}_unpriced`,
+              name: 'Unpriced service',
+              category,
+              description: '',
+              basePricePaise: null,
+              costPaise: null,
+              gstRateBps: 0,
+              requiredDocuments: [],
+              turnaroundHours: null,
+              active: true,
+            },
+          ]);
+          const fullPage = await request(http)
+            .get('/api/v1/services?page=1&pageSize=100')
+            .expect(200);
+          const items = fullPage.body.items as Array<{
+            _id: string;
+            key: string;
+            costPaise?: number;
+          }>;
+          const first = items.findIndex((item) => item.key === `m504_${suffix}_a`);
+          const second = items.findIndex((item) => item.key === `m504_${suffix}_b`);
+          assert.ok(first >= 0);
+          assert.ok(second > first);
+          const firstItem = items[first];
+          assert.ok(firstItem);
+          assert.equal(
+            items.some((item) => item.key === `m504_${suffix}_inactive`),
+            false,
+          );
+          assert.equal(
+            items.some((item) => item.key === `m504_${suffix}_unpriced`),
+            false,
+          );
+          assert.equal('costPaise' in firstItem, false);
+
+          const firstPageItem = await request(http)
+            .get(`/api/v1/services?page=${first + 1}&pageSize=1`)
+            .expect(200);
+          assert.equal(firstPageItem.body.items.length, 1);
+          assert.equal(firstPageItem.body.items[0]._id, String(records[1]?._id));
+          assert.equal(firstPageItem.body.total, fullPage.body.total);
+
+          const beyond = await request(http)
+            .get('/api/v1/services?page=999&pageSize=100')
+            .expect(200);
+          assert.deepEqual(beyond.body.items, []);
+          assert.equal(beyond.body.total, fullPage.body.total);
+          await request(http).get('/api/v1/services?page=1&pageSize=101').expect(400);
+        },
+      );
+
+      await t.test(
         'category endpoint is public and returns a catalogue page envelope',
         async () => {
           const response = await request(http)

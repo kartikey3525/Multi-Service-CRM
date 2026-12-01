@@ -443,3 +443,10 @@ These are follow-up operational/configuration reviews, not blockers to M5-01. B3
 | Admin top-up queue  | `/admin/wallet-requests` (`/admin/wallet/topups`) | Fair   | Old page counts could be mistaken for the new filtered page during loading; P1 clarity risk | Resolved: busy summary region and labeled skeletons; covered by `admin-topup-pagination.spec.ts`                  |
 
 Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The route sweep is layout/landmark evidence, not a full accessibility audit.
+
+## M5-04 — public service catalogue read acceptance (2026-12-01)
+
+- Scope: test the public service-list acceptance gap left after category and unpriced-service checks. `QUESTIONS.md` item 46 records criteria and assumptions.
+- Added a real-Mongo integration subtest covering active/priced visibility, deterministic key ordering inside one category, bounded one-item pagination, stable IDs and total count, empty out-of-range pages, and omission of internal cost. Existing repository filters and sort already implement the expected behavior; no price, order, or form-approval rule changed.
+- Environment: branch `frontend-demo` at `4a68870`; worktree was clean before edits. `docker compose ps` could not resolve required Mongo URI variables because they were absent from the process environment; direct `docker ps` was denied access to the Docker socket. No `.env` was read and no container or volume was changed.
+- API lint, typecheck, build passed; API unit tests passed 76/76 with 10 Mongo-only cases skipped. `pnpm --filter @franchise-crm/api test:integration` ran 10 integration parents, all skipped because `MONGODB_TEST_URI` was unavailable. `git diff --check` passed. No browser, Playwright, responsive, accessibility, or Mongo acceptance checks were run.
