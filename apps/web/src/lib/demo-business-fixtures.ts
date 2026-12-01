@@ -23,7 +23,10 @@ export type DemoServiceRecord = ServiceRecord & {
   turnaroundHours: number;
 };
 
-const serviceMetadata: Record<string, Omit<DemoServiceRecord, keyof ServiceRecord>> = {
+const serviceMetadata: Record<
+  string,
+  Pick<DemoServiceRecord, 'costPaise' | 'requiredDocuments' | 'turnaroundHours'>
+> = {
   utility_bills: {
     costPaise: 25_000,
     requiredDocuments: ['Latest utility bill'],
@@ -65,6 +68,7 @@ export const demoServices: DemoServiceRecord[] = [
   name: String(name),
   category: String(category),
   active: true,
+  priceConfigured: true,
   basePricePaise: Number(price),
   gstRateBps: 1800,
   createdAt: d(1),

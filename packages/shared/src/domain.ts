@@ -60,6 +60,8 @@ export const OrderSchema = z.object({
   amountPaise: paise.nonnegative(),
   gstPaise: paise.nonnegative(),
   totalPaise: paise.nonnegative(),
+  formVersion: z.number().int().safe().positive().optional(),
+  formData: z.record(z.string(), z.unknown()).optional(),
   assignedTo: id.nullable(),
   customerName: z.string(),
   createdAt: isoDate,
@@ -84,12 +86,226 @@ export const ServiceSchema = z.object({
   name: z.string(),
   category: z.string(),
   active: z.boolean(),
+  priceConfigured: z.boolean().default(true),
   basePricePaise: paise.nonnegative(),
   gstRateBps: z.number().int().nonnegative(),
+  requiredDocuments: z.array(z.string()).default([]),
+  turnaroundHours: z.number().int().positive().nullable().default(null),
   createdAt: isoDate,
   updatedAt: isoDate,
 });
 export type ServiceRecord = z.infer<typeof ServiceSchema>;
+
+const catalogueKey = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9_]{1,39}$/, 'Use a lowercase key with letters, digits, and underscores.');
+const catalogueName = z.string().trim().min(2).max(120);
+
+export const ServiceCategorySchema = z
+  .object({
+    _id: id,
+    key: catalogueKey,
+    name: catalogueName,
+    active: z.boolean(),
+    sortOrder: z.number().int().safe().nonnegative(),
+    createdAt: isoDate,
+    updatedAt: isoDate,
+  })
+  .strict();
+export type ServiceCategoryRecord = z.infer<typeof ServiceCategorySchema>;
+
+export const ServiceCategoryInputSchema = z
+  .object({
+    key: catalogueKey,
+    name: catalogueName,
+    active: z.boolean().default(true),
+    sortOrder: z.number().int().safe().nonnegative().default(0),
+  })
+  .strict();
+export type ServiceCategoryInput = z.infer<typeof ServiceCategoryInputSchema>;
+
+const serviceManagementObject = z
+  .object({
+    key: catalogueKey,
+    name: catalogueName,
+    category: catalogueName,
+    description: z.string().trim().max(1000).default(''),
+    basePricePaise: paise.nonnegative().nullable().default(null),
+    costPaise: paise.nonnegative().nullable().default(null),
+    gstRateBps: paise.nonnegative().max(10000),
+    requiredDocuments: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+    turnaroundHours: z.number().int().safe().positive().max(8760).nullable().default(null),
+    active: z.boolean().default(true),
+  })
+  .strict();
+
+export const ServiceManagementInputSchema = serviceManagementObject.refine(
+  (service) =>
+    service.basePricePaise === null ||
+    service.costPaise === null ||
+    service.costPaise <= service.basePricePaise,
+  { message: 'Internal cost cannot exceed the configured customer price.', path: ['costPaise'] },
+);
+export type ServiceManagementInput = z.infer<typeof ServiceManagementInputSchema>;
+
+export const ServiceManagementPatchSchema = serviceManagementObject
+  .partial()
+  .strict()
+  .refine((patch) => Object.keys(patch).length > 0, {
+    message: 'At least one service field is required.',
+  })
+  .refine(
+    (patch) =>
+      patch.basePricePaise === undefined ||
+      patch.costPaise === undefined ||
+      patch.basePricePaise === null ||
+      patch.costPaise === null ||
+      patch.costPaise <= patch.basePricePaise,
+    { message: 'Internal cost cannot exceed the configured customer price.', path: ['costPaise'] },
+  );
+export type ServiceManagementPatch = z.infer<typeof ServiceManagementPatchSchema>;
+
+export const ServiceManagementRecordSchema = serviceManagementObject
+  .extend({
+    _id: id,
+    createdAt: isoDate,
+    updatedAt: isoDate,
+  })
+  .strict();
+export type ServiceManagementRecord = z.infer<typeof ServiceManagementRecordSchema>;
+
+export const ServiceFormFieldSchema = z
+  .object({
+    key: z
+      .string()
+      .trim()
+      .regex(/^[a-z][a-zA-Z0-9_]{0,39}$/),
+    label: z.string().trim().min(1).max(120),
+    type: z.enum(['text', 'textarea', 'number', 'email', 'phone', 'date', 'select', 'checkbox']),
+    required: z.boolean(),
+    options: z.array(z.string().trim().min(1).max(120)).max(50).optional(),
+  })
+  .strict()
+  .superRefine((field, context) => {
+    if (field.type === 'select' && (!field.options || field.options.length === 0)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: 'Select fields require options.',
+      });
+    }
+    if (field.type !== 'select' && field.options?.length) {
+      context.addIssue({
+        code: 'custom',
+        path: ['options'],
+        message: 'Only select fields can define options.',
+      });
+    }
+  });
+export type ServiceFormField = z.infer<typeof ServiceFormFieldSchema>;
+
+export const ServiceFormFieldsSchema = z
+  .array(ServiceFormFieldSchema)
+  .min(1)
+  .max(40)
+  .superRefine((fields, context) => {
+    const keys = new Set<string>();
+    fields.forEach((field, index) => {
+      if (keys.has(field.key))
+        context.addIssue({
+          code: 'custom',
+          path: [index, 'key'],
+          message: 'Field keys must be unique.',
+        });
+      keys.add(field.key);
+    });
+  });
+
+export const ServiceFormSaveSchema = z
+  .object({
+    expectedVersion: z.number().int().safe().nonnegative(),
+    fields: ServiceFormFieldsSchema,
+  })
+  .strict();
+
+export const ServiceFormVersionSchema = z
+  .object({
+    version: z.number().int().safe().positive(),
+    fields: ServiceFormFieldsSchema,
+    createdAt: isoDate,
+  })
+  .strict();
+
+export const ServiceFormResponseSchema = z
+  .object({
+    serviceId: id,
+    serviceKey: catalogueKey,
+    serviceName: catalogueName,
+    category: catalogueName,
+    version: z.number().int().safe().positive(),
+    fields: ServiceFormFieldsSchema,
+    versionCount: z.number().int().safe().positive(),
+  })
+  .strict();
+
+export type ServiceFormSubmissionResult = {
+  success: boolean;
+  errors: Array<{ field: string; message: string }>;
+};
+
+/** Validates submitted dynamic fields without evaluating money or executable expressions. */
+export function validateServiceFormSubmission(
+  inputFields: readonly ServiceFormField[],
+  inputValues: Record<string, unknown>,
+): ServiceFormSubmissionResult {
+  const errors: ServiceFormSubmissionResult['errors'] = [];
+  const fields = ServiceFormFieldsSchema.safeParse(inputFields);
+  if (!fields.success)
+    return { success: false, errors: [{ field: '', message: 'Form definition is invalid.' }] };
+  for (const field of fields.data) {
+    const value = inputValues[field.key];
+    const empty = value === undefined || value === null || value === '';
+    if (empty) {
+      if (field.required) errors.push({ field: field.key, message: 'This field is required.' });
+      continue;
+    }
+    if (typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+      errors.push({ field: field.key, message: 'Enter a valid value.' });
+      continue;
+    }
+    const stringValue = String(value).trim();
+    if (
+      field.type === 'number' &&
+      (!Number.isFinite(Number(stringValue)) || stringValue.length > 40)
+    )
+      errors.push({ field: field.key, message: 'Enter a valid number.' });
+    else if (
+      field.type === 'phone' &&
+      (!/^[+]?[-\d\s().]{7,24}$/.test(stringValue) ||
+        stringValue.replace(/\D/g, '').length < 7 ||
+        stringValue.replace(/\D/g, '').length > 15)
+    )
+      errors.push({ field: field.key, message: 'Enter a valid phone number.' });
+    else if (field.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stringValue))
+      errors.push({ field: field.key, message: 'Enter a valid email address.' });
+    else if (field.type !== 'number' && stringValue.length > 2000)
+      errors.push({ field: field.key, message: 'This value is too long.' });
+    else if (field.type === 'select' && !field.options?.includes(stringValue))
+      errors.push({ field: field.key, message: 'Choose one of the listed options.' });
+    else if (field.type === 'checkbox' && !['true', 'false', 'on', 'off'].includes(stringValue))
+      errors.push({ field: field.key, message: 'Choose a valid checkbox value.' });
+    else if (
+      field.type === 'date' &&
+      (!/^\d{4}-\d{2}-\d{2}$/.test(stringValue) ||
+        Number.isNaN(Date.parse(`${stringValue}T00:00:00Z`)) ||
+        new Date(`${stringValue}T00:00:00Z`).toISOString().slice(0, 10) !== stringValue)
+    )
+      errors.push({ field: field.key, message: 'Enter a valid date.' });
+  }
+  return { success: errors.length === 0, errors };
+}
 
 export const CommissionSchema = z.object({
   _id: id,

@@ -266,8 +266,13 @@ test('partner can create an order from the dedicated route and find it in the or
   await expect(page).toHaveURL(/\/partner$/);
   await page.goto('/partner/orders/new');
   await expect(page.getByRole('heading', { name: /new order/i })).toBeVisible();
-  await page.getByLabel('Customer name').first().fill('A2 New Order Customer');
-  await page.getByRole('button', { name: 'Place order' }).first().click();
+  const orderCard = page.locator('article').filter({
+    has: page.getByRole('heading', { name: 'Utility bill payments' }),
+  });
+  await orderCard.getByLabel('Customer name').fill('A2 New Order Customer');
+  await orderCard.getByLabel('Customer mobile').fill('9876543210');
+  await orderCard.getByRole('checkbox').check();
+  await orderCard.getByRole('button', { name: 'Place order' }).click();
   await expect(page.getByRole('status')).toContainText('Order SN-26-');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await page.getByRole('link', { name: /view your orders/i }).click();
@@ -343,8 +348,13 @@ test('partner places an order, requests funds, records customers and support, an
   await expect(page.getByText('Available wallet')).toBeVisible();
 
   await page.goto('/partner/services');
-  await page.getByLabel('Customer name').first().fill('Asha Kulkarni');
-  await page.getByRole('button', { name: 'Place order' }).first().click();
+  const orderCard = page.locator('article').filter({
+    has: page.getByRole('heading', { name: 'Utility bill payments' }),
+  });
+  await orderCard.getByLabel('Customer name').fill('Asha Kulkarni');
+  await orderCard.getByLabel('Customer mobile').fill('9876543211');
+  await orderCard.getByRole('checkbox').check();
+  await orderCard.getByRole('button', { name: 'Place order' }).click();
   await expect(page.getByRole('status')).toContainText('Order SN-26-');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
 

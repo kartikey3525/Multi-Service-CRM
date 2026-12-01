@@ -138,7 +138,8 @@ function requiredPermission(path: string, method: string): string | null {
   if (path.startsWith('/v1/admin/ledger/adjustments')) return 'wallet.adjust';
   if (path.startsWith('/v1/admin/ledger')) return 'wallet.read';
   if (path.startsWith('/v1/admin/services')) return 'services.manage';
-  if (path.startsWith('/v1/admin/forms')) return method === 'GET' ? 'forms.read' : 'forms.manage';
+  if (path.startsWith('/v1/admin/forms'))
+    return method === 'GET' ? 'services.read' : 'services.manage';
   if (path.startsWith('/v1/admin/plans')) return method === 'GET' ? 'plans.read' : 'plans.manage';
   if (path.startsWith('/v1/admin/audit')) return 'audit.read';
   if (path.startsWith('/v1/notifications') || path.startsWith('/v1/search')) return 'identity.me';
@@ -173,7 +174,8 @@ function requiredPermission(path: string, method: string): string | null {
   if (path.startsWith('/v1/partner/commissions')) return 'commissions.read';
   if (path.startsWith('/v1/partner/tickets'))
     return method === 'GET' ? 'tickets.read' : 'tickets.manage';
-  if (path === '/v1/services' && method === 'GET') return null;
+  if ((path === '/v1/services' || path === '/v1/services/categories') && method === 'GET')
+    return null;
   if (path.startsWith('/v1/services')) return 'services.read';
   if (path.startsWith('/v1/admin/reports')) return 'reports.read';
   if (path.startsWith('/v1/admin/content')) return 'content.manage';
@@ -238,6 +240,8 @@ export async function mockApiFetch(
   const clientIp = headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'demo-local-client';
 
   const actor = currentDemoUser();
+  if (path.startsWith('/v1/admin') && actor && actor.kind !== 'admin')
+    return json({ message: 'Administrator access is required.' }, 403);
   if (
     actor?.partner?.status === 'suspended' &&
     path !== '/v1/auth/me' &&
@@ -1518,6 +1522,52 @@ export async function mockApiFetch(
     writeAudit('settings.updated', 'settings', 'portal');
     return json({ settings });
   }
+  if (path.startsWith('/v1/services/') && path.endsWith('/form') && method === 'GET') {
+    const serviceId = path.split('/').at(-2) ?? '';
+    const data = readMockData();
+    const service = data.services.find(
+      (item) => item._id === serviceId && item.active && item.basePricePaise !== null,
+    );
+    const form = data.serviceForms.find((item) => item.serviceId === serviceId);
+    const current = form?.versions.at(-1);
+    if (!service || !current) return json({ message: 'Published service form not found.' }, 404);
+    return json({
+      serviceId,
+      serviceKey: service.key,
+      serviceName: service.name,
+      category: service.category,
+      version: current.version,
+      fields: current.fields,
+      versionCount: form?.versions.length ?? 0,
+    });
+  }
+  if (path === '/v1/services/categories' && method === 'GET') {
+    const data = readMockData();
+    const categories = [
+      ...new Set(
+        data.services.filter((service) => service.active).map((service) => service.category),
+      ),
+    ].sort((left, right) => left.localeCompare(right));
+    const page = Math.max(1, Number(url.searchParams.get('page') ?? 1));
+    const pageSize = Math.min(100, Math.max(1, Number(url.searchParams.get('pageSize') ?? 100)));
+    return json({
+      items: categories.slice((page - 1) * pageSize, page * pageSize).map((name, index) => ({
+        _id: `64b0000000000000000000${String(index + 1).padStart(2, '0')}`,
+        key: name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '_')
+          .replace(/^_|_$/g, ''),
+        name,
+        active: true,
+        sortOrder: index,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      })),
+      total: categories.length,
+      page,
+      pageSize,
+    });
+  }
   if (path === '/v1/services' && method === 'GET') {
     const items = readMockData()
       .services.filter((service) => service.active)
@@ -1595,6 +1645,7 @@ export async function mockApiFetch(
       name,
       category,
       active,
+      priceConfigured: true,
       basePricePaise,
       costPaise,
       gstRateBps,
@@ -1709,6 +1760,12 @@ export async function mockApiFetch(
     const form = readMockData().serviceForms.find((item) => item.serviceId === serviceId);
     if (!form) return json({ message: 'Service form not found.' }, 404);
     const fields = body.fields;
+    const current = form.versions.at(-1);
+    if (
+      body.expectedVersion !== undefined &&
+      Number(body.expectedVersion) !== (current?.version ?? 0)
+    )
+      return json({ message: 'Service form changed; reload before saving.' }, 409);
     const validTypes = [
       'text',
       'textarea',
@@ -1753,7 +1810,6 @@ export async function mockApiFetch(
         },
         400,
       );
-    const current = form.versions.at(-1);
     const version = {
       version: (current?.version ?? 0) + 1,
       fields: normalized,
@@ -1963,6 +2019,14 @@ export async function mockApiFetch(
       amountPaise,
       gstPaise,
       totalPaise: amountPaise + gstPaise,
+      ...(typeof body.formVersion === 'number' &&
+      Number.isSafeInteger(body.formVersion) &&
+      body.formVersion > 0
+        ? { formVersion: body.formVersion }
+        : {}),
+      ...(body.formData && typeof body.formData === 'object' && !Array.isArray(body.formData)
+        ? { formData: body.formData as Record<string, unknown> }
+        : {}),
       assignedTo: null,
       customerName: String(body.customerName ?? 'Demo customer'),
       createdAt: now,

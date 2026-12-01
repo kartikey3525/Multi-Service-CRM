@@ -64,6 +64,7 @@ const roleDefinitions: SeedRole[] = [
       Permission.ordersRead,
       Permission.ordersProcess,
       Permission.filesDownload,
+      Permission.servicesRead,
     ],
   },
   {
@@ -83,7 +84,13 @@ const roleDefinitions: SeedRole[] = [
     key: 'content_manager',
     name: 'Content manager',
     kind: 'admin',
-    permissions: [...adminIdentity, Permission.contentRead, Permission.contentManage],
+    permissions: [
+      ...adminIdentity,
+      Permission.contentRead,
+      Permission.contentManage,
+      Permission.servicesRead,
+      Permission.servicesManage,
+    ],
   },
   {
     key: 'sales',
@@ -120,6 +127,7 @@ const roleDefinitions: SeedRole[] = [
       Permission.reportsRead,
       Permission.filesUpload,
       Permission.filesDownload,
+      Permission.servicesRead,
     ],
   },
   {
@@ -142,6 +150,7 @@ const roleDefinitions: SeedRole[] = [
       Permission.teamManage,
       Permission.filesUpload,
       Permission.filesDownload,
+      Permission.servicesRead,
     ],
   },
   {
@@ -163,6 +172,7 @@ const roleDefinitions: SeedRole[] = [
       Permission.leadsManage,
       Permission.filesUpload,
       Permission.filesDownload,
+      Permission.servicesRead,
     ],
   },
   {

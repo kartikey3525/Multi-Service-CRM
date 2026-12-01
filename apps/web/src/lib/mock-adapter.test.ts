@@ -569,6 +569,14 @@ test('service catalogue, admin configuration, categories, and versioned service 
   assert.ok(publicItems.some((service) => service.name === 'PAN card services'));
   assert.ok(publicItems.every((service) => !('costPaise' in service)));
 
+  localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  const panService = publicItems.find((service) => service.name === 'PAN card services');
+  const publishedForm = await call(`/services/${String(panService?._id)}/form`);
+  assert.equal(publishedForm.status, 200);
+  assert.equal((publishedForm.body as { version: number }).version, 1);
+  assert.equal((await call('/services/not-a-published-service/form')).status, 404);
+
+  localStorage.removeItem('franchise-crm-demo-user');
   assert.equal((await call('/admin/services')).status, 401);
   assert.equal((await call('/admin/forms')).status, 401);
   localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
@@ -635,6 +643,7 @@ test('service catalogue, admin configuration, categories, and versioned service 
   });
   assert.equal(badForm.status, 400);
   const formUpdate = await call(`/admin/forms/${pan?._id}`, 'PUT', {
+    expectedVersion: 1,
     fields: [
       { key: 'pan_number', label: 'PAN number', type: 'text', required: true },
       { key: 'date_of_birth', label: 'Date of birth', type: 'date', required: true },
@@ -649,6 +658,15 @@ test('service catalogue, admin configuration, categories, and versioned service 
   });
   assert.equal(formUpdate.status, 200);
   assert.equal((formUpdate.body as { version: number }).version, 2);
+  assert.equal(
+    (
+      await call(`/admin/forms/${pan?._id}`, 'PUT', {
+        expectedVersion: 1,
+        fields: [{ key: 'customer_name', label: 'Name', type: 'text', required: true }],
+      })
+    ).status,
+    409,
+  );
   const savedForm = await call(`/admin/forms/${pan?._id}`);
   assert.equal(savedForm.status, 200);
   assert.equal((savedForm.body as { form: { fields: unknown[] } }).form.fields.length, 3);

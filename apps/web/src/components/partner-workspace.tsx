@@ -6,6 +6,7 @@ import { DashboardMetrics, DashboardSection, MetricCard } from './dashboard-prim
 import { apiGet, apiPatch, apiPost, apiUpload } from '../lib/api-client';
 import { isDemoMode } from '../lib/demo-mode';
 import messages from '../messages/en.json';
+import { PartnerServiceOrderForm } from './partner-service-order-form';
 import {
   Money,
   type OrderRecord,
@@ -216,29 +217,26 @@ export function PartnerWorkspace({ view }: { view: string }) {
     void refresh();
   }, [refresh]);
 
-  async function createOrder(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function createOrder(
+    service: ServiceRecord,
+    customerName: string,
+    formData: Record<string, unknown>,
+    formVersion: number,
+  ) {
     setBusy(true);
     setError('');
     setNotice('');
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    const service = services.find((item) => item._id === form.get('serviceId'));
-    if (!service) {
-      setBusy(false);
-      setError('Choose an available service.');
-      return;
-    }
     try {
       const result = await apiPost<{ order: OrderRecord; trackingToken: string }>('/v1/orders', {
         serviceId: service._id,
-        customerName: form.get('customerName'),
+        customerName,
+        formVersion,
+        formData,
         amountPaise: service.basePricePaise,
       });
       setNotice(
         `Order ${result.order.orderNumber} placed. Customer tracking token: ${result.trackingToken}`,
       );
-      formElement.reset();
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not place order.');
@@ -649,22 +647,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   <h2>{service.name}</h2>
                   <p className="muted">Service request · GST {service.gstRateBps / 100}%</p>
                   <strong>{money(service.basePricePaise)}</strong>
-                  <form className="form" onSubmit={createOrder}>
-                    <input type="hidden" name="serviceId" value={service._id} />
-                    <label className="field">
-                      <span>Customer name</span>
-                      <input name="customerName" minLength={2} maxLength={120} required />
-                    </label>
-                    <button
-                      className="button"
-                      disabled={busy || !wallet || wallet.balancePaise < service.basePricePaise}
-                    >
-                      {busy ? 'Placing…' : 'Place order'}
-                    </button>
-                    {wallet && wallet.balancePaise < service.basePricePaise ? (
-                      <small className="muted">Top up your wallet to order this service.</small>
-                    ) : null}
-                  </form>
+                  <PartnerServiceOrderForm
+                    service={service}
+                    busy={busy}
+                    disabled={!wallet || wallet.balancePaise < service.basePricePaise}
+                    onOrder={createOrder}
+                  />
                 </article>
               ))}
             </section>

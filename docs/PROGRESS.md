@@ -4,19 +4,27 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 
 ## Verification status
 
-| Item                               | Last verified (date, who, how)                                                                                                         | Status                                      |
-| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| Lint, typecheck, unit tests, build | 2026-11-26, Codex, `make check`; these stages passed before Docker-backed API integration stopped the target                           | Verified locally; integration stage blocked |
-| Mongo integration                  | 2026-11-26, owner-run `make api-test`; repository scoping and parallel gapless invoice test passed                                     | Verified (owner-reported)                   |
-| Authorization probe                | 2026-11-26, owner-run `make mongo-probe`                                                                                               | Verified (owner-reported)                   |
-| Migration application              | 2026-11-26, owner reports billing migration applied                                                                                    | Verified (owner-reported)                   |
-| Playwright/browser                 | 2026-11-26, Codex, `BASE_URL=http://127.0.0.1:3100 pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1`; 12/12 | Verified for current Phase A routes         |
-| Responsive 375/768/1280            | 2026-11-26, Codex, Playwright route sweep in the same 12-test command; no overflow detected                                            | Verified for scanned routes                 |
-| Accessibility                      | 2026-11-26, Codex, route sweep checked accessible names on buttons; no comprehensive audit                                             | Partially checked                           |
-| Local server/site reachability     | 2026-11-26, Codex, Playwright standalone webServer served the route sweep and wallet flow                                              | Verified during Playwright                  |
-| Web container health/shared import | 2026-11-26, owner reports unhealthy before A0d due shared build `tsconfig.json` missing                                                | Failed before A0d (owner-reported)          |
+| Item                               | Last verified (date, who, how)                                                                                                                            | Status                                        |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| Lint, typecheck, unit tests, build | 2026-12-01, Codex, `pnpm lint`, `pnpm typecheck`, `pnpm exec turbo run test --force`, `pnpm build`; API 76 pass/10 Mongo skipped, shared 32/32, web 41/41 | Verified locally; Mongo cases skipped         |
+| Mongo integration                  | 2026-12-01, Codex, M5-01 integration test skipped because `MONGODB_TEST_URI` is unset; Docker socket inaccessible                                         | Unverified for M5-01                          |
+| Authorization probe                | 2026-12-01, Codex, not run; Docker socket inaccessible                                                                                                    | Unverified for this task                      |
+| Migration application              | 2026-12-01, Codex, `node --check apps/api/migrations/202612010023-service-catalogue.js`; migration not applied                                            | Syntax verified; Mongo application unverified |
+| Playwright/browser                 | 2026-12-01, Codex, focused one-worker order flows; 2/2 with configured standalone webServer and Chromium                                                  | Verified for focused M5-01 flows              |
+| Responsive 375/768/1280            | 2026-12-01, Codex, no responsive route sweep in M5-01                                                                                                     | Unverified for M5-01                          |
+| Accessibility                      | 2026-12-01, Codex, no comprehensive audit; focused flow assertions only                                                                                   | Unverified beyond focused flow                |
+| Local server/site reachability     | 2026-12-01, Codex, standalone server ran as Playwright `webServer`; no separate HTTP/health check                                                         | Verified only during Playwright               |
+| Web container health/shared import | 2026-12-01, Codex, Docker daemon socket denied                                                                                                            | Unverified                                    |
 
 Last check limitation: Docker could not access `/Users/admin/.docker/run/docker.sock` (`permission denied`).
+
+## 2026-12-01 — M5-01 services/forms API and dynamic order form
+
+- Added shared service/category/form contracts and validation; NestJS catalogue routes; global Mongo catalogue models and migration; permission-gated admin service/form operations with audit records; and partner-only published-form reads. Repository code documents why global catalogue configuration is not actor-scoped. The partner demo order form loads and validates the current immutable form version and sends its answers/version with the order request.
+- `pnpm lint`, `pnpm typecheck`, `pnpm build`, and `pnpm exec turbo run test --force` passed. Totals: API 76 passed, 10 Mongo-only skipped; shared 32/32; web 41/41. `node --check apps/api/migrations/202612010023-service-catalogue.js` and `git diff --check` passed.
+- Focused Playwright command `pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1 --grep 'partner can create an order from the dedicated route|partner places an order'` passed 2/2. The first focused attempt was 1/2: an ambiguous locator filled a different service card than the one submitted. Scoping the flow to the named Utility bill payments card fixed the test, and the rerun passed. The standalone production web server and Chromium ran under Playwright and shut down afterward.
+- Docker/Compose and real-Mongo migration/integration checks did not run: Docker socket access was denied and `MONGODB_TEST_URI` was unset. No database migration was applied. There was no standalone server/health request, responsive width sweep, or comprehensive accessibility audit. Local data and named volumes were not changed; `.env` was not read.
+- Release follow-ups: owner-approved live service names/prices are still required before production catalogue rollout; current demo amounts are illustrative. Confirm whether production requires a separate form approval/publish stage. M6 order persistence must validate and retain the selected form version and submitted answers.
 
 2026-11-26 A1 dashboard changes: `make check` passed lint, typecheck, unit tests (web 16/16, shared 17/17, API 17 passed/2 Mongo-only skipped), and builds; Docker denied access at API integration. Browser and responsive checks were not run.
 

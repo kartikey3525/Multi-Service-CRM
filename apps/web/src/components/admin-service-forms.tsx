@@ -82,6 +82,7 @@ export function AdminServiceForms() {
     try {
       if (!selected) throw new Error(copy.error);
       const result = await apiPut<{ version: number }>(`/v1/admin/forms/${selected.serviceId}`, {
+        expectedVersion: version,
         fields,
       });
       setVersion(result.version);

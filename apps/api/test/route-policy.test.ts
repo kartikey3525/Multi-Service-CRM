@@ -6,6 +6,10 @@ import { AdminUsersController } from '../src/modules/identity/admin-users.contro
 import { AuditController } from '../src/modules/identity/audit.controller';
 import { AuthController } from '../src/modules/identity/auth.controller';
 import { WalletController } from '../src/modules/wallet/wallet.controller';
+import {
+  AdminCatalogueController,
+  CatalogueController,
+} from '../src/modules/catalogue/catalogue.controller';
 import { PUBLIC_ROUTE, REQUIRED_PERMISSION } from '../src/modules/identity/identity.decorator';
 
 test('every HTTP handler is explicitly public or declares a permission', () => {
@@ -15,6 +19,8 @@ test('every HTTP handler is explicitly public or declares a permission', () => {
     AdminUsersController,
     AuditController,
     WalletController,
+    CatalogueController,
+    AdminCatalogueController,
   ];
   const missing: string[] = [];
   for (const controller of controllers) {
