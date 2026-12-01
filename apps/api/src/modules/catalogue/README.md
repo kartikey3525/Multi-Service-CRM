@@ -26,6 +26,9 @@ stored in these collections.
 
 - Service prices and costs are safe integer paise; cost cannot exceed configured
   customer price. Public service reads omit internal cost.
+- Service input defaults match the shared contract and Mongo model: an omitted
+  description is stored as an empty string, and a null turnaround time remains
+  unset. Unpriced services stay excluded from public and partner-orderable reads.
 - An active service may remain unpriced in admin configuration; it is excluded
   from public/orderable catalogue and partner form reads until finance configures
   a price. Demo/test amounts are illustrative, not approved live bands.
@@ -46,6 +49,9 @@ stored in these collections.
 - `apps/api/test/catalogue.integration.test.ts`: real replica-set migration,
   service creation, audit, public redaction, stale form-write conflict, and
   partner/admin access (`MONGODB_TEST_URI` must target a test-only database).
+  Six category subtests cover public access/envelope, inactive filtering,
+  deterministic sort, bounded pagination and empty pages, normalized idempotent
+  creation through service management, and unauthorized-write denial.
 - `packages/shared/src/catalogue.test.ts`: category/service/form contracts and
   dynamic submission validation.
 - The web mock adapter tests exercise permissions, version conflicts, and the
@@ -61,3 +67,14 @@ using a separate test-only database. The test covers service creation, public
 price redaction, invalid fractional paise, immutable form versioning and stale
 write rejection, partner/admin access, and audit records. No production
 catalogue values were seeded or approved by this test.
+
+## M5-02 category acceptance
+
+Verified 2026-12-01: all six category subtests in
+`catalogue.integration.test.ts` passed against the local Mongo replica set.
+The first run exposed a contract mismatch: the shared service schema permits an
+empty default description and null turnaround time, but the Mongoose model
+rejected both and returned 500. The model now stores the empty description and
+accepts null turnaround time, matching the shared schema and Mongo validator.
+API typecheck passed. This task adds no category CRUD lifecycle, production
+price, order persistence, payment, or form-approval rule.

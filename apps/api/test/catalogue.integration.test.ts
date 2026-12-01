@@ -20,7 +20,7 @@ test(
   {
     skip: testUri ? false : 'Set MONGODB_TEST_URI to a test-only MongoDB replica set.',
   },
-  async () => {
+  async (t) => {
     if (!testUri) throw new Error('MONGODB_TEST_URI is required.');
     const parsedUri = new URL(testUri);
     assert.match(parsedUri.pathname, /(?:^|_)test(?:_|$)/i);
@@ -253,6 +253,151 @@ test(
       assert.ok(await AuditModel.exists({ action: 'service.created', entityId: serviceId }));
       assert.ok(
         await AuditModel.exists({ action: 'service.form_version_created', entityId: serviceId }),
+      );
+
+      await t.test(
+        'category endpoint is public and returns a catalogue page envelope',
+        async () => {
+          const response = await request(http)
+            .get('/api/v1/services/categories?page=1&pageSize=10')
+            .expect(200);
+          assert.ok(Array.isArray(response.body.items));
+          assert.equal(response.body.page, 1);
+          assert.equal(response.body.pageSize, 10);
+          assert.ok(Number.isSafeInteger(response.body.total));
+        },
+      );
+
+      await t.test('public category endpoint omits inactive categories', async () => {
+        const key = `hidden_${randomUUID().replaceAll('-', '')}`;
+        await ServiceCategoryModel.create({
+          key,
+          name: 'Hidden category',
+          active: false,
+          sortOrder: 0,
+        });
+        const response = await request(http).get('/api/v1/services/categories').expect(200);
+        assert.equal(
+          response.body.items.some((item: { key: string }) => item.key === key),
+          false,
+        );
+      });
+
+      await t.test(
+        'public categories use deterministic sort order and key tie-breaks',
+        async () => {
+          const suffix = randomUUID().replaceAll('-', '').slice(0, 16);
+          const firstKey = `ordered_${suffix}_a`;
+          const secondKey = `ordered_${suffix}_b`;
+          const lastKey = `ordered_${suffix}_c`;
+          await ServiceCategoryModel.create([
+            { key: lastKey, name: 'Last', active: true, sortOrder: 11 },
+            { key: secondKey, name: 'Second', active: true, sortOrder: 10 },
+            { key: firstKey, name: 'First', active: true, sortOrder: 10 },
+          ]);
+          const response = await request(http)
+            .get('/api/v1/services/categories?page=1&pageSize=100')
+            .expect(200);
+          const keys = response.body.items.map((item: { key: string }) => item.key);
+          assert.ok(keys.indexOf(firstKey) < keys.indexOf(secondKey));
+          assert.ok(keys.indexOf(secondKey) < keys.indexOf(lastKey));
+        },
+      );
+
+      await t.test(
+        'category pagination is bounded, stable, and reports the full total',
+        async () => {
+          const suffix = randomUUID().replaceAll('-', '');
+          await ServiceCategoryModel.create([
+            { key: `page_${suffix}_a`, name: 'Page A', active: true, sortOrder: 0 },
+            { key: `page_${suffix}_b`, name: 'Page B', active: true, sortOrder: 0 },
+            { key: `page_${suffix}_c`, name: 'Page C', active: true, sortOrder: 0 },
+          ]);
+          const first = await request(http)
+            .get('/api/v1/services/categories?page=1&pageSize=1')
+            .expect(200);
+          const second = await request(http)
+            .get('/api/v1/services/categories?page=2&pageSize=1')
+            .expect(200);
+          const all = await request(http)
+            .get('/api/v1/services/categories?page=1&pageSize=100')
+            .expect(200);
+          assert.equal(first.body.items.length, 1);
+          assert.equal(second.body.items.length, 1);
+          assert.equal(first.body.total, second.body.total);
+          assert.equal(String(first.body.items[0]._id), String(all.body.items[0]._id));
+          assert.equal(String(second.body.items[0]._id), String(all.body.items[1]._id));
+          assert.notEqual(String(first.body.items[0]._id), String(second.body.items[0]._id));
+          assert.equal(first.body.page, 1);
+          assert.equal(second.body.page, 2);
+          const beyond = await request(http)
+            .get('/api/v1/services/categories?page=999&pageSize=1')
+            .expect(200);
+          assert.deepEqual(beyond.body.items, []);
+          assert.equal(beyond.body.total, first.body.total);
+          await request(http).get('/api/v1/services/categories?page=1&pageSize=101').expect(400);
+        },
+      );
+
+      await t.test('equivalent service category names reuse one normalized category', async () => {
+        const suffix = randomUUID().replaceAll('-', '').slice(0, 12);
+        const createService = async (key: string, category: string) => {
+          const response = await request(http)
+            .post('/api/v1/admin/services')
+            .set('x-test-session', 'catalogue-manager')
+            .send({
+              key,
+              name: `Category reuse ${key}`,
+              category,
+              description: '',
+              basePricePaise: null,
+              costPaise: null,
+              gstRateBps: 0,
+              requiredDocuments: [],
+              turnaroundHours: null,
+              active: true,
+            });
+          assert.equal(response.status, 201, JSON.stringify(response.body));
+        };
+        await createService(`category_${suffix}_one`, `  M5-02 Category ${suffix}  `);
+        await createService(`category_${suffix}_two`, `M5 02 Category ${suffix}`);
+        const key = `m5_02_category_${suffix}`.toLowerCase();
+        assert.equal(await ServiceCategoryModel.countDocuments({ key }), 1);
+      });
+
+      await t.test(
+        'category creation through service management denies unauthorized actors without writes',
+        async () => {
+          const category = `denied_${randomUUID().replaceAll('-', '')}`;
+          const payload = {
+            key: `denied_${randomUUID().replaceAll('-', '').slice(0, 12)}`,
+            name: 'Denied category service',
+            category,
+            description: '',
+            basePricePaise: null,
+            costPaise: null,
+            gstRateBps: 0,
+            requiredDocuments: [],
+            turnaroundHours: null,
+            active: true,
+          };
+          await request(http).post('/api/v1/admin/services').send(payload).expect(401);
+          await request(http)
+            .post('/api/v1/admin/services')
+            .set('x-test-session', 'catalogue-reader')
+            .send(payload)
+            .expect(403);
+          await request(http)
+            .post('/api/v1/admin/services')
+            .set('x-test-session', 'catalogue-partner')
+            .send(payload)
+            .expect(403);
+          const key = category
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '_')
+            .replace(/^_+|_+$/g, '');
+          assert.equal(await ServiceCategoryModel.countDocuments({ key }), 0);
+        },
       );
     } finally {
       await app?.close();

@@ -15,6 +15,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 | Accessibility                      | 2026-12-01, Codex, no comprehensive audit; focused flow assertions only                                                                                   | Unverified beyond focused flow        |
 | Local server/site reachability     | 2026-12-01, Codex, host curl to site and `/api/health` failed to connect; Playwright server was a separate ephemeral process                              | Host routes unverified                |
 | Web container health/shared import | 2026-12-01, Codex, `make up-dev`; Compose reported web healthy                                                                                            | Verified in Compose                   |
+| M5-02 categories/Mongo integration | 2026-12-01, Codex, `make api-test`; 16/16 real-Mongo integration tests passed, including six category subtests                                            | Verified locally                      |
 
 Docker was denied in the sandbox but was available for this task through elevated local execution.
 
@@ -25,6 +26,13 @@ Docker was denied in the sandbox but was available for this task through elevate
 - Focused Playwright command `pnpm exec playwright test e2e/frontend-demo-public-auth.spec.ts --workers=1 --grep 'partner can create an order from the dedicated route|partner places an order'` passed 2/2. The first focused attempt was 1/2: an ambiguous locator filled a different service card than the one submitted. Scoping the flow to the named Utility bill payments card fixed the test, and the rerun passed. The standalone production web server and Chromium ran under Playwright and shut down afterward.
 - **M5-01 local Mongo acceptance follow-up (2026-12-01):** `make up-dev` passed and applied `202612010023-service-catalogue.js`; `make migrate-dev` exited 0; focused real-Mongo `catalogue.integration.test.ts` passed 1/1 against a separate test-only database. Eight health-checked services were healthy and Mongo Express ran without a healthcheck. Host curls to `http://127.0.0.1/` and `/api/health` could not connect. No responsive sweep or comprehensive accessibility audit ran. Docker required elevated local access; no volume-deleting command ran and `.env` was not read. Approved live service/pricing values remain owner follow-up.
 - Release follow-ups: owner-approved live service names/prices are still required before production catalogue rollout; current demo amounts are illustrative. Confirm whether production requires a separate form approval/publish stage. M6 order persistence must validate and retain the selected form version and submitted answers.
+
+## 2026-12-01 — M5-02 service category catalogue acceptance
+
+- Chose the documented B5 category gap because roadmap acceptance explicitly requires six category tests and the existing category endpoint/idempotent upsert had no API-level category suite. `QUESTIONS.md` item 44 records the testable scope and assumptions.
+- Added six real-Mongo subtests for public response/access, inactive filtering, sort order, bounded pagination including empty pages, normalized category reuse through service creation, and role denial without writes. The schema-contract test exposed that Mongoose rejected allowed empty descriptions and null turnaround times; fixed the model defaults/validator.
+- API lint, typecheck, build, and `git diff --check` passed. API unit tests passed 76 with 10 Mongo-only skipped. The full `make api-test` passed 16/16 against local test-only Mongo databases; focused catalogue integration passed 7/7 including the six subtests.
+- No server smoke test, browser, Playwright, responsive sweep, or comprehensive accessibility check was run; no web files changed. The existing Compose stack was inspected and already healthy; this task did not rebuild/restart it, apply migrations, or alter named volumes. `.env` was not read.
 
 2026-11-26 A1 dashboard changes: `make check` passed lint, typecheck, unit tests (web 16/16, shared 17/17, API 17 passed/2 Mongo-only skipped), and builds; Docker denied access at API integration. Browser and responsive checks were not run.
 

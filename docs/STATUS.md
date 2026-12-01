@@ -420,6 +420,14 @@ These are follow-up operational/configuration reviews, not blockers to M5-01. B3
 - The earlier focused Playwright run exercised Chromium and its ephemeral production server; this acceptance follow-up did not rerun a browser. No responsive width sweep or comprehensive accessibility audit ran for this follow-up.
 - Release configuration remains owner follow-up: provide approved live service catalogue and integer-paise pricing, and decide whether production forms need a draft/approval/publish step. Demo prices are illustrative. Later order persistence must validate and retain submitted form version and answers. No payment, tax interpretation, ledger, commission, or partner-owned data behavior changed.
 
+## M5-02 — service category catalogue acceptance (2026-12-01)
+
+- Scope selected from the B5 acceptance gap: add the six missing category API checks and fix any catalogue contract mismatch they expose. `QUESTIONS.md` item 44 records the bounded scope and assumptions. No independent category CRUD lifecycle is defined by SPEC, so category creation remains part of permitted admin service creation/update.
+- Added six real-Mongo category subtests for public access and response envelope, inactive filtering, deterministic ordering, bounded pagination and out-of-range empty pages, normalized idempotent category reuse through service management, and unauthenticated/partner/read-only-admin denial without writes.
+- The first Mongo run caught a real defect: service input schemas default `description` to an empty string and allow a null `turnaroundHours`, but Mongoose rejected these allowed values and returned HTTP 500. The model now stores the empty description and accepts the null turnaround time, matching the shared schema and Mongo validator. Unpriced services remain unavailable to public ordering and partner forms; no production price was added.
+- Checks: API lint, typecheck, unit tests (76 passed, 10 Mongo-only skipped), and build passed. The first focused Mongo run showed 4/6 category subtests passing and exposed the model mismatch; the follow-up focused run passed all 6 category subtests (7/7 including the parent test). The full `make api-test` passed 16/16 real-Mongo integration tests, including all six category subtests. `git diff --check` passed.
+- No browser, Playwright, responsive, accessibility, or API server smoke checks were run for this API-only slice. Docker Compose was already running; no stack rebuild, migration, or volume operation was performed for this task. `.env` was not read.
+
 ### UI/UX backlog disposition from this run
 
 | Screen              | Route                                             | Before | Gap / priority                                                                              | Status                                                                                                            |

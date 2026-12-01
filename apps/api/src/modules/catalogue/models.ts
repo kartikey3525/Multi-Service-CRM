@@ -57,7 +57,7 @@ const serviceSchema = new Schema<CatalogueServiceRecord>(
     key: { type: String, required: true, lowercase: true, trim: true },
     name: { type: String, required: true, trim: true, maxlength: 120 },
     category: { type: String, required: true, trim: true, maxlength: 120 },
-    description: { type: String, required: true, default: '', maxlength: 1000 },
+    description: { type: String, default: '', maxlength: 1000 },
     basePricePaise: { type: Number, default: null, min: 0, validate: integerPaise },
     costPaise: { type: Number, default: null, min: 0, validate: integerPaise },
     gstRateBps: {
@@ -73,7 +73,7 @@ const serviceSchema = new Schema<CatalogueServiceRecord>(
       default: null,
       min: 1,
       max: 8760,
-      validate: Number.isSafeInteger,
+      validate: (value: number | null) => value === null || Number.isSafeInteger(value),
     },
     active: { type: Boolean, required: true, default: true },
   },
