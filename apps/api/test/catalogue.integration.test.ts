@@ -838,12 +838,17 @@ test(
           );
           assert.ok(item);
           assert.equal(item.partnerId, String(partner._id));
+          assert.deepEqual(item.partner, {
+            code: partner.code,
+            businessName: partner.businessName,
+          });
           assert.equal(item.status, 'draft');
           assert.equal(item.totalPaise, null);
           assert.equal(item.customerName, 'SYNTHETIC-Admin queue customer');
           assert.equal(JSON.stringify(item).includes('idempotencyKey'), false);
           assert.equal(JSON.stringify(item).includes('requestHash'), false);
           assert.equal(JSON.stringify(item).includes('actorUserId'), false);
+          assert.equal(JSON.stringify(item).includes(partner.email), false);
 
           const firstPage = await request(http)
             .get('/api/v1/admin/orders?page=1&pageSize=1')

@@ -18,6 +18,7 @@ test('admin order queue response is bounded to safe draft summary fields', () =>
     _id: '64b400000000000000000001',
     orderNumber: '64b400000000000000000001',
     partnerId: '64b200000000000000000001',
+    partner: { code: 'SYN-1001', businessName: 'SYNTHETIC-Partner' },
     customerName: 'SYNTHETIC-Customer',
     serviceId: '64b300000000000000000001',
     serviceName: 'SYNTHETIC-Service',
@@ -42,6 +43,24 @@ test('admin order queue response is bounded to safe draft summary fields', () =>
   assert.equal(
     AdminOrderQueueResponseSchema.safeParse({ items: [record], total: 1, page: 1, pageSize: 101 })
       .success,
+    false,
+  );
+  assert.equal(
+    AdminOrderQueueResponseSchema.safeParse({
+      items: [
+        {
+          ...record,
+          partner: {
+            code: 'SYN-1001',
+            businessName: 'SYNTHETIC-Partner',
+            email: 'private@example.test',
+          },
+        },
+      ],
+      total: 1,
+      page: 1,
+      pageSize: 25,
+    }).success,
     false,
   );
 });

@@ -103,6 +103,14 @@ const money = (paise: unknown) =>
     ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(paise / 100)
     : '—';
 const label = (value: unknown) => String(value ?? '—').replaceAll('_', ' ');
+const orderPartnerLabel = (row: Row) => {
+  const partner =
+    row.partner && typeof row.partner === 'object'
+      ? (row.partner as Record<string, unknown>)
+      : null;
+  const name = partner?.businessName ?? row.partnerName ?? row.partnerId;
+  return partner?.code ? `${String(name)} · ${String(partner.code)}` : String(name ?? '—');
+};
 const date = (value: unknown) =>
   value ? new Date(String(value)).toLocaleDateString('en-IN') : '—';
 const csvCell = (value: unknown) => {
@@ -1139,7 +1147,7 @@ export function AdminWorkspace({ view }: { view: string }) {
                   <tr key={String(row._id)}>
                     <td>{String(row.orderNumber ?? row._id)}</td>
                     <td>{String(row.serviceName ?? row.serviceId)}</td>
-                    <td>{String(row.partnerName ?? row.partnerId)}</td>
+                    <td>{orderPartnerLabel(row)}</td>
                     <td>
                       <span className={`status-badge ${String(row.status)}`}>
                         {label(row.status)}
@@ -3645,7 +3653,7 @@ function WorkspaceTable({
                   </td>
                   <td>{String(row.customerName)}</td>
                   <td>{String(row.serviceName ?? row.serviceId)}</td>
-                  <td>{String(row.partnerName ?? row.partnerId)}</td>
+                  <td>{orderPartnerLabel(row)}</td>
                   <td>{money(row.totalPaise)}</td>
                   <td>
                     <span className={`status-badge ${String(row.status)}`}>

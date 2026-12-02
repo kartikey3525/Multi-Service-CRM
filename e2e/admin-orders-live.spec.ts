@@ -10,6 +10,7 @@ function order(id: string, name: string) {
     _id: id,
     orderNumber: id,
     partnerId: '64b200000000000000000001',
+    partner: { code: 'SYN-2001', businessName: 'SYNTHETIC-Partner Network' },
     customerName: name,
     serviceId: '64b300000000000000000001',
     serviceName: 'SYNTHETIC-Service',
@@ -82,6 +83,9 @@ test('admin order queue reads pages and opens a safe persisted draft detail', as
   await page.goto('/admin/orders');
   await expect(page.getByRole('heading', { name: 'Order operations', level: 1 })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'SYNTHETIC-Customer 1' })).toBeVisible();
+  await expect(
+    page.getByRole('row').filter({ hasText: 'SYNTHETIC-Partner Network' }),
+  ).toContainText('SYN-2001');
   const pages = page.getByRole('navigation', { name: 'Order queue pages' });
   await expect(pages.getByText('Page 1 of 2')).toBeVisible();
   await pages.getByRole('button', { name: 'Next page' }).click();

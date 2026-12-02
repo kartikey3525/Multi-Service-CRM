@@ -19,6 +19,12 @@ Partner hierarchy scopes partner queries through the materialized path; KYC file
 
 `PartnersRepository` is the API layer that imports and accesses the `PartnerModel`, `PartnerUserModel`, and `KycDocumentModel`. Methods accept an `Actor` and apply `scopeToActor`; administrator bypasses are named, permission-checked operations. The permission guard's initial membership lookup is constrained to the authenticated user ID, then it loads that partner and expands only the materialized subtree. Application-only collections (`applications`, `territories`) remain in the application workflow and are not partner-owned collections.
 
+For M5-09, `PartnersRepository.listOrderQueueSummaries` is a named
+admin-only `orders.read` lookup used by the admin order queue. It batches the
+current page's partner IDs, applies `scopeToActor`, and selects only partner
+code and business name; it does not return contact, KYC, owner-user, or bank
+data.
+
 ## Tests that protect this module
 
 `repository-scope.test.ts` rejects partner model imports outside repositories/model definitions and rejects unscoped repository queries. Mongo-backed `health.integration.test.ts` exercises repository subtree isolation, KYC document isolation, endpoint 403 behavior, and application approval creating one draft plan invoice atomically. M3-08 adds unit coverage for configured plan/tier/amount validation and review permission; its Mongo integration was not runnable in the current sandbox because Docker access was denied. M3-07's Mongo-backed `payment-recording.integration.test.ts` verifies the payment transaction activates only its linked pending partner, writes one activation audit, rejects a replay, and rolls back payment/invoice changes for a suspended partner.

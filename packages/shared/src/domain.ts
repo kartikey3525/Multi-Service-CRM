@@ -77,6 +77,7 @@ export const AdminOrderQueueResponseSchema = z
           _id: id,
           orderNumber: id,
           partnerId: id,
+          partner: z.object({ code: z.string(), businessName: z.string() }).strict().nullable(),
           customerName: z.string(),
           serviceId: id,
           serviceName: z.string(),

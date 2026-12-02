@@ -24,6 +24,13 @@ export class PartnersRepository {
     return PartnerModel.findOne(scopeToActor(actor, filter, '_id'));
   }
 
+  listOrderQueueSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
+    this.requireAdminBypass(actor, Permission.ordersRead);
+    return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))
+      .select('_id code businessName')
+      .lean();
+  }
+
   async findInvoicePaymentContact(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
     if (actor.kind !== 'admin' || !actor.permissions.has(Permission.invoicesIssue))
       throw new ForbiddenException('Invoice issue permission is required.');

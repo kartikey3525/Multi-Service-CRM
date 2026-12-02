@@ -6,6 +6,7 @@ Partner-owned customer orders, lifecycle, documents, and status links. M5-05
 adds partner draft creation/listing, M5-06 adds scoped draft cancellation,
 M5-07 adds partner draft detail, and M5-08 adds a read-only admin queue/detail
 for those draft and cancelled records.
+M5-09 adds a minimal partner business-name/code attribution to the admin queue.
 
 ## API
 
@@ -21,10 +22,11 @@ for those draft and cancelled records.
   `orders.create`; a scoped draft is cancelled with a required reason. Repeated
   cancellation is idempotent and does not add another event.
 - `GET /v1/admin/orders?page=&pageSize=` requires admin `orders.read`; it
-  returns a deterministic, bounded page of safe order summaries. The default
-  page size is 25 and the maximum is 100. Until the lifecycle assigns a
-  business order number, the admin screen uses the Mongo order ID as reference;
-  draft totals remain `null`.
+  returns a deterministic, bounded page of safe order summaries, including a
+  minimal partner business name/code summary. The partner lookup is batched and
+  delegated to `PartnersRepository`; email, mobile, address, KYC, banking, and
+  owner-user data are omitted. The default page size is 25 and the maximum is 100. Until the lifecycle assigns a business order number, the admin screen
+  uses the Mongo order ID as reference; draft totals remain `null`.
 - `GET /v1/admin/orders/:orderId` requires admin `orders.read`; it returns the
   saved draft/cancelled snapshot and chronological safe event history. It does
   not include idempotency keys, request hashes, actor IDs, private keys, or
@@ -48,6 +50,10 @@ for those draft and cancelled records.
   the explicit `admin` actor path is network-wide after the endpoint's
   `orders.read` guard. Partner list/detail reads remain restricted to the
   actor's authorized subtree.
+- Admin queue partner attribution is read through `PartnersRepository` under
+  `orders.read`, batched for the current page, and uses `scopeToActor` on the
+  partner IDs. It returns only code and business name; missing partner rows
+  produce a null summary rather than blocking the order list.
 - API-mode `/admin/orders` uses the paged admin read API and a safe draft detail
   panel with loading, empty, retry/error, and back-navigation states. Demo
   mode keeps its seeded queue and existing legacy detail panel.
@@ -71,7 +77,8 @@ create/cancel event-write failures. It also checks cancellation authorization,
 not-found isolation, reason validation, retry/concurrent idempotency, safe
 partner detail snapshots/event order, and no wallet/ledger side effects.
 It also verifies admin queue/detail permission checks, bounded pagination,
-allowlisted response fields, and event history against real MongoDB.
+allowlisted response fields, event history, and safe partner attribution
+against real MongoDB.
 `MONGODB_TEST_URI` must identify a test-only database.
 
 Remaining B6 acceptance—submit/status transitions, holds/releases/settlement,

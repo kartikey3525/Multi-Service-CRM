@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { Actor } from '../../common/actor';
 import { CatalogueRepository } from '../catalogue/catalogue.repository';
+import { PartnersRepository } from '../partners/partners.repository';
 import { OrdersRepository } from './orders.repository';
 import type { OrderRecord } from './models';
 
@@ -24,6 +25,7 @@ export class OrdersService {
   constructor(
     @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(CatalogueRepository) private readonly catalogue: CatalogueRepository,
+    @Inject(PartnersRepository) private readonly partners: PartnersRepository,
   ) {}
 
   async createDraft(actor: Actor, body: unknown) {
@@ -122,11 +124,22 @@ export class OrdersService {
   async listForAdmin(actor: Actor, pageValue?: string, pageSizeValue?: string) {
     const { page, pageSize } = parsePage(pageValue, pageSizeValue);
     const result = await this.orders.listForAdmin(actor, page, pageSize);
+    const partnerSummaries = await this.partners.listOrderQueueSummaries(
+      actor,
+      result.items.map((order) => order.partnerId),
+    );
+    const partnersById = new Map(
+      partnerSummaries.map((partner) => [
+        String(partner._id),
+        { code: partner.code, businessName: partner.businessName },
+      ]),
+    );
     return AdminOrderQueueResponseSchema.parse({
       items: result.items.map((order) => ({
         _id: String(order._id),
         orderNumber: String(order._id),
         partnerId: String(order.partnerId),
+        partner: partnersById.get(String(order.partnerId)) ?? null,
         customerName: order.customer.name,
         serviceId: String(order.serviceId),
         serviceName: order.serviceSnapshot.name,
