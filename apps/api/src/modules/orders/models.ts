@@ -66,7 +66,7 @@ export const OrderModel =
 export interface OrderEventRecord {
   orderId: Types.ObjectId;
   partnerId: Types.ObjectId;
-  event: 'draft_created' | 'draft_cancelled';
+  event: 'draft_created' | 'draft_cancelled' | 'status_link_issued';
   reason?: string;
   actorUserId: Types.ObjectId;
   createdAt: Date;
@@ -76,7 +76,11 @@ const orderEventSchema = new Schema<OrderEventRecord>(
   {
     orderId: { type: Schema.Types.ObjectId, required: true },
     partnerId: { type: Schema.Types.ObjectId, required: true },
-    event: { type: String, required: true, enum: ['draft_created', 'draft_cancelled'] },
+    event: {
+      type: String,
+      required: true,
+      enum: ['draft_created', 'draft_cancelled', 'status_link_issued'],
+    },
     reason: { type: String, maxlength: 300 },
     actorUserId: { type: Schema.Types.ObjectId, required: true },
     createdAt: { type: Date, required: true, default: Date.now },

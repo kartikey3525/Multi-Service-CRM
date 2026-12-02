@@ -62,6 +62,22 @@ M5-09 adds a minimal partner business-name/code attribution to the admin queue.
   event remains append-only. Migration `202612010026-order-draft-cancellation.js`
   extends validators without changing applied migrations. Its downgrade refuses
   to narrow validators while cancelled rows or events exist.
+- M5-10 lets a partner with `orders.create` issue or rotate a private customer
+  status link for an owned draft/cancelled order. The 256-bit URL-safe token is
+  returned only in the issuance response; Mongo stores its SHA-256 hash, a
+  30-day expiry, and soft-revocation time. Rotation, link insertion, and the
+  append-only `status_link_issued` event share a Mongo transaction. A unique
+  partial index permits one active capability per order.
+- `GET /v1/public/orders/status?token=...` treats possession of a valid,
+  unexpired, unrevoked token as a narrow read capability. The token-hash lookup
+  in `OrdersRepository` is the explicit public authorization exception; after
+  it resolves, order and event reads use `scopeToActor` with a capability actor
+  whose partner path contains only the linked partner ID. The response is an
+  allowlist of order reference, service name, current status, update time, and
+  generic status events; it never returns customer data, form answers, partner
+  identity, pricing, or internal actors. Invalid, expired, revoked, and unknown
+  tokens share a not-found response. Public responses set `Cache-Control:
+no-store`; the browser status page sets `no-referrer`. No email/SMS is sent.
 - Draft cancellation has no wallet hold to release: M5-05 persists no hold,
   payment, invoice, customer, or total. It does not touch wallets or ledgers.
 - Global service/pricing/form records belong to the CatalogueRepository and are
@@ -73,7 +89,7 @@ M5-09 adds a minimal partner business-name/code attribution to the admin queue.
 throwaway replica-set database and verifies approved configuration gates,
 permission denial, form answer validation, idempotent creation, partner
 isolation, append-only event creation, and transaction rollback on synthetic
-create/cancel event-write failures. It also checks cancellation authorization,
+create/cancel/status-link event-write failures. It also checks cancellation authorization,
 not-found isolation, reason validation, retry/concurrent idempotency, safe
 partner detail snapshots/event order, and no wallet/ledger side effects.
 It also verifies admin queue/detail permission checks, bounded pagination,
@@ -81,6 +97,7 @@ allowlisted response fields, event history, and safe partner attribution
 against real MongoDB.
 `MONGODB_TEST_URI` must identify a test-only database.
 
-Remaining B6 acceptance—submit/status transitions, holds/releases/settlement,
-conversion, SLA pause, customer linkage, and status-link privacy—belongs to
-later roadmap tasks and is not claimed complete here.
+The partner-issued link and redacted public status slice is implemented by
+M5-10; its full B6 privacy acceptance is not claimed complete. Remaining B6
+acceptance—submitted/processing transitions, holds/releases/settlement,
+conversion, SLA pause, and customer linkage—belongs to later roadmap tasks.

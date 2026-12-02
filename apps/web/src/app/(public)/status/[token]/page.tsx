@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import { PublicOrderStatus } from '../../../../components/public-status';
 import messages from '../../../../messages/en.json';
 
+export const metadata = { referrer: 'no-referrer' as const };
+
 export default async function PublicStatusTokenPage({
   params,
 }: {

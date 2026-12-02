@@ -204,6 +204,9 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
   const [detail, setDetail] = useState<PartnerOrderDetailResponse>();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [issuingStatusLink, setIssuingStatusLink] = useState(false);
+  const [statusLink, setStatusLink] = useState<{ href: string; expiresAt: string }>();
+  const [statusLinkError, setStatusLinkError] = useState('');
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -225,6 +228,28 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  async function issueStatusLink() {
+    setIssuingStatusLink(true);
+    setStatusLinkError('');
+    setStatusLink(undefined);
+    try {
+      const issued = await apiPost<{ token: string; expiresAt: string }>(
+        `/v1/partner/orders/${encodeURIComponent(orderId)}/status-link`,
+        {},
+      );
+      setStatusLink({
+        href: `${window.location.origin}/status/${encodeURIComponent(issued.token)}`,
+        expiresAt: issued.expiresAt,
+      });
+    } catch (cause) {
+      setStatusLinkError(
+        cause instanceof Error ? cause.message : messages.partner.orders.statusLinkError,
+      );
+    } finally {
+      setIssuingStatusLink(false);
+    }
+  }
 
   return (
     <section className="card order-detail-panel" aria-label={messages.partner.orders.detailTitle}>
@@ -332,6 +357,37 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
             ) : (
               <p className="muted">{messages.partner.orders.noTimeline}</p>
             )}
+          </section>
+          <section
+            className="order-detail-section"
+            aria-label={messages.partner.orders.statusLinkTitle}
+          >
+            <h3>{messages.partner.orders.statusLinkTitle}</h3>
+            <p className="muted">{messages.partner.orders.statusLinkDescription}</p>
+            <button
+              className="button secondary"
+              type="button"
+              disabled={issuingStatusLink}
+              onClick={() => void issueStatusLink()}
+            >
+              {issuingStatusLink
+                ? messages.partner.orders.issuingStatusLink
+                : messages.partner.orders.issueStatusLink}
+            </button>
+            {statusLinkError ? (
+              <p className="error" role="alert">
+                {statusLinkError}
+              </p>
+            ) : null}
+            {statusLink ? (
+              <p role="status">
+                {messages.partner.orders.statusLinkIssued}{' '}
+                <a href={statusLink.href} target="_blank" rel="noreferrer">
+                  {messages.partner.orders.openStatusLink}
+                </a>{' '}
+                {messages.partner.orders.statusLinkExpires} {date(statusLink.expiresAt)}
+              </p>
+            ) : null}
           </section>
           <a className="text-button" href="/partner/orders">
             {messages.partner.orders.backToList}

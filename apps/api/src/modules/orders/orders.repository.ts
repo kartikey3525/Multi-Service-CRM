@@ -4,6 +4,7 @@ import type { ClientSession } from 'mongoose';
 import { Types } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { OrderEventModel, OrderModel, type OrderRecord } from './models';
+import { OrderStatusLinkModel, type OrderStatusLinkRecord } from './status-link.models';
 
 @Injectable()
 export class OrdersRepository {
@@ -108,6 +109,98 @@ export class OrdersRepository {
     if (!event) throw new Error('Order cancellation event insert returned no record.');
   }
 
+  async revokeActiveStatusLinks(
+    actor: Actor,
+    order: OrderRecord,
+    at: Date,
+    session: ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    return OrderStatusLinkModel.updateMany(
+      scopeToActor(
+        actor,
+        { orderId: order._id, partnerId: order.partnerId, revokedAt: null },
+        'partnerId',
+      ),
+      { $set: { revokedAt: at } },
+      { session },
+    );
+  }
+
+  async createStatusLink(
+    actor: Actor,
+    order: OrderRecord,
+    tokenHash: string,
+    expiresAt: Date,
+    session: ClientSession,
+  ) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    const partnerId = this.actorPartnerId(actor);
+    if (String(order.partnerId) !== String(partnerId))
+      throw new ForbiddenException('Order partner is outside the actor hierarchy.');
+    const [link] = await OrderStatusLinkModel.create(
+      [
+        {
+          partnerId,
+          orderId: order._id,
+          tokenHash,
+          expiresAt,
+          revokedAt: null,
+          createdBy: new Types.ObjectId(actor.userId),
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    if (!link) throw new Error('Order status link insert returned no record.');
+    return link.toObject() as OrderStatusLinkRecord;
+  }
+
+  async appendStatusLinkIssuedEvent(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    if (actor.kind !== 'partner' || !actor.partnerPath?.includes(String(order.partnerId)))
+      throw new ForbiddenException('Order partner is outside the actor hierarchy.');
+    const [event] = await OrderEventModel.create(
+      [
+        {
+          orderId: order._id,
+          partnerId: order.partnerId,
+          event: 'status_link_issued',
+          actorUserId: new Types.ObjectId(actor.userId),
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    if (!event) throw new Error('Order status link event insert returned no record.');
+  }
+
+  /** Token-hash lookup is the explicit bearer-capability authorization boundary. */
+  async findStatusLinkByTokenHash(tokenHash: string, now: Date) {
+    return OrderStatusLinkModel.findOne({
+      tokenHash,
+      revokedAt: null,
+      expiresAt: { $gt: now },
+    }).lean<OrderStatusLinkRecord>();
+  }
+
+  /** Once a capability is resolved, order reads return to the partner scope guard. */
+  async findOrderForStatusLink(link: OrderStatusLinkRecord) {
+    const actor = statusCapabilityActor(link);
+    return OrderModel.findOne(
+      scopeToActor(actor, { _id: link.orderId, partnerId: link.partnerId }, 'partnerId'),
+    ).lean<OrderRecord>();
+  }
+
+  async listEventsForStatusLink(link: OrderStatusLinkRecord) {
+    const actor = statusCapabilityActor(link);
+    return OrderEventModel.find(
+      scopeToActor(actor, { orderId: link.orderId, partnerId: link.partnerId }, 'partnerId'),
+    )
+      .sort({ createdAt: 1, _id: 1 })
+      .lean();
+  }
+
   async listForPartner(actor: Actor, page: number, pageSize: number) {
     this.requirePermission(actor, Permission.ordersRead);
     const [items, total] = await Promise.all([
@@ -172,4 +265,16 @@ export class OrdersRepository {
     if (actor.kind !== 'admin' || !actor.permissions.has(permission))
       throw new ForbiddenException('Permission denied.');
   }
+}
+
+function statusCapabilityActor(link: OrderStatusLinkRecord): Actor {
+  const partnerId = String(link.partnerId);
+  return {
+    userId: 'status-link-capability',
+    kind: 'partner',
+    roleKeys: [],
+    permissions: new Set([Permission.ordersRead]),
+    partnerId,
+    partnerPath: [partnerId],
+  };
 }

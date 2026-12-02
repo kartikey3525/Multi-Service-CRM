@@ -6,10 +6,11 @@ import { OrdersController } from './orders.controller';
 import { AdminOrdersController } from './admin-orders.controller';
 import { OrdersRepository } from './orders.repository';
 import { OrdersService } from './orders.service';
+import { PublicOrdersController } from './public-orders.controller';
 
 @Module({
   imports: [CatalogueModule, IdentityModule, PartnerDataModule],
-  controllers: [OrdersController, AdminOrdersController],
+  controllers: [OrdersController, AdminOrdersController, PublicOrdersController],
   providers: [OrdersRepository, OrdersService],
 })
 export class OrdersModule {}

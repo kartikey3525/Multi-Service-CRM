@@ -7,11 +7,38 @@ import {
   ServicePricingDraftSchema,
   OrderCancelInputSchema,
   OrderDraftInputSchema,
+  PartnerOrderStatusLinkResponseSchema,
   PartnerOrderDetailResponseSchema,
+  PublicOrderStatusResponseSchema,
   ServiceManagementInputSchema,
   type ServiceFormField,
   validateServiceFormSubmission,
 } from './domain';
+
+test('public order status contracts allow only redacted capability fields', () => {
+  const timestamp = '2026-12-02T10:00:00.000Z';
+  const status = {
+    orderNumber: 'ABC12345',
+    status: 'draft',
+    serviceName: 'SYNTHETIC-Service',
+    updatedAt: timestamp,
+    events: [{ status: 'draft', date: timestamp, note: 'Draft created' }],
+  };
+  assert.deepEqual(PublicOrderStatusResponseSchema.parse(status), status);
+  assert.equal(
+    PublicOrderStatusResponseSchema.safeParse({ ...status, customerEmail: 'private@example.test' })
+      .success,
+    false,
+  );
+  assert.equal(
+    PartnerOrderStatusLinkResponseSchema.safeParse({
+      token: 'x'.repeat(43),
+      expiresAt: timestamp,
+      partnerId: 'internal',
+    }).success,
+    false,
+  );
+});
 
 test('admin order queue response is bounded to safe draft summary fields', () => {
   const record = {

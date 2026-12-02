@@ -1,7 +1,7 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, NestFactory, Reflector } from '@nestjs/core';
@@ -21,6 +21,9 @@ const orderMigration = require('../migrations/202612010025-order-drafts.js') as 
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
 const cancellationMigration = require('../migrations/202612010026-order-draft-cancellation.js') as {
+  up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
+};
+const statusLinkMigration = require('../migrations/202612020027-order-status-links.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
 
@@ -48,6 +51,7 @@ test(
       { AuditModel, RoleModel, UserModel },
       { CatalogueServiceModel, ServiceCategoryModel, ServiceFormModel, ServicePricingModel },
       { OrderModel, OrderEventModel },
+      { OrderStatusLinkModel },
       { PartnerModel, PartnerUserModel },
     ] = await Promise.all([
       import('../src/modules/catalogue/catalogue.controller'),
@@ -60,6 +64,7 @@ test(
       import('../src/modules/identity/models'),
       import('../src/modules/catalogue/models'),
       import('../src/modules/orders/models'),
+      import('../src/modules/orders/status-link.models'),
       import('../src/modules/partners/models'),
     ]);
     const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
@@ -72,6 +77,7 @@ test(
       await pricingMigration.up(db);
       await orderMigration.up(db);
       await cancellationMigration.up(db);
+      await statusLinkMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -82,6 +88,7 @@ test(
         ServicePricingModel.init(),
         OrderModel.init(),
         OrderEventModel.init(),
+        OrderStatusLinkModel.init(),
         PartnerModel.init(),
         PartnerUserModel.init(),
       ]);
@@ -283,11 +290,13 @@ test(
       const [
         { OrdersController },
         { AdminOrdersController },
+        { PublicOrdersController },
         { OrdersRepository },
         { OrdersService },
       ] = await Promise.all([
         import('../src/modules/orders/orders.controller'),
         import('../src/modules/orders/admin-orders.controller'),
+        import('../src/modules/orders/public-orders.controller'),
         import('../src/modules/orders/orders.repository'),
         import('../src/modules/orders/orders.service'),
       ]);
@@ -297,6 +306,7 @@ test(
           AdminCatalogueController,
           OrdersController,
           AdminOrdersController,
+          PublicOrdersController,
         ],
         providers: [
           CatalogueRepository,
@@ -798,6 +808,140 @@ test(
             assert.equal(JSON.stringify(body).includes('requestHash'), false);
             assert.equal(JSON.stringify(body).includes('actorUserId'), false);
           }
+        },
+      );
+      await t.test(
+        'partner status links are private capabilities with rotation, expiry, and a redacted public view',
+        async () => {
+          const draft = await request(http)
+            .post('/api/v1/partner/orders/drafts')
+            .set('x-test-session', 'catalogue-partner')
+            .send({
+              idempotencyKey: `status-link-${randomUUID()}`,
+              serviceId,
+              formVersion: 1,
+              customer: {
+                name: 'SYNTHETIC-Private status customer',
+                email: 'private-status@example.test',
+                mobile: '9876543210',
+              },
+              answers: { customer_name: 'SYNTHETIC-Private status customer' },
+            })
+            .expect(201);
+          const orderId = draft.body.id as string;
+          const draftRecord = await OrderModel.findById(orderId).lean();
+          assert.ok(draftRecord);
+
+          await request(http).post(`/api/v1/partner/orders/${orderId}/status-link`).expect(401);
+          await request(http)
+            .post(`/api/v1/partner/orders/${orderId}/status-link`)
+            .set('x-test-session', 'catalogue-partner-services-only')
+            .expect(403);
+          await request(http)
+            .post(`/api/v1/partner/orders/${orderId}/status-link`)
+            .set('x-test-session', 'catalogue-partner-two')
+            .expect(404);
+
+          const linksBeforeFailedIssue = await OrderStatusLinkModel.countDocuments({ orderId });
+          const eventsBeforeFailedIssue = await OrderEventModel.countDocuments({
+            orderId,
+            event: 'status_link_issued',
+          });
+          const originalStatusEventCreate = OrderEventModel.create;
+          try {
+            OrderEventModel.create = (async () => {
+              throw new Error('Synthetic status-link event insert failure.');
+            }) as typeof OrderEventModel.create;
+            await request(http)
+              .post(`/api/v1/partner/orders/${orderId}/status-link`)
+              .set('x-test-session', 'catalogue-partner')
+              .expect(500);
+          } finally {
+            OrderEventModel.create = originalStatusEventCreate;
+          }
+          assert.equal(
+            await OrderStatusLinkModel.countDocuments({ orderId }),
+            linksBeforeFailedIssue,
+          );
+          assert.equal(
+            await OrderEventModel.countDocuments({ orderId, event: 'status_link_issued' }),
+            eventsBeforeFailedIssue,
+          );
+
+          const issued = await request(http)
+            .post(`/api/v1/partner/orders/${orderId}/status-link`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(201);
+          assert.match(issued.body.token, /^[A-Za-z0-9_-]{43}$/);
+          assert.ok(
+            Math.abs(Date.parse(issued.body.expiresAt) - Date.now() - 30 * 24 * 60 * 60 * 1000) <
+              5000,
+          );
+          const issuedHash = createHash('sha256').update(issued.body.token).digest('hex');
+          const issuedRecord = await OrderStatusLinkModel.findOne({ tokenHash: issuedHash }).lean();
+          assert.ok(issuedRecord);
+          assert.equal(JSON.stringify(issuedRecord).includes(issued.body.token), false);
+          assert.equal(issuedRecord.orderId.toString(), orderId);
+          assert.equal(issuedRecord.partnerId.toString(), String(partner._id));
+
+          const firstPublic = await request(http)
+            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .expect(200);
+          assert.equal(firstPublic.headers['cache-control'], 'no-store');
+          assert.deepEqual(Object.keys(firstPublic.body).sort(), [
+            'events',
+            'orderNumber',
+            'serviceName',
+            'status',
+            'updatedAt',
+          ]);
+          assert.equal(firstPublic.body.orderNumber, orderId.slice(-8).toUpperCase());
+          assert.equal(firstPublic.body.status, 'draft');
+          assert.equal(firstPublic.body.serviceName, 'SYNTHETIC-Tax filing support');
+          assert.equal(JSON.stringify(firstPublic.body).includes('Private status customer'), false);
+          assert.equal(
+            JSON.stringify(firstPublic.body).includes('private-status@example.test'),
+            false,
+          );
+          assert.equal(JSON.stringify(firstPublic.body).includes('9876543210'), false);
+          assert.equal(JSON.stringify(firstPublic.body).includes('customer_name'), false);
+          assert.equal(JSON.stringify(firstPublic.body).includes('partnerId'), false);
+          assert.equal(JSON.stringify(firstPublic.body).includes('Paise'), false);
+          await OrderStatusLinkModel.updateOne(
+            { tokenHash: issuedHash },
+            { $set: { expiresAt: new Date(Date.now() - 1000) } },
+          );
+          await request(http)
+            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .expect(404);
+
+          const rotated = await request(http)
+            .post(`/api/v1/partner/orders/${orderId}/status-link`)
+            .set('x-test-session', 'catalogue-partner')
+            .expect(201);
+          assert.notEqual(rotated.body.token, issued.body.token);
+          const oldRecord = await OrderStatusLinkModel.findOne({ tokenHash: issuedHash }).lean();
+          assert.ok(oldRecord?.revokedAt instanceof Date);
+          await request(http)
+            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .expect(404);
+          await request(http)
+            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(rotated.body.token)}`)
+            .expect(200);
+          assert.equal(
+            await OrderModel.findById(orderId)
+              .lean()
+              .then((o) => o?.status),
+            'draft',
+          );
+          assert.equal(String(draftRecord.partnerId), String(partner._id));
+          assert.equal(
+            await OrderEventModel.countDocuments({
+              orderId: new mongoose.Types.ObjectId(orderId),
+              event: 'status_link_issued',
+            }),
+            2,
+          );
         },
       );
       await t.test(

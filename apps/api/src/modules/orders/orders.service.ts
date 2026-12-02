@@ -9,10 +9,12 @@ import {
   AdminOrderQueueResponseSchema,
   OrderCancelInputSchema,
   OrderDraftInputSchema,
+  PartnerOrderStatusLinkResponseSchema,
   PartnerOrderDetailResponseSchema,
+  PublicOrderStatusResponseSchema,
   validateServiceFormSubmission,
 } from '@franchise-crm/shared';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
 import type { Actor } from '../../common/actor';
 import { CatalogueRepository } from '../catalogue/catalogue.repository';
@@ -269,6 +271,67 @@ export class OrdersService {
     } finally {
       await session.endSession();
     }
+  }
+
+  async issueStatusLink(actor: Actor, orderId: string) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      let response: { token: string; expiresAt: Date } | undefined;
+      await session.withTransaction(async () => {
+        const order = await this.orders.findPartnerOrder(actor, orderId, session);
+        if (!order) throw new NotFoundException('Order not found.');
+        if (order.status !== 'draft' && order.status !== 'cancelled')
+          throw new ConflictException('A status link is available only for saved requests.');
+
+        const token = randomBytes(32).toString('base64url');
+        const now = new Date();
+        const expiresAt = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+        await this.orders.revokeActiveStatusLinks(actor, order, now, session);
+        await this.orders.createStatusLink(
+          actor,
+          order,
+          createHash('sha256').update(token).digest('hex'),
+          expiresAt,
+          session,
+        );
+        await this.orders.appendStatusLinkIssuedEvent(actor, order, session);
+        response = { token, expiresAt };
+      });
+      if (!response) throw new Error('Order status link transaction returned no link.');
+      return PartnerOrderStatusLinkResponseSchema.parse({
+        token: response.token,
+        expiresAt: response.expiresAt.toISOString(),
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async publicStatus(token: string | undefined) {
+    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token))
+      throw new NotFoundException('Status link not found.');
+    const link = await this.orders.findStatusLinkByTokenHash(
+      createHash('sha256').update(token).digest('hex'),
+      new Date(),
+    );
+    if (!link) throw new NotFoundException('Status link not found.');
+    const order = await this.orders.findOrderForStatusLink(link);
+    if (!order) throw new NotFoundException('Status link not found.');
+    const events = await this.orders.listEventsForStatusLink(link);
+    return PublicOrderStatusResponseSchema.parse({
+      orderNumber: String(order._id).slice(-8).toUpperCase(),
+      status: order.status,
+      serviceName: order.serviceSnapshot.name,
+      updatedAt: new Date(order.updatedAt).toISOString(),
+      events: events
+        .filter((event) => event.event === 'draft_created' || event.event === 'draft_cancelled')
+        .map((event) => ({
+          status: event.event === 'draft_cancelled' ? 'cancelled' : 'draft',
+          date: new Date(event.createdAt).toISOString(),
+          note: event.event === 'draft_cancelled' ? 'Request cancelled' : 'Request saved',
+        })),
+    });
   }
 
   private replay(order: OrderRecord, requestHash: string) {

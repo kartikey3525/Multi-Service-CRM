@@ -1,0 +1,101 @@
+import { expect, test } from '@playwright/test';
+
+test('partner creates a private status link and public view shows only order progress', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
+  const orderId = '64b000000000000000000021';
+  const token = 'x'.repeat(43);
+  let failIssue = true;
+  await page.route('**/api/v1/auth/me', async (route) =>
+    route.fulfill({
+      json: {
+        user: {
+          name: 'SYNTHETIC-Partner',
+          permissions: ['orders.read', 'orders.create'],
+          partner: { id: '64b000000000000000000022', tier: 'retailer', status: 'active' },
+        },
+      },
+    }),
+  );
+  await page.route(`**/api/v1/partner/orders/${orderId}`, async (route) =>
+    route.fulfill({
+      json: {
+        order: {
+          id: orderId,
+          status: 'draft',
+          serviceSnapshot: {
+            key: 'synthetic_service',
+            name: 'SYNTHETIC-Service',
+            category: 'SYNTHETIC-Category',
+          },
+          customer: { name: 'SYNTHETIC-Customer', email: 'private@example.test' },
+          formSnapshot: { version: 1, fields: [], answers: {} },
+          totalPaise: null,
+          createdAt: '2026-12-02T10:00:00.000Z',
+        },
+        events: [
+          {
+            event: 'draft_created',
+            createdAt: '2026-12-02T10:00:00.000Z',
+          },
+        ],
+      },
+    }),
+  );
+  await page.route(`**/api/v1/partner/orders/${orderId}/status-link`, async (route) => {
+    if (failIssue) {
+      failIssue = false;
+      return route.fulfill({ status: 503, json: { message: 'Temporary link failure.' } });
+    }
+    return route.fulfill({
+      status: 201,
+      json: { token, expiresAt: '2027-01-01T10:00:00.000Z' },
+    });
+  });
+
+  await page.goto(`/partner/orders/${orderId}`);
+  await expect(page.getByRole('heading', { name: 'SYNTHETIC-Customer' })).toBeVisible();
+  await page.getByRole('button', { name: 'Create status link' }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText('Temporary link failure.');
+  await page.getByRole('button', { name: 'Create status link' }).click();
+  await expect(page.getByRole('status')).toContainText('Private status link created.');
+  const link = page.getByRole('link', { name: 'Open customer status page' });
+  const href = await link.getAttribute('href');
+  expect(href).toContain(`/status/${token}`);
+
+  const publicPage = await context.newPage();
+  await publicPage.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
+  await publicPage.route('**/api/v1/public/orders/status?*', async (route) =>
+    route.fulfill({
+      json: {
+        orderNumber: '00000021',
+        status: 'draft',
+        serviceName: 'SYNTHETIC-Service',
+        updatedAt: '2026-12-02T10:00:00.000Z',
+        events: [{ status: 'draft', date: '2026-12-02T10:00:00.000Z', note: 'Request saved' }],
+      },
+    }),
+  );
+  await publicPage.goto(new URL(href!, page.url()).toString());
+  await expect(publicPage.locator('meta[name="referrer"]')).toHaveAttribute(
+    'content',
+    'no-referrer',
+  );
+  await expect(publicPage.getByRole('heading', { name: 'SYNTHETIC-Service' })).toBeVisible();
+  await expect(publicPage.getByText('Request saved')).toBeVisible();
+  await expect(publicPage.getByText('private@example.test')).toHaveCount(0);
+
+  for (const width of [375, 768, 1280, 1728]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(page.getByRole('heading', { name: 'SYNTHETIC-Customer' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await publicPage.setViewportSize({ width, height: 900 });
+    expect(
+      await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    ).toBe(true);
+  }
+});

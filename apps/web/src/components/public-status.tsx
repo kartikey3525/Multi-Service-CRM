@@ -126,9 +126,7 @@ export function PublicOrderStatus({ initialToken }: { initialToken?: string } = 
       <section className="card">
         <p className="eyebrow">{messages.shell.partnerWorkspace}</p>
         <h1>{messages.auth.orderStatusTitle}</h1>
-        <p className="muted">
-          Open the secure tracking link from your service confirmation, or paste its token below.
-        </p>
+        <p className="muted">{messages.auth.orderStatusInstructions}</p>
         <form
           className="form"
           onSubmit={(event) => {

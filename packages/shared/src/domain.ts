@@ -319,6 +319,26 @@ export const OrderCancelInputSchema = z
   .strict();
 export type OrderCancelInput = z.infer<typeof OrderCancelInputSchema>;
 
+export const PartnerOrderStatusLinkResponseSchema = z
+  .object({ token: z.string().regex(/^[A-Za-z0-9_-]{43}$/), expiresAt: isoDate })
+  .strict();
+export type PartnerOrderStatusLinkResponse = z.infer<typeof PartnerOrderStatusLinkResponseSchema>;
+
+export const PublicOrderStatusResponseSchema = z
+  .object({
+    orderNumber: z.string().min(1).max(8),
+    status: z.enum(['draft', 'cancelled']),
+    serviceName: z.string().min(1).max(160),
+    updatedAt: isoDate,
+    events: z.array(
+      z
+        .object({ status: z.enum(['draft', 'cancelled']), date: isoDate, note: z.string().max(80) })
+        .strict(),
+    ),
+  })
+  .strict();
+export type PublicOrderStatusResponse = z.infer<typeof PublicOrderStatusResponseSchema>;
+
 export const PartnerOrderDetailResponseSchema = z
   .object({
     order: z
