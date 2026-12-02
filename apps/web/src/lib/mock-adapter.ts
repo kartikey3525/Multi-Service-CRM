@@ -409,7 +409,8 @@ export async function mockApiFetch(
       : json({ message: 'Application status link is invalid or expired.' }, 404);
   }
   if (path === '/v1/public/orders/status') {
-    const token = url.searchParams.get('token') ?? '';
+    if (method !== 'POST') return json({ message: 'Order status link not found.' }, 404);
+    const token = String(body.token ?? '');
     const orderId = token.startsWith('demo-order-') ? token.slice('demo-order-'.length) : '';
     const order = readMockData().orders.find((item) => item._id === orderId);
     if (!order) return json({ message: 'Order tracking link is invalid or expired.' }, 404);

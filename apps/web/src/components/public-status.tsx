@@ -2,7 +2,7 @@
 
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { apiGet } from '../lib/api-client';
+import { apiGet, apiPost } from '../lib/api-client';
 import messages from '../messages/en.json';
 
 type ApplicationState = { applicationId: string; status: string; updatedAt: string };
@@ -93,8 +93,7 @@ export function PublicApplicationStatus() {
 }
 
 export function PublicOrderStatus({ initialToken }: { initialToken?: string } = {}) {
-  const query = useSearchParams();
-  const [token, setToken] = useState(initialToken ?? query.get('token') ?? '');
+  const [token, setToken] = useState('');
   const [result, setResult] = useState<OrderState | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,11 +102,7 @@ export function PublicOrderStatus({ initialToken }: { initialToken?: string } = 
     setError('');
     setResult(null);
     try {
-      setResult(
-        await apiGet<OrderState>(
-          `/v1/public/orders/status?token=${encodeURIComponent(value.trim())}`,
-        ),
-      );
+      setResult(await apiPost<OrderState>('/v1/public/orders/status', { token: value.trim() }));
     } catch {
       setError(messages.auth.invalidTrackingToken);
     } finally {
@@ -115,12 +110,20 @@ export function PublicOrderStatus({ initialToken }: { initialToken?: string } = 
     }
   }
   useEffect(() => {
-    const value = initialToken ?? query.get('token');
+    let value = initialToken ?? '';
+    if (!value && window.location.hash.length > 1) {
+      try {
+        value = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        value = '';
+      }
+    }
     if (value) {
-      setToken(value);
+      window.history.replaceState(null, '', '/status');
+      setToken('');
       void lookup(value);
     }
-  }, [query, initialToken]);
+  }, [initialToken]);
   return (
     <main className="portal public-status-page">
       <section className="card">

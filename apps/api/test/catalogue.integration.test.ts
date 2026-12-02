@@ -884,8 +884,12 @@ test(
           assert.equal(issuedRecord.orderId.toString(), orderId);
           assert.equal(issuedRecord.partnerId.toString(), String(partner._id));
 
-          const firstPublic = await request(http)
+          await request(http)
             .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .expect(404);
+          const firstPublic = await request(http)
+            .post('/api/v1/public/orders/status')
+            .send({ token: issued.body.token })
             .expect(200);
           assert.equal(firstPublic.headers['cache-control'], 'no-store');
           assert.deepEqual(Object.keys(firstPublic.body).sort(), [
@@ -912,7 +916,8 @@ test(
             { $set: { expiresAt: new Date(Date.now() - 1000) } },
           );
           await request(http)
-            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .post('/api/v1/public/orders/status')
+            .send({ token: issued.body.token })
             .expect(404);
 
           const rotated = await request(http)
@@ -923,10 +928,12 @@ test(
           const oldRecord = await OrderStatusLinkModel.findOne({ tokenHash: issuedHash }).lean();
           assert.ok(oldRecord?.revokedAt instanceof Date);
           await request(http)
-            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(issued.body.token)}`)
+            .post('/api/v1/public/orders/status')
+            .send({ token: issued.body.token })
             .expect(404);
           await request(http)
-            .get(`/api/v1/public/orders/status?token=${encodeURIComponent(rotated.body.token)}`)
+            .post('/api/v1/public/orders/status')
+            .send({ token: rotated.body.token })
             .expect(200);
           assert.equal(
             await OrderModel.findById(orderId)

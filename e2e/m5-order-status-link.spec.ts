@@ -63,12 +63,20 @@ test('partner creates a private status link and public view shows only order pro
   await expect(page.getByRole('status')).toContainText('Private status link created.');
   const link = page.getByRole('link', { name: 'Open customer status page' });
   const href = await link.getAttribute('href');
-  expect(href).toContain(`/status/${token}`);
+  expect(href).toContain(`/status#${token}`);
+  expect(new URL(href!, page.url()).pathname).toBe('/status');
+  expect(new URL(href!, page.url()).search).toBe('');
 
   const publicPage = await context.newPage();
   await publicPage.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
-  await publicPage.route('**/api/v1/public/orders/status?*', async (route) =>
-    route.fulfill({
+  let statusRequestUrl = '';
+  let statusRequestMethod = '';
+  let statusRequestToken = '';
+  await publicPage.route('**/api/v1/public/orders/status', async (route) => {
+    statusRequestUrl = route.request().url();
+    statusRequestMethod = route.request().method();
+    statusRequestToken = route.request().postDataJSON()?.token ?? '';
+    await route.fulfill({
       json: {
         orderNumber: '00000021',
         status: 'draft',
@@ -76,8 +84,8 @@ test('partner creates a private status link and public view shows only order pro
         updatedAt: '2026-12-02T10:00:00.000Z',
         events: [{ status: 'draft', date: '2026-12-02T10:00:00.000Z', note: 'Request saved' }],
       },
-    }),
-  );
+    });
+  });
   await publicPage.goto(new URL(href!, page.url()).toString());
   await expect(publicPage.locator('meta[name="referrer"]')).toHaveAttribute(
     'content',
@@ -86,6 +94,13 @@ test('partner creates a private status link and public view shows only order pro
   await expect(publicPage.getByRole('heading', { name: 'SYNTHETIC-Service' })).toBeVisible();
   await expect(publicPage.getByText('Request saved')).toBeVisible();
   await expect(publicPage.getByText('private@example.test')).toHaveCount(0);
+  await expect
+    .poll(() => publicPage.evaluate(() => location.href))
+    .toBe(new URL('/status', page.url()).toString());
+  expect(statusRequestMethod).toBe('POST');
+  expect(statusRequestToken).toBe(token);
+  expect(statusRequestUrl).not.toContain(token);
+  await expect(publicPage.getByLabel('Tracking link token')).toHaveValue('');
 
   for (const width of [375, 768, 1280, 1728]) {
     await page.setViewportSize({ width, height: 900 });

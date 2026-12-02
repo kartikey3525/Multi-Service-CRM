@@ -6,7 +6,9 @@ Partner-owned customer orders, lifecycle, documents, and status links. M5-05
 adds partner draft creation/listing, M5-06 adds scoped draft cancellation,
 M5-07 adds partner draft detail, and M5-08 adds a read-only admin queue/detail
 for those draft and cancelled records.
-M5-09 adds a minimal partner business-name/code attribution to the admin queue.
+M5-09 adds a minimal partner business-name/code attribution to the admin queue;
+M5-10 adds private status links and M5-11 keeps new bearer-token transport out
+of URL paths and queries.
 
 ## API
 
@@ -68,7 +70,8 @@ M5-09 adds a minimal partner business-name/code attribution to the admin queue.
   30-day expiry, and soft-revocation time. Rotation, link insertion, and the
   append-only `status_link_issued` event share a Mongo transaction. A unique
   partial index permits one active capability per order.
-- `GET /v1/public/orders/status?token=...` treats possession of a valid,
+- `POST /v1/public/orders/status` accepts the bearer token in a JSON body and
+  treats possession of a valid,
   unexpired, unrevoked token as a narrow read capability. The token-hash lookup
   in `OrdersRepository` is the explicit public authorization exception; after
   it resolves, order and event reads use `scopeToActor` with a capability actor
@@ -78,6 +81,12 @@ M5-09 adds a minimal partner business-name/code attribution to the admin queue.
   identity, pricing, or internal actors. Invalid, expired, revoked, and unknown
   tokens share a not-found response. Public responses set `Cache-Control:
 no-store`; the browser status page sets `no-referrer`. No email/SMS is sent.
+- M5-11 creates customer links as `/status#<token>`. The fragment is not part
+  of an HTTP request; the status page removes it from the address bar before
+  redemption, clears the token input, and POSTs the token in the body. The legacy
+  `/status/[token]` route remains temporarily for previously shared links and
+  immediately replaces its address with `/status`; rotate those older links if
+  they must not remain visible in an inbound path.
 - Draft cancellation has no wallet hold to release: M5-05 persists no hold,
   payment, invoice, customer, or total. It does not touch wallets or ledgers.
 - Global service/pricing/form records belong to the CatalogueRepository and are
@@ -98,6 +107,7 @@ against real MongoDB.
 `MONGODB_TEST_URI` must identify a test-only database.
 
 The partner-issued link and redacted public status slice is implemented by
-M5-10; its full B6 privacy acceptance is not claimed complete. Remaining B6
+M5-10 and M5-11. B6 and Gate C acceptance remain open. Remaining B6
 acceptance—submitted/processing transitions, holds/releases/settlement,
-conversion, SLA pause, and customer linkage—belongs to later roadmap tasks.
+conversion, SLA pause, customer linkage, and full release privacy review—belongs
+to later roadmap tasks.

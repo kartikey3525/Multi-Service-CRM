@@ -239,7 +239,7 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
         {},
       );
       setStatusLink({
-        href: `${window.location.origin}/status/${encodeURIComponent(issued.token)}`,
+        href: `${window.location.origin}/status#${encodeURIComponent(issued.token)}`,
         expiresAt: issued.expiresAt,
       });
     } catch (cause) {
