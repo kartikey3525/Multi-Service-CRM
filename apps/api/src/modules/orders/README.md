@@ -120,3 +120,15 @@ M5-10 and M5-11. B6 and Gate C acceptance remain open. Remaining B6
 acceptance—submitted/processing transitions, holds/releases/settlement,
 conversion, SLA pause, customer linkage, and full release privacy review—belongs
 to later roadmap tasks.
+
+## M5-14 review blocker
+
+The next lifecycle edge is SPEC §5.3 `draft` → `submitted`, which requires a
+price check and a wallet hold. It has not been implemented. Its bounded proposed
+scope, acceptance criteria, and assumptions are in `QUESTIONS.md` item 56; the
+line-by-line wallet/ledger review packet is `docs/LEDGER_REVIEW_M5-14.md`.
+Submission remains blocked until the owner reviews that design and confirms the
+hold amount rule. The proposal uses integer paise, the existing `heldPaise`
+reservation, approved service/form configuration, repository access scoped to
+the partner actor, and no Redis or tax calculation. Production ordering remains
+default-closed. No Gate C acceptance is claimed.
