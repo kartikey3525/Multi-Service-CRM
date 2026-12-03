@@ -39,6 +39,10 @@ Responsive Next.js portal with public, partner, and admin route groups.
 - In API mode, `/partner/orders/new` submits the selected approved service/form version to the partner draft-order endpoint with an idempotency key. `/partner/orders` reads the actor-scoped persisted drafts and permits a partner with `orders.create` to cancel a draft with a reason; `/partner/orders/[id]` reads that partner-scoped snapshot and its safe event history. The confirmation explicitly says nothing was charged; M5-05–M5-07 create no wallet hold, payment, invoice, tax calculation, or customer record. The demo adapter retains its separate mock behavior.
 - The API-mode admin order queue remains read-only for persisted drafts/cancellations. Its partner column now displays the partner business name and code from a minimal, permission-guarded repository lookup; it falls back to the partner ID if that summary is unavailable. No contact, KYC, or bank data is returned.
 - In API mode, a partner can issue or rotate a private 30-day status link from `/partner/orders/[id]` for its saved draft/cancelled order. New links use `/status#<token>` so the token is not sent in the browser request URL; the status page removes the fragment before sending a POST body to the API and clears the token field. The customer view shows only the order reference, service, draft/cancelled state, and generic progress events, without customer details, form answers, or pricing. Older `/status/[token]` links remain temporarily supported and are scrubbed from the address bar on load; rotate one if it must not remain in an inbound request path. A failed issue request leaves the detail view available for retry. Demo mode keeps its seeded workflow.
+- In API mode, **Revoke status link** is available from partner order detail
+  after reopening the order. Revoking ends access through the existing link
+  and clears it from the view. If the request fails, the displayed link remains
+  visible and the action can be retried.
 - All new flow copy is in `src/messages/en.json`; mock data resets with **Reset demo data**.
 
 ## Public entry points

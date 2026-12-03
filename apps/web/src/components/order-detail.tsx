@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { Money } from '@franchise-crm/shared';
-import type { PartnerOrderDetailResponse } from '@franchise-crm/shared';
+import type {
+  PartnerOrderDetailResponse,
+  PartnerOrderStatusLinkRevocation,
+} from '@franchise-crm/shared';
 import { apiGet, apiPost } from '../lib/api-client';
 import { isDemoMode } from '../lib/demo-mode';
 import messages from '../messages/en.json';
@@ -205,6 +208,8 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [issuingStatusLink, setIssuingStatusLink] = useState(false);
+  const [revokingStatusLink, setRevokingStatusLink] = useState(false);
+  const [statusLinkRevoked, setStatusLinkRevoked] = useState(false);
   const [statusLink, setStatusLink] = useState<{ href: string; expiresAt: string }>();
   const [statusLinkError, setStatusLinkError] = useState('');
 
@@ -231,6 +236,7 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
 
   async function issueStatusLink() {
     setIssuingStatusLink(true);
+    setStatusLinkRevoked(false);
     setStatusLinkError('');
     setStatusLink(undefined);
     try {
@@ -248,6 +254,26 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
       );
     } finally {
       setIssuingStatusLink(false);
+    }
+  }
+
+  async function revokeStatusLink() {
+    setRevokingStatusLink(true);
+    setStatusLinkRevoked(false);
+    setStatusLinkError('');
+    try {
+      await apiPost<PartnerOrderStatusLinkRevocation>(
+        `/v1/partner/orders/${encodeURIComponent(orderId)}/status-link/revoke`,
+        {},
+      );
+      setStatusLink(undefined);
+      setStatusLinkRevoked(true);
+    } catch (cause) {
+      setStatusLinkError(
+        cause instanceof Error ? cause.message : messages.partner.orders.revokeStatusLinkError,
+      );
+    } finally {
+      setRevokingStatusLink(false);
     }
   }
 
@@ -367,13 +393,26 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
             <button
               className="button secondary"
               type="button"
-              disabled={issuingStatusLink}
+              disabled={issuingStatusLink || revokingStatusLink}
               onClick={() => void issueStatusLink()}
             >
               {issuingStatusLink
                 ? messages.partner.orders.issuingStatusLink
                 : messages.partner.orders.issueStatusLink}
             </button>
+            <button
+              className="button secondary"
+              type="button"
+              disabled={issuingStatusLink || revokingStatusLink}
+              onClick={() => void revokeStatusLink()}
+            >
+              {revokingStatusLink
+                ? messages.partner.orders.revokingStatusLink
+                : messages.partner.orders.revokeStatusLink}
+            </button>
+            {statusLinkRevoked ? (
+              <p role="status">{messages.partner.orders.statusLinkRevoked}</p>
+            ) : null}
             {statusLinkError ? (
               <p className="error" role="alert">
                 {statusLinkError}

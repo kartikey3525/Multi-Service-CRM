@@ -8,6 +8,7 @@ test('partner creates a private status link and public view shows only order pro
   const orderId = '64b000000000000000000021';
   const token = 'x'.repeat(43);
   let failIssue = true;
+  let revokeAttempts = 0;
   await page.route('**/api/v1/auth/me', async (route) =>
     route.fulfill({
       json: {
@@ -53,6 +54,14 @@ test('partner creates a private status link and public view shows only order pro
       status: 201,
       json: { token, expiresAt: '2027-01-01T10:00:00.000Z' },
     });
+  });
+  await page.route(`**/api/v1/partner/orders/${orderId}/status-link/revoke`, async (route) => {
+    expect(route.request().method()).toBe('POST');
+    revokeAttempts++;
+    if (revokeAttempts === 1) {
+      return route.fulfill({ status: 503, json: { message: 'Temporary revoke failure.' } });
+    }
+    return route.fulfill({ json: { status: 'revoked' } });
   });
 
   await page.goto(`/partner/orders/${orderId}`);
@@ -113,4 +122,12 @@ test('partner creates a private status link and public view shows only order pro
       await publicPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
     ).toBe(true);
   }
+  await page.getByRole('button', { name: 'Revoke status link' }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText('Temporary revoke failure.');
+  await expect(link).toBeVisible();
+  await page.getByRole('button', { name: 'Revoke status link' }).click();
+  await expect(page.getByRole('status')).toContainText('Private status link revoked.');
+  await expect(link).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Revoke status link' })).toBeEnabled();
 });

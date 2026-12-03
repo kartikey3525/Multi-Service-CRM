@@ -87,6 +87,12 @@ no-store`; the browser status page sets `no-referrer`. No email/SMS is sent.
   `/status/[token]` route remains temporarily for previously shared links and
   immediately replaces its address with `/status`; rotate those older links if
   they must not remain visible in an inbound path.
+- `POST /v1/partner/orders/:orderId/status-link/revoke` requires partner
+  `orders.create` and looks up the order through the partner hierarchy.
+  It returns `{ "status": "revoked" }` even when there is no link to revoke.
+  An effective revocation writes an audit entry in the same Mongo transaction.
+  The audit entry identifies the order and actor. Subsequent redemption of the
+  revoked link returns 404. A later issuance creates a new capability.
 - Draft cancellation has no wallet hold to release: M5-05 persists no hold,
   payment, invoice, customer, or total. It does not touch wallets or ledgers.
 - Global service/pricing/form records belong to the CatalogueRepository and are

@@ -10,7 +10,7 @@ export class PublicOrdersController {
 
   @Post('status')
   @HttpCode(200)
-  status(@Body('token') token: string | undefined, @Res({ passthrough: true }) response: Response) {
+  status(@Body('token') token: unknown, @Res({ passthrough: true }) response: Response) {
     response.setHeader('Cache-Control', 'no-store');
     return this.orders.publicStatus(token);
   }

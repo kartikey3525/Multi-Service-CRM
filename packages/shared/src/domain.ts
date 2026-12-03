@@ -324,6 +324,13 @@ export const PartnerOrderStatusLinkResponseSchema = z
   .strict();
 export type PartnerOrderStatusLinkResponse = z.infer<typeof PartnerOrderStatusLinkResponseSchema>;
 
+export const PartnerOrderStatusLinkRevocationSchema = z
+  .object({ status: z.literal('revoked') })
+  .strict();
+export type PartnerOrderStatusLinkRevocation = z.infer<
+  typeof PartnerOrderStatusLinkRevocationSchema
+>;
+
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),

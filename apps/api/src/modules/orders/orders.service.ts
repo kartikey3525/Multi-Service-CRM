@@ -10,15 +10,18 @@ import {
   OrderCancelInputSchema,
   OrderDraftInputSchema,
   PartnerOrderStatusLinkResponseSchema,
+  PartnerOrderStatusLinkRevocationSchema,
   PartnerOrderDetailResponseSchema,
   PublicOrderStatusResponseSchema,
   validateServiceFormSubmission,
 } from '@franchise-crm/shared';
 import { createHash, randomBytes } from 'node:crypto';
 import mongoose from 'mongoose';
+import type { Request } from 'express';
 import type { Actor } from '../../common/actor';
 import { CatalogueRepository } from '../catalogue/catalogue.repository';
 import { PartnersRepository } from '../partners/partners.repository';
+import { AuditService } from '../identity/audit.service';
 import { OrdersRepository } from './orders.repository';
 import type { OrderRecord } from './models';
 
@@ -28,6 +31,7 @@ export class OrdersService {
     @Inject(OrdersRepository) private readonly orders: OrdersRepository,
     @Inject(CatalogueRepository) private readonly catalogue: CatalogueRepository,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   async createDraft(actor: Actor, body: unknown) {
@@ -308,8 +312,33 @@ export class OrdersService {
     }
   }
 
-  async publicStatus(token: string | undefined) {
-    if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token))
+  async revokeStatusLink(actor: Actor, orderId: string, request: Request) {
+    const session = await mongoose.startSession();
+    try {
+      await session.withTransaction(async () => {
+        const order = await this.orders.findPartnerOrder(actor, orderId, session);
+        if (!order) throw new NotFoundException('Order not found.');
+        const result = await this.orders.revokeActiveStatusLinks(actor, order, new Date(), session);
+        if (result.modifiedCount > 0) {
+          await this.audit.record(
+            request,
+            {
+              action: 'orders.status_link_revoked',
+              entity: 'orders',
+              entityId: String(order._id),
+            },
+            session,
+          );
+        }
+      });
+      return PartnerOrderStatusLinkRevocationSchema.parse({ status: 'revoked' });
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async publicStatus(token: unknown) {
+    if (typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token))
       throw new NotFoundException('Status link not found.');
     const link = await this.orders.findStatusLinkByTokenHash(
       createHash('sha256').update(token).digest('hex'),

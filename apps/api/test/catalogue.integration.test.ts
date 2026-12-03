@@ -935,6 +935,58 @@ test(
             .post('/api/v1/public/orders/status')
             .send({ token: rotated.body.token })
             .expect(200);
+          const revokePath = `/api/v1/partner/orders/${orderId}/status-link/revoke`;
+          await request(http).post(revokePath).expect(401);
+          await request(http)
+            .post(revokePath)
+            .set('x-test-session', 'catalogue-partner-services-only')
+            .expect(403);
+          await request(http)
+            .post(revokePath)
+            .set('x-test-session', 'catalogue-partner-two')
+            .expect(404);
+          const auditFilter = { action: 'orders.status_link_revoked', entityId: orderId };
+          const originalAudit = AuditService.prototype.record;
+          try {
+            AuditService.prototype.record = async function (req, entry, session) {
+              if (entry.action === auditFilter.action) throw new Error('Synthetic audit failure');
+              return originalAudit.call(this, req, entry, session);
+            };
+            await request(http)
+              .post(revokePath)
+              .set('x-test-session', 'catalogue-partner')
+              .expect(500);
+          } finally {
+            AuditService.prototype.record = originalAudit;
+          }
+          assert.equal(await AuditModel.countDocuments(auditFilter), 0);
+          await request(http)
+            .post('/api/v1/public/orders/status')
+            .send({ token: rotated.body.token })
+            .expect(200);
+          await Promise.all(
+            Array.from({ length: 2 }, () =>
+              request(http)
+                .post(revokePath)
+                .set('x-test-session', 'catalogue-partner')
+                .expect(200, { status: 'revoked' }),
+            ),
+          );
+          const audits = await AuditModel.find(auditFilter).lean();
+          assert.equal(audits.length, 1);
+          assert.equal(JSON.stringify(audits).includes(rotated.body.token), false);
+          const rotatedHash = createHash('sha256').update(rotated.body.token).digest('hex');
+          assert.equal(JSON.stringify(audits).includes(rotatedHash), false);
+          assert.equal(String(audits[0]?.actorUserId), String(draftRecord.createdBy));
+          assert.equal(await OrderStatusLinkModel.countDocuments({ orderId }), 2);
+          await request(http)
+            .post('/api/v1/public/orders/status')
+            .send({ token: rotated.body.token })
+            .expect(404);
+          await request(http)
+            .post('/api/v1/public/orders/status')
+            .send({ token: [rotated.body.token] })
+            .expect(404);
           assert.equal(
             await OrderModel.findById(orderId)
               .lean()
