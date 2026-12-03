@@ -76,8 +76,9 @@ export class OrdersController {
     @Req() request: OrdersRequest,
     @Query('page') page?: string,
     @Query('pageSize') pageSize?: string,
+    @Query('status') status?: unknown,
   ) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
-    return this.orders.list(request.actor, page, pageSize);
+    return this.orders.list(request.actor, page, pageSize, status);
   }
 }

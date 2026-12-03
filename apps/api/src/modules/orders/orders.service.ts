@@ -9,6 +9,7 @@ import {
   AdminOrderQueueResponseSchema,
   OrderCancelInputSchema,
   OrderDraftInputSchema,
+  PartnerOrderListStatusSchema,
   PartnerOrderStatusLinkResponseSchema,
   PartnerOrderStatusLinkRevocationSchema,
   PartnerOrderDetailResponseSchema,
@@ -110,20 +111,11 @@ export class OrdersService {
     }
   }
 
-  async list(actor: Actor, pageValue?: string, pageSizeValue?: string) {
-    const page = pageValue === undefined ? 1 : Number(pageValue);
-    const pageSize = pageSizeValue === undefined ? 25 : Number(pageSizeValue);
-    if (
-      !Number.isSafeInteger(page) ||
-      page < 1 ||
-      !Number.isSafeInteger(pageSize) ||
-      pageSize < 1 ||
-      pageSize > 100
-    )
-      throw new BadRequestException(
-        'Page must be positive and pageSize must be between 1 and 100.',
-      );
-    const result = await this.orders.listForPartner(actor, page, pageSize);
+  async list(actor: Actor, pageValue?: string, pageSizeValue?: string, statusValue?: unknown) {
+    const { page, pageSize } = parsePage(pageValue, pageSizeValue);
+    const status = PartnerOrderListStatusSchema.optional().safeParse(statusValue);
+    if (!status.success) throw new BadRequestException('Status must be draft or cancelled.');
+    const result = await this.orders.listForPartner(actor, page, pageSize, status.data);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
   }
 

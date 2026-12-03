@@ -43,6 +43,9 @@ Responsive Next.js portal with public, partner, and admin route groups.
   after reopening the order. Revoking ends access through the existing link
   and clears it from the view. If the request fails, the displayed link remains
   visible and the action can be retried.
+- In API mode, the partner order book pages through 25 orders at a time and
+  filters the complete authorized list by Draft or Cancelled. Text search applies
+  to the current page.
 - All new flow copy is in `src/messages/en.json`; mock data resets with **Reset demo data**.
 
 ## Public entry points

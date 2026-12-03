@@ -15,8 +15,11 @@ of URL paths and queries.
 - `POST /v1/partner/orders/drafts` requires partner `orders.create`; it accepts
   an idempotency key, service ID, approved form version, customer details, and
   validated answers.
-- `GET /v1/partner/orders?page=&pageSize=` requires partner `orders.read` and
-  returns a bounded page scoped to the actor's authorized partner hierarchy.
+- `GET /v1/partner/orders?page=&pageSize=&status=` requires partner `orders.read`
+  and returns a bounded page scoped to the actor's authorized partner hierarchy.
+  Omit `status` for all orders, or use `draft` or `cancelled`. Other values
+  and repeated status parameters return 400. The status and partner criteria
+  apply to both rows and total before pagination.
 - `GET /v1/partner/orders/:orderId` requires partner `orders.read`; it returns
   the scoped draft/cancelled snapshot and chronological safe event history. It
   omits idempotency internals and actor IDs.

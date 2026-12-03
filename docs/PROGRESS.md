@@ -153,3 +153,9 @@ Docker was denied in the sandbox but was available for this task through elevate
 - Added scoped revocation and a transactional audit entry for the partner order detail action. Existing links can be disabled without issuing a replacement. The audit excludes both the token and its hash. See `QUESTIONS.md` item 54.
 - Focused Mongo integration passed 15/15 on a disposable replica set after the initial missing-route failure. Root lint, typecheck and tests passed, as did the API and shared builds. The focused Chromium flow passed 1/1 with stubbed API responses, accessible controls and feedback, and overflow checks at 375, 768, 1280 and 1728 px.
 - Read-only Docker checks found healthy Compose services and Mongo `rs0` writable primary. Application data and named volumes were preserved. B6 and Gate C remain open.
+
+## M5-13 — live partner order-book filters (2026-12-03)
+
+- Added server-side status filtering and page controls for the authorized partner order list. Criteria and assumptions are in `QUESTIONS.md` item 55.
+- Root lint and typecheck, shared build and API unit tests passed. Dedicated Mongo integration passed 15/15. Focused Playwright passed 2/2 in Chromium with stubbed API responses and order-book viewport checks at 375, 768, 1280 and 1728 px.
+- Docker inspection found the Compose services healthy where health checks were configured, and Mongo `rs0` writable. See `STATUS.md` for the open Gate C summary and remaining owner review and approval.

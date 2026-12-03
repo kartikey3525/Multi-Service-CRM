@@ -708,6 +708,50 @@ test(
           }
           const cancelled = concurrent[0]!.body;
           assert.equal(cancelled.totalPaise, null);
+          const listPath = '/api/v1/partner/orders';
+          await request(http).get(listPath).query({ status: 'cancelled' }).expect(401);
+          await request(http)
+            .get(listPath)
+            .query({ status: 'cancelled' })
+            .set('x-test-session', 'catalogue-partner-services-only')
+            .expect(403);
+          for (const status of ['submitted', ['draft', 'cancelled']]) {
+            await request(http)
+              .get(listPath)
+              .query({ status })
+              .set('x-test-session', 'catalogue-partner')
+              .expect(400);
+          }
+          await request(http)
+            .get(listPath)
+            .query({ status: 'cancelled', page: 1, pageSize: 1 })
+            .set('x-test-session', 'catalogue-partner')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(body.total, 1);
+              assert.deepEqual(
+                body.items.map((item: { id: string }) => item.id),
+                [orderId],
+              );
+            });
+          await request(http)
+            .get(listPath)
+            .query({ status: 'cancelled', page: 2, pageSize: 1 })
+            .set('x-test-session', 'catalogue-partner')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(body.total, 1);
+              assert.deepEqual(body.items, []);
+            });
+          await request(http)
+            .get(listPath)
+            .query({ status: 'cancelled' })
+            .set('x-test-session', 'catalogue-partner-two')
+            .expect(200)
+            .expect(({ body }) => {
+              assert.equal(body.total, 0);
+              assert.deepEqual(body.items, []);
+            });
           assert.equal(
             await OrderModel.countDocuments({ _id: new mongoose.Types.ObjectId(orderId) }),
             1,

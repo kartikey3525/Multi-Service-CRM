@@ -10,12 +10,14 @@ import { PartnerServiceOrderForm } from './partner-service-order-form';
 import {
   Money,
   type OrderRecord,
+  type PartnerOrderListStatus,
   type ServiceRecord,
   type WalletRecord,
 } from '@franchise-crm/shared';
 
 type Row = Record<string, unknown> & { _id?: string; id?: string };
 type Rows = { items: Row[]; total: number };
+const orderPageSize = 25;
 type CommissionSummary = {
   earnedPaise: number;
   payablePaise: number;
@@ -101,6 +103,10 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [demoMode, setDemoMode] = useState(false);
   const [dashboardLoading, setDashboardLoading] = useState(true);
   const [orderLoading, setOrderLoading] = useState(false);
+  const [orderPage, setOrderPage] = useState(1);
+  const [orderTotal, setOrderTotal] = useState(0);
+  const [orderStatus, setOrderStatus] = useState<PartnerOrderListStatus | ''>('');
+  const orderRequest = useRef(0);
   const [ledger, setLedger] = useState<Row[]>([]);
   const [topups, setTopups] = useState<Row[]>([]);
   const [payoutRows, setPayoutRows] = useState<Row[]>([]);
@@ -130,6 +136,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const draftKeys = useRef(new Map<string, string>());
 
   const refresh = useCallback(async () => {
+    const liveOrders = view === 'orders' && !isDemoMode();
+    const request = liveOrders ? ++orderRequest.current : undefined;
+    const isCurrent = () => request === undefined || orderRequest.current === request;
     setError('');
     if (view === 'dashboard') setDashboardLoading(true);
     if (view === 'orders') setOrderLoading(true);
@@ -162,7 +171,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setServices(result.items);
         const balance = await apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet');
         setWallet(balance.wallet);
-      } else if (view === 'orders' && !isDemoMode()) {
+      } else if (liveOrders) {
+        const query = new URLSearchParams({
+          page: String(orderPage),
+          pageSize: String(orderPageSize),
+        });
+        if (orderStatus) query.set('status', orderStatus);
         const result = await apiGet<{
           items: Array<{
             id: string;
@@ -173,7 +187,9 @@ export function PartnerWorkspace({ view }: { view: string }) {
             createdAt: string;
           }>;
           total: number;
-        }>('/v1/partner/orders?page=1&pageSize=100');
+        }>(`/v1/partner/orders?${query}`);
+        if (!isCurrent()) return;
+        setOrderTotal(result.total);
         setRows(
           result.items.map((order) => ({
             _id: order.id,
@@ -231,16 +247,19 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setRows(Array.isArray(result) ? result : result.items);
       }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
+      if (isCurrent()) {
+        if (liveOrders) setRows([]);
+        setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
+      }
     } finally {
       if (view === 'dashboard') setDashboardLoading(false);
-      if (view === 'orders') setOrderLoading(false);
+      if (view === 'orders' && isCurrent()) setOrderLoading(false);
       if (view === 'customers') setCustomerLoading(false);
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'team') setTeamLoading(false);
       if (view === 'commissions') setFinanceLoading(false);
     }
-  }, [config, view]);
+  }, [config, view, orderPage, orderStatus]);
 
   useEffect(() => {
     setDemoMode(isDemoMode());
@@ -313,7 +332,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setNotice(messages.partner.orders.cancelSuccess);
       setCancellationOrderId('');
       setCancellationReason('');
-      await refresh();
+      if (orderPage > 1) setOrderPage(1);
+      else await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : messages.partner.orders.cancelError);
     } finally {
@@ -856,15 +876,40 @@ export function PartnerWorkspace({ view }: { view: string }) {
                 <div>
                   <h2>Order book</h2>
                   <p>
-                    {filteredRows.length} of {rows.length} orders
+                    {demoMode
+                      ? `${filteredRows.length} of ${rows.length} orders`
+                      : !orderLoading && !error
+                        ? messages.partner.orders.pageCount
+                            .replace('{shown}', String(filteredRows.length))
+                            .replace('{total}', String(orderTotal))
+                        : null}
                   </p>
                 </div>
                 <a className="button secondary small" href="/partner/orders/new">
                   New order
                 </a>
               </div>
+              {!demoMode ? (
+                <label className="field search-field">
+                  <span>{messages.partner.orders.statusFilter}</span>
+                  <select
+                    value={orderStatus}
+                    disabled={orderLoading || Boolean(cancellationBusyId)}
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      setOrderStatus(value === 'draft' || value === 'cancelled' ? value : '');
+                      setOrderPage(1);
+                      setCancellationOrderId('');
+                    }}
+                  >
+                    <option value="">{messages.partner.orders.allStatuses}</option>
+                    <option value="draft">{messages.partner.orders.draftStatus}</option>
+                    <option value="cancelled">{messages.partner.orders.cancelledStatus}</option>
+                  </select>
+                </label>
+              ) : null}
               <label className="field search-field">
-                <span>Search orders</span>
+                <span>{demoMode ? 'Search orders' : messages.partner.orders.searchPage}</span>
                 <input
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
@@ -874,11 +919,21 @@ export function PartnerWorkspace({ view }: { view: string }) {
               {orderLoading ? <p role="status">{messages.partner.orders.loadingList}</p> : null}
               {!orderLoading && rows.length === 0 && !error ? (
                 <div className="empty-state">
-                  <strong>{messages.partner.orders.emptyTitle}</strong>
-                  <p>{messages.partner.orders.emptyDescription}</p>
+                  {!demoMode && (orderStatus || orderPage > 1) ? (
+                    <p>
+                      {orderPage > 1
+                        ? messages.partner.orders.emptyPage
+                        : messages.partner.orders.emptyStatus}
+                    </p>
+                  ) : (
+                    <>
+                      <strong>{messages.partner.orders.emptyTitle}</strong>
+                      <p>{messages.partner.orders.emptyDescription}</p>
+                    </>
+                  )}
                 </div>
               ) : null}
-              {rows.length > 0 ? (
+              {rows.length > 0 && (demoMode || !orderLoading) ? (
                 <GenericTable
                   rows={filteredRows}
                   columns={[
@@ -968,6 +1023,40 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     );
                   }}
                 />
+              ) : null}
+              {!demoMode &&
+              !orderLoading &&
+              !error &&
+              (orderPage > 1 || orderTotal > orderPageSize) ? (
+                <nav className="topup-pagination" aria-label={messages.partner.orders.pages}>
+                  <button
+                    className="button secondary small"
+                    type="button"
+                    disabled={orderPage === 1 || Boolean(cancellationBusyId)}
+                    onClick={() => {
+                      setCancellationOrderId('');
+                      setOrderPage(orderPage - 1);
+                    }}
+                  >
+                    {messages.partner.orders.previousPage}
+                  </button>
+                  <span>
+                    {messages.partner.orders.pageNumber.replace('{page}', String(orderPage))}
+                  </span>
+                  <button
+                    className="button secondary small"
+                    type="button"
+                    disabled={
+                      orderPage * orderPageSize >= orderTotal || Boolean(cancellationBusyId)
+                    }
+                    onClick={() => {
+                      setCancellationOrderId('');
+                      setOrderPage(orderPage + 1);
+                    }}
+                  >
+                    {messages.partner.orders.nextPage}
+                  </button>
+                </nav>
               ) : null}
             </section>
           ) : null}

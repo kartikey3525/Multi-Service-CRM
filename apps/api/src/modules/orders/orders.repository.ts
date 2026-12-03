@@ -201,15 +201,21 @@ export class OrdersRepository {
       .lean();
   }
 
-  async listForPartner(actor: Actor, page: number, pageSize: number) {
+  async listForPartner(
+    actor: Actor,
+    page: number,
+    pageSize: number,
+    status?: OrderRecord['status'],
+  ) {
     this.requirePermission(actor, Permission.ordersRead);
+    const filter = status ? { status } : {};
     const [items, total] = await Promise.all([
-      OrderModel.find(scopeToActor(actor, {}, 'partnerId'))
+      OrderModel.find(scopeToActor(actor, filter, 'partnerId'))
         .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * pageSize)
         .limit(pageSize)
         .lean<OrderRecord[]>(),
-      OrderModel.countDocuments(scopeToActor(actor, {}, 'partnerId')),
+      OrderModel.countDocuments(scopeToActor(actor, filter, 'partnerId')),
     ]);
     return { items, total };
   }

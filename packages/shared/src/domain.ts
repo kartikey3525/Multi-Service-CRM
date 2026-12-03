@@ -331,6 +331,9 @@ export type PartnerOrderStatusLinkRevocation = z.infer<
   typeof PartnerOrderStatusLinkRevocationSchema
 >;
 
+export const PartnerOrderListStatusSchema = z.enum(['draft', 'cancelled']);
+export type PartnerOrderListStatus = z.infer<typeof PartnerOrderListStatusSchema>;
+
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),
