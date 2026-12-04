@@ -1,4 +1,15 @@
-import { BadRequestException, Controller, Get, Inject, Param, Query, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  HttpCode,
+  Post,
+  Get,
+  Inject,
+  Param,
+  Query,
+  Req,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { Permission } from '@franchise-crm/shared';
 import type { Actor } from '../../common/actor';
@@ -10,6 +21,14 @@ type OrdersRequest = Request & { actor?: Actor };
 @Controller('v1/admin/orders')
 export class AdminOrdersController {
   constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
+
+  @Post(':orderId/assign')
+  @HttpCode(200)
+  @RequirePermission(Permission.ordersProcess, 'admin')
+  assign(@Param('orderId') orderId: string, @Body() body: unknown, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.assignOrder(request.actor, orderId, body);
+  }
 
   @Get()
   @RequirePermission(Permission.ordersRead, 'admin')

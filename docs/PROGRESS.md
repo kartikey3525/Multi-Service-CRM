@@ -170,3 +170,7 @@ Docker was denied in the sandbox but was available for this task through elevate
 
 - Recorded the owner-approved GST-exclusive amount rule. Isolated submissions reserve wallet funds transactionally with the order and event. Finance debits protect reservations and reconciliation checks them against active holds.
 - Root lint, typecheck, and tests, API build, 18 focused Mongo tests, and two focused Chromium Playwright tests passed. Compose health and Mongo primary were checked read-only. See `STATUS.md` for responsive and accessibility evidence and remaining Gate C blockers.
+
+## M5-15 manual assignment (2026-12-04)
+
+Added the scoped admin assignment endpoint, SLA start timestamp, and transactional immutable event. Root lint and typecheck passed, and the isolated Mongo suite passed 16/16. Gate C remains open.

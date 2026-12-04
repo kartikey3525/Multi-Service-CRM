@@ -134,3 +134,13 @@ The route only accepts writes with `NODE_ENV=test` and a Mongo database name
 starting with `crm_test_`. Live writes stay disabled while release and settlement
 are unavailable. Migration `202612040028-order-holds.js` installs the validators
 and hold indexes. Gate C remains open.
+
+## M5-15 manual assignment
+
+`POST /v1/admin/orders/:orderId/assign` accepts a `processorId` and a reason.
+The network-wide admin operation requires `orders.process`. The processor must
+be an active admin with that permission. Only a submitted order can transition
+to assigned. The owner, SLA start time, and immutable event commit together.
+A retry for the same processor returns the original assignment. Partner and
+public views show the status without exposing the processor ID. Automatic
+assignment and reassignment are outside this slice.

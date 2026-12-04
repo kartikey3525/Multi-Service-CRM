@@ -23,6 +23,8 @@ const orderMigration = require('../migrations/202612010025-order-drafts.js') as 
 const cancellationMigration = require('../migrations/202612010026-order-draft-cancellation.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
+const assignmentMigration =
+  require('../migrations/202612040029-order-assignment.js') as typeof holdMigration;
 const holdMigration = require('../migrations/202612040028-order-holds.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
@@ -82,6 +84,7 @@ test(
       await cancellationMigration.up(db);
       await statusLinkMigration.up(db);
       await holdMigration.up(db);
+      await assignmentMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -1594,6 +1597,53 @@ test(
             .countDocuments({ referenceType: 'order' }),
           0,
         );
+        const assignment = `/api/v1/admin/orders/${orderId}/assign`;
+        const payload = { processorId: String(manager._id), reason: 'Ready for processing' };
+        await request(http).post(assignment).send(payload).expect(401);
+        await request(http)
+          .post(assignment)
+          .set('x-test-session', 'catalogue-manager')
+          .send(payload)
+          .expect(403);
+        await RoleModel.updateOne(
+          { _id: managerRole._id },
+          { $addToSet: { permissions: 'orders.process' } },
+        );
+        const assign = () =>
+          request(http).post(assignment).set('x-test-session', 'catalogue-manager').send(payload);
+        await request(http)
+          .post(assignment)
+          .set('x-test-session', 'catalogue-manager')
+          .send({ ...payload, processorId: String(partnerUser._id) })
+          .expect(409);
+        try {
+          OrderEventModel.create = (async () => {
+            throw new Error('Synthetic assignment event failure.');
+          }) as typeof OrderEventModel.create;
+          await assign().expect(500);
+        } finally {
+          OrderEventModel.create = originalEventCreate;
+        }
+        assert.equal((await OrderModel.findById(orderId))?.status, 'submitted');
+        const [firstAssignment, replayAssignment] = await Promise.all([
+          assign().expect(200),
+          assign().expect(200),
+        ]);
+        assert.equal(firstAssignment.body.status, 'assigned');
+        assert.equal(firstAssignment.body.assignedTo, String(manager._id));
+        assert.ok(firstAssignment.body.slaStartedAt);
+        assert.deepEqual(firstAssignment.body, replayAssignment.body);
+        assert.equal(await OrderEventModel.countDocuments({ orderId, event: 'order_assigned' }), 1);
+        await request(http)
+          .get(`/api/v1/partner/orders/${orderId}`)
+          .set('x-test-session', 'catalogue-partner-two')
+          .expect(404);
+        const assignedDetail = await request(http)
+          .get(`/api/v1/partner/orders/${orderId}`)
+          .set('x-test-session', 'catalogue-partner')
+          .expect(200);
+        assert.equal(assignedDetail.body.order.status, 'assigned');
+        assert.equal('assignedTo' in assignedDetail.body.order, false);
       });
     } finally {
       await app?.close();

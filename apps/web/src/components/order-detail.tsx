@@ -375,7 +375,9 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
                         ? messages.partner.orders.draftCreatedEvent
                         : event.event === 'draft_submitted'
                           ? messages.partner.orders.draftSubmittedEvent
-                          : messages.partner.orders.draftCancelledEvent}
+                          : event.event === 'order_assigned'
+                            ? messages.partner.orders.orderAssignedEvent
+                            : messages.partner.orders.draftCancelledEvent}
                     </span>
                     <time dateTime={event.createdAt}>{date(event.createdAt)}</time>
                     {event.reason ? <p>{event.reason}</p> : null}

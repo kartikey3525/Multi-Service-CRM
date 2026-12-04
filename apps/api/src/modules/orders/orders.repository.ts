@@ -1,3 +1,4 @@
+import { RoleModel, UserModel } from '../identity/models';
 import { OrderHoldModel } from './order-hold.models';
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
@@ -114,6 +115,64 @@ export class OrdersRepository {
           event: 'draft_submitted',
           actorUserId: new Types.ObjectId(actor.userId),
           reason: 'Approved order price reserved',
+        },
+      ],
+      { session },
+    );
+    return updated;
+  }
+
+  async assignOrder(
+    actor: Actor,
+    orderId: Types.ObjectId,
+    processorId: Types.ObjectId,
+    reason: string,
+    session: ClientSession,
+  ) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const order = await OrderModel.findOne(scopeToActor(actor, { _id: orderId }, 'partnerId'))
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    if (order.status === 'assigned' && order.assignedTo?.equals(processorId)) return order;
+    if (order.status !== 'submitted')
+      throw new ConflictException('Only submitted orders can be assigned.');
+    const processor = await UserModel.findOne({ _id: processorId, kind: 'admin', status: 'active' })
+      .select('roleIds')
+      .session(session)
+      .lean();
+    const eligible =
+      processor &&
+      (await RoleModel.exists({
+        _id: { $in: processor.roleIds },
+        kind: 'admin',
+        permissions: Permission.ordersProcess,
+      }).session(session));
+    if (!eligible)
+      throw new ConflictException(
+        'Select an active administrator with order processing permission.',
+      );
+
+    const now = new Date();
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        { _id: orderId, partnerId: order.partnerId, status: 'submitted' },
+        'partnerId',
+      ),
+      { $set: { status: 'assigned', assignedTo: processorId, slaStartedAt: now } },
+      { returnDocument: 'after', session },
+    ).lean<OrderRecord>();
+    if (!updated) throw new ConflictException('Order is no longer submitted.');
+    await OrderEventModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          event: 'order_assigned',
+          actorUserId: new Types.ObjectId(actor.userId),
+          reason,
+          createdAt: now,
         },
       ],
       { session },

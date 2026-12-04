@@ -10,6 +10,7 @@ import {
 import {
   AdminOrderQueueResponseSchema,
   OrderCancelInputSchema,
+  OrderAssignmentInputSchema,
   OrderDraftInputSchema,
   PartnerOrderListStatusSchema,
   PartnerOrderStatusLinkResponseSchema,
@@ -118,7 +119,7 @@ export class OrdersService {
     const { page, pageSize } = parsePage(pageValue, pageSizeValue);
     const status = PartnerOrderListStatusSchema.optional().safeParse(statusValue);
     if (!status.success)
-      throw new BadRequestException('Status must be draft, submitted, or cancelled.');
+      throw new BadRequestException('Status must be draft, submitted, assigned, or cancelled.');
     const result = await this.orders.listForPartner(actor, page, pageSize, status.data);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
   }
@@ -294,6 +295,36 @@ export class OrdersService {
     }
   }
 
+  async assignOrder(actor: Actor, orderId: string, body: unknown) {
+    const parsed = OrderAssignmentInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Order assignment details are invalid.');
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.assignOrder(
+            actor,
+            new mongoose.Types.ObjectId(orderId),
+            new mongoose.Types.ObjectId(parsed.data.processorId),
+            parsed.data.reason,
+            session,
+          );
+          if (!order) throw new NotFoundException('Order not found.');
+          return {
+            id: String(order._id),
+            status: order.status,
+            assignedTo: String(order.assignedTo),
+            slaStartedAt: order.slaStartedAt?.toISOString(),
+          };
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
   async cancelDraft(actor: Actor, orderId: string, body: unknown) {
     const parsed = OrderCancelInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Order cancellation details are invalid.');
@@ -419,14 +450,18 @@ export class OrdersService {
               ? 'cancelled'
               : event.event === 'draft_submitted'
                 ? 'submitted'
-                : 'draft',
+                : event.event === 'order_assigned'
+                  ? 'assigned'
+                  : 'draft',
           date: new Date(event.createdAt).toISOString(),
           note:
             event.event === 'draft_cancelled'
               ? 'Request cancelled'
               : event.event === 'draft_submitted'
                 ? 'Request submitted'
-                : 'Request saved',
+                : event.event === 'order_assigned'
+                  ? 'Request assigned'
+                  : 'Request saved',
         })),
     });
   }

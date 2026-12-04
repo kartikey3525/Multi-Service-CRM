@@ -565,3 +565,9 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Root lint, typecheck, and tests passed. The API build and two focused Chromium Playwright tests passed, including browser overflow assertions at 375, 768, 1280, and 1728 px. Accessibility evidence is limited to automated role/name assertions. There was no manual browser or accessibility review.
 - Read-only Compose inspection found nine services running and all eight configured health checks passing. Mongo reported a writable primary on `rs0`. The focused Mongo suite passed 18/18 on an isolated in-memory replica, applying the new migration there and exercising permissions, exact form checks, rollout rejection, rollback, concurrent retries, debit competition, and reconciliation. No application database migration or live flow was run.
 - Live submissions remain disabled until a reviewed release or settlement path exists. Gate C remains open. The next SPEC lifecycle edge is `submitted` → `assigned`.
+
+## M5-15 manual assignment (2026-12-04)
+
+- Admins with `orders.process` can assign a submitted order to an active admin with the same permission. Assignment starts the SLA clock and records one immutable event in the same transaction. Concurrent retries to the same processor return the first assignment.
+- Root lint and typecheck passed. The catalogue Mongo integration passed 16/16 on a disposable replica, including permission denial, processor eligibility, failed event rollback, concurrent replay, and scoped partner detail. Migration `202612040029-order-assignment.js` ran only there.
+- Compose reported eight healthy services and Mongo Express without a health check. Mongo reported a writable `rs0` primary. Browser, Playwright, responsive, and accessibility checks were not run. Gate C remains open and the live submission gate remains in place. The next lifecycle transition is `assigned` → `in_process`.

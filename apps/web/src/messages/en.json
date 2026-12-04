@@ -1048,6 +1048,7 @@
       "statusLinkRevoked": "Private status link revoked.",
       "revokeStatusLinkError": "Could not revoke the status link. Try again.",
       "draftCreatedEvent": "Draft created",
+      "orderAssignedEvent": "Order assigned",
       "draftSubmittedEvent": "Draft submitted",
       "draftCancelledEvent": "Draft cancelled",
       "loading": "Loading order details…",
