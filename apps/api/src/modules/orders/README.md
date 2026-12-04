@@ -8,7 +8,8 @@ M5-07 adds partner draft detail, and M5-08 adds a read-only admin queue/detail
 for those draft and cancelled records.
 M5-09 adds a minimal partner business-name/code attribution to the admin queue;
 M5-10 adds private status links and M5-11 keeps new bearer-token transport out
-of URL paths and queries.
+of URL paths and queries. M5-17 adds the assigned-processor query transition
+with a due date and paused SLA timestamp.
 
 ## API
 
@@ -152,3 +153,15 @@ ownership by the assigned processor. It moves an assigned order to
 `in_process` and appends the immutable `order_started` event in one Mongo
 transaction. Retries by that processor return the same state. The SLA clock
 keeps the timestamp established at assignment.
+
+## M5-17 processor query
+
+`POST /v1/admin/orders/:orderId/query` requires admin `orders.process` and the
+assigned processor must own the order. It accepts a trimmed reason and an ISO
+due date, moves only `in_process` orders to `query`, records `queryAt`,
+`queryDueAt`, `queryReason`, and `slaPausedAt`, and appends one immutable
+`order_query` event in the same transaction. Retries by the assigned processor
+return the existing query state without adding another event. Other processors
+receive 404, invalid input receives 400, and invalid lifecycle transitions
+receive 409. The transition does not change wallet, ledger, pricing, tax, or
+form-approval behavior.

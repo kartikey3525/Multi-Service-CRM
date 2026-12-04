@@ -158,6 +158,58 @@ export class OrdersRepository {
     return updated;
   }
 
+  async queryOrder(
+    actor: Actor,
+    orderId: Types.ObjectId,
+    reason: string,
+    dueAt: Date,
+    session: ClientSession,
+  ) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const processorId = new Types.ObjectId(actor.userId);
+    const ownership = { _id: orderId, assignedTo: processorId };
+    const order = await OrderModel.findOne(scopeToActor(actor, ownership, 'partnerId'))
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    if (order.status === 'query') return order;
+    if (order.status !== 'in_process')
+      throw new ConflictException('Only in-process orders can move to query.');
+    const now = new Date();
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        { ...ownership, partnerId: order.partnerId, status: 'in_process' },
+        'partnerId',
+      ),
+      {
+        $set: {
+          status: 'query',
+          queryAt: now,
+          queryDueAt: dueAt,
+          queryReason: reason,
+          slaPausedAt: now,
+        },
+      },
+      { returnDocument: 'after', session, runValidators: true },
+    ).lean<OrderRecord>();
+    if (!updated) throw new ConflictException('Order is no longer in process.');
+    await OrderEventModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          event: 'order_query',
+          actorUserId: processorId,
+          reason,
+          createdAt: now,
+        },
+      ],
+      { session },
+    );
+    return updated;
+  }
+
   async assignOrder(
     actor: Actor,
     orderId: Types.ObjectId,

@@ -60,10 +60,11 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] M5-14 — approved GST-exclusive `basePricePaise` draft submission and atomic wallet hold in isolated tests. Owner approval and authorization are recorded in `LEDGER_REVIEW_M5-14.md`; live writes remain disabled pending a reviewed release/settlement path.
 - [x] M5-15 — admin assignment of submitted orders to eligible processors, original SLA start timestamp, and immutable assignment event.
 - [x] M5-16 — assigned processor starts work, preserving the assignment SLA timestamp and recording one immutable `order_started` event transactionally.
+- [x] M5-17 — assigned processor moves `in_process` orders to `query` with a due date, paused SLA timestamp, trimmed reason, and one immutable `order_query` event transactionally. Permission, ownership, invalid-input, rollback, and concurrent-retry criteria are recorded in `QUESTIONS.md` item 59.
 
 ### B6 remaining work checklist
 
-- [ ] M5-17 — next transition, `in_process` → `query`, with documented authorization, ownership, event, and SLA behavior.
+- [ ] M5-18 or the next reconciled B6 transition — partner reply/resume from `query` remains pending after M5-17.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Implement query/SLA pause and resume behavior.

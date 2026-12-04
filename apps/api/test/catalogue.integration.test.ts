@@ -31,6 +31,7 @@ const holdMigration = require('../migrations/202612040028-order-holds.js') as {
 const statusLinkMigration = require('../migrations/202612020027-order-status-links.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
+const queryMigration = require('../migrations/202612040031-order-query.js') as typeof holdMigration;
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -86,6 +87,7 @@ test(
       await holdMigration.up(db);
       await assignmentMigration.up(db);
       await (require('../migrations/202612040030-order-start.js') as typeof holdMigration).up(db);
+      await queryMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -1472,7 +1474,16 @@ test(
         const submit = () => request(http).post(url).set('x-test-session', 'catalogue-partner');
         await request(http).post(url).expect(401);
         await request(http).post(url).set('x-test-session', 'catalogue-partner-reader').expect(403);
-        await request(http).post(url).set('x-test-session', 'catalogue-partner-two').expect(404);
+        const priorNodeEnv = process.env.NODE_ENV;
+        let outOfScope;
+        try {
+          process.env.NODE_ENV = 'test';
+          outOfScope = await request(http).post(url).set('x-test-session', 'catalogue-partner-two');
+        } finally {
+          if (priorNodeEnv === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = priorNodeEnv;
+        }
+        assert.equal(outOfScope.status, 404);
         await submit().expect(409);
         const wallets = db.collection('wallets');
         await wallets.insertOne({
@@ -1668,6 +1679,64 @@ test(
         assert.equal(started.body.slaStartedAt, firstAssignment.body.slaStartedAt);
         assert.deepEqual(started.body, repeated.body);
         assert.equal(await OrderEventModel.countDocuments({ orderId, event: 'order_started' }), 1);
+
+        const queryPath = `/api/v1/admin/orders/${orderId}/query`;
+        const dueAt = new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString();
+        await request(http).post(queryPath).send({ reason: 'Need a document', dueAt }).expect(401);
+        await request(http)
+          .post(queryPath)
+          .set('x-test-session', 'catalogue-partner')
+          .send({ reason: 'Need a document', dueAt })
+          .expect(403);
+        await request(http)
+          .post(queryPath)
+          .set('x-test-session', 'catalogue-reader')
+          .send({ reason: 'Need a document', dueAt })
+          .expect(404);
+        await begin().expect(200);
+        await request(http)
+          .post(queryPath)
+          .set('x-test-session', 'catalogue-manager')
+          .send({ reason: '   ', dueAt })
+          .expect(400);
+        const originalQueryEventCreate = OrderEventModel.create;
+        try {
+          OrderEventModel.create = (async () => {
+            throw new Error('Synthetic query event failure.');
+          }) as typeof OrderEventModel.create;
+          await request(http)
+            .post(queryPath)
+            .set('x-test-session', 'catalogue-manager')
+            .send({ reason: 'Need a document', dueAt })
+            .expect(500);
+        } finally {
+          OrderEventModel.create = originalQueryEventCreate;
+        }
+        assert.equal((await OrderModel.findById(orderId))?.status, 'in_process');
+        const [firstQuery, replayQuery] = await Promise.all([
+          request(http)
+            .post(queryPath)
+            .set('x-test-session', 'catalogue-manager')
+            .send({ reason: '  Need a document  ', dueAt })
+            .expect(200),
+          request(http)
+            .post(queryPath)
+            .set('x-test-session', 'catalogue-manager')
+            .send({ reason: '  Need a document  ', dueAt })
+            .expect(200),
+        ]);
+        assert.equal(firstQuery.body.status, 'query');
+        assert.equal(firstQuery.body.queryReason, 'Need a document');
+        assert.equal(firstQuery.body.queryDueAt, dueAt);
+        assert.equal(firstQuery.body.slaPausedAt, firstQuery.body.queryAt);
+        assert.equal(firstQuery.body.slaStartedAt, firstAssignment.body.slaStartedAt);
+        assert.deepEqual(firstQuery.body, replayQuery.body);
+        assert.equal(await OrderEventModel.countDocuments({ orderId, event: 'order_query' }), 1);
+        const queriedDetail = await request(http)
+          .get(`/api/v1/partner/orders/${orderId}`)
+          .set('x-test-session', 'catalogue-partner')
+          .expect(200);
+        assert.equal(queriedDetail.body.order.status, 'query');
       });
     } finally {
       await app?.close();

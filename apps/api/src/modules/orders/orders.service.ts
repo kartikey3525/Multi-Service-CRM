@@ -11,6 +11,7 @@ import {
   AdminOrderQueueResponseSchema,
   OrderCancelInputSchema,
   OrderAssignmentInputSchema,
+  OrderQueryInputSchema,
   OrderDraftInputSchema,
   PartnerOrderListStatusSchema,
   PartnerOrderStatusLinkResponseSchema,
@@ -319,6 +320,39 @@ export class OrdersService {
     }
   }
 
+  async queryOrder(actor: Actor, orderId: string, body: unknown) {
+    const parsed = OrderQueryInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Order query details are invalid.');
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.queryOrder(
+            actor,
+            new mongoose.Types.ObjectId(orderId),
+            parsed.data.reason,
+            new Date(parsed.data.dueAt),
+            session,
+          );
+          if (!order) throw new NotFoundException('Order not found.');
+          return {
+            id: String(order._id),
+            status: order.status,
+            queryReason: order.queryReason,
+            queryDueAt: order.queryDueAt?.toISOString(),
+            queryAt: order.queryAt?.toISOString(),
+            slaPausedAt: order.slaPausedAt?.toISOString(),
+            slaStartedAt: order.slaStartedAt?.toISOString(),
+          };
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
   async assignOrder(actor: Actor, orderId: string, body: unknown) {
     const parsed = OrderAssignmentInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Order assignment details are invalid.');
@@ -478,7 +512,9 @@ export class OrdersService {
                   ? 'assigned'
                   : event.event === 'order_started'
                     ? 'in_process'
-                    : 'draft',
+                    : event.event === 'order_query'
+                      ? 'query'
+                      : 'draft',
           date: new Date(event.createdAt).toISOString(),
           note:
             event.event === 'draft_cancelled'
@@ -489,7 +525,9 @@ export class OrdersService {
                   ? 'Request assigned'
                   : event.event === 'order_started'
                     ? 'Work started'
-                    : 'Request saved',
+                    : event.event === 'order_query'
+                      ? (event.reason ?? 'More information requested')
+                      : 'Request saved',
         })),
     });
   }
@@ -538,6 +576,10 @@ function serializeOrder(order: OrderRecord) {
     pricingRevision: order.pricingRevision,
     totalPaise: order.totalPaise,
     status: order.status,
+    ...(order.queryReason ? { queryReason: order.queryReason } : {}),
+    ...(order.queryDueAt ? { queryDueAt: new Date(order.queryDueAt).toISOString() } : {}),
+    ...(order.queryAt ? { queryAt: new Date(order.queryAt).toISOString() } : {}),
+    ...(order.slaPausedAt ? { slaPausedAt: new Date(order.slaPausedAt).toISOString() } : {}),
     createdAt: new Date(order.createdAt).toISOString(),
   };
 }

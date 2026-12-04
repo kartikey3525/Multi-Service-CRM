@@ -15,9 +15,13 @@ export interface OrderRecord {
   };
   pricingRevision: number;
   totalPaise: number | null;
-  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process';
+  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process' | 'query';
   assignedTo?: Types.ObjectId;
   slaStartedAt?: Date;
+  queryAt?: Date;
+  queryDueAt?: Date;
+  queryReason?: string;
+  slaPausedAt?: Date;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -54,10 +58,14 @@ const orderSchema = new Schema<OrderRecord>(
     status: {
       type: String,
       required: true,
-      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process'],
+      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query'],
     },
     assignedTo: Schema.Types.ObjectId,
     slaStartedAt: Date,
+    queryAt: Date,
+    queryDueAt: Date,
+    queryReason: { type: String, trim: true, maxlength: 300 },
+    slaPausedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true, collection: 'orders', strict: 'throw' },
@@ -80,6 +88,7 @@ export interface OrderEventRecord {
     | 'draft_cancelled'
     | 'draft_submitted'
     | 'order_started'
+    | 'order_query'
     | 'order_assigned'
     | 'status_link_issued';
   reason?: string;
@@ -100,6 +109,7 @@ const orderEventSchema = new Schema<OrderEventRecord>(
         'draft_submitted',
         'order_assigned',
         'order_started',
+        'order_query',
         'status_link_issued',
       ],
     },

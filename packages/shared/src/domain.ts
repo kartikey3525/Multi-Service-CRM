@@ -81,7 +81,7 @@ export const AdminOrderQueueResponseSchema = z
           customerName: z.string(),
           serviceId: id,
           serviceName: z.string(),
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
+          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
           totalPaise: z.number().int().safe().positive().nullable(),
           createdAt: isoDate,
           updatedAt: isoDate,
@@ -321,6 +321,13 @@ export const OrderAssignmentInputSchema = z
   })
   .strict();
 
+export const OrderQueryInputSchema = z
+  .object({
+    reason: z.string().trim().min(1).max(300),
+    dueAt: isoDate,
+  })
+  .strict();
+
 export const OrderCancelInputSchema = z
   .object({ reason: z.string().trim().min(1).max(300) })
   .strict();
@@ -344,19 +351,20 @@ export const PartnerOrderListStatusSchema = z.enum([
   'submitted',
   'assigned',
   'in_process',
+  'query',
 ]);
 export type PartnerOrderListStatus = z.infer<typeof PartnerOrderListStatusSchema>;
 
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),
-    status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
+    status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
     serviceName: z.string().min(1).max(160),
     updatedAt: isoDate,
     events: z.array(
       z
         .object({
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
+          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
           date: isoDate,
           note: z.string().max(80),
         })
@@ -371,7 +379,7 @@ export const PartnerOrderDetailResponseSchema = z
     order: z
       .object({
         id,
-        status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
+        status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
         serviceSnapshot: z
           .object({ key: z.string(), name: z.string(), category: z.string() })
           .strict(),
@@ -398,6 +406,7 @@ export const PartnerOrderDetailResponseSchema = z
             'draft_submitted',
             'order_assigned',
             'order_started',
+            'order_query',
           ]),
           reason: z.string().optional(),
           createdAt: isoDate,

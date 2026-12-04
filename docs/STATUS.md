@@ -575,3 +575,7 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 ## M5-16 start assigned order work
 
 The assigned processor can start work through the permission-guarded admin endpoint. Mongo records the transition and immutable event together and preserves the SLA start time from assignment. Root lint and typecheck passed. The isolated catalogue Mongo suite passed 16/16, including permission and ownership denial, rollback, and concurrent retry. The assignment-start migration ran only on the disposable replica. Compose reported eight healthy services and Mongo reported a writable `rs0` primary. Browser, Playwright, responsive, and accessibility checks were not run. Gate C remains open. The next lifecycle edge is `in_process` → `query`.
+
+## M5-17 processor query transition
+
+M5-17 reconciles the next SPEC §5.3 lifecycle edge after M5-16. The assigned processor can move an `in_process` order to `query` with a trimmed reason and ISO due date. The order records `queryAt`, `queryDueAt`, `queryReason`, and `slaPausedAt` while preserving the original assignment SLA timestamp. The transition and one immutable `order_query` event share a Mongo transaction. Other processors receive 404, invalid input receives 400, non-`in_process` transitions receive 409, and concurrent retries return the existing query state without duplicate events. No notification, document, wallet, ledger, payment, tax, pricing, or form-approval behavior is added. Gate C remains open.
