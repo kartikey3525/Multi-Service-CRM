@@ -591,14 +591,11 @@ non-query cases are covered, including rollback and concurrent idempotent retry
 behavior. Pricing, form approval, wallet, ledger, payment, tax, and notification
 behavior are unchanged. Gate C remains open.
 
-## M5-19 completion transition blocker
+## M5-19 completion transition review
 
 The next documented B6 edge is `in_process` → `completed`. SPEC §5.3 requires
 hold conversion to a debit, invoice issuance, commission credit, output-document
-attachment, and customer-link update. No implementation was started because the
-project rules require owner line-by-line review before ledger or commission code
-changes, and no review/authorization for this completion path is recorded. The
-required review packet must settle debit/hold idempotency and reconciliation,
-integer-paise invoice source, commission timing/reversal, document and customer
-visibility, and transaction rollback behavior. Gate C remains open; no M6 work
-was started.
+attachment, and customer-link update. The bounded review and mutable agent
+authorization are recorded in `docs/LEDGER_REVIEW_M5-19.md`; this is not human
+approval and does not accept Gate C. Implementation remains a separate M5-19
+execution pass. No M6 work was started.
