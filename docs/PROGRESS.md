@@ -2,6 +2,92 @@
 
 Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Historical task notes and prior milestone checklists remain in [MILESTONES.md](MILESTONES.md) for reference.
 
+## Current project checklist — 2026-12-04
+
+### Repository and gate state
+
+- [x] Local `main` is clean at `17543a8` (`M5-16: let assigned processors start order work`).
+- [x] Local feature branches have been consolidated into `main`; remote branches were not changed.
+- [x] Gate A is recorded as owner-accepted.
+- [x] Gate B is recorded as accepted by agent review under owner delegation. This is not human owner review.
+- [ ] Gate C is open. Do not claim acceptance or start M6 until B6 acceptance evidence and explicit owner approval are recorded.
+- [x] MongoDB remains the primary database. Redis remains limited to sessions and queues.
+- [x] Partner-owned reads and writes use repository access with `scopeToActor`; money fields use integer paise.
+- [x] No secrets were read or committed, and no named application volume was deleted or recreated during the listed work.
+
+### Phase A — frontend demo checklist
+
+- [x] A1 dashboards: `/partner`, `/admin` implemented and unit-checked. Browser evidence remains limited as recorded in the historical A1 entry.
+- [x] A2 orders: new order, order list, order detail, and admin order routes. Playwright and responsive route checks passed.
+- [x] A3 wallet: partner wallet, wallet requests, and ledger screens. Playwright and responsive checks passed.
+- [x] A4 applications and partner administration implemented with seeded review/manage actions and browser evidence.
+- [x] A5 plans implemented with public catalogue and admin controls. Sample values still require owner confirmation before production use.
+- [x] A6 services and forms implemented with versioned form-builder flows. The previously failing 375px ticket overflow was fixed and the full A6 route sweep passed.
+- [x] A7 customers and leads implemented with history, reminders, consented follow-up, and conversion flows.
+- [x] A8 commissions and payouts implemented with statements, rules, withdrawals, payout minimums, CSV, and settlement references.
+- [x] A9 support tickets implemented for partner conversations and admin queue/reply/status actions.
+- [x] A10 reports implemented with order/status and partner activity views plus permissioned CSV export.
+- [x] A11 settings, audit, and users implemented with mock-backed filtering and management actions.
+- [x] A12 learning and content implemented with admin-managed copy, downloads, and announcements.
+- [x] A13 partner tools, network, team, and profile implemented with scoped mock flows and KYC/bank/2FA/password states.
+- [x] A14 public pages and authentication implemented, including calculator, token status, separate admin/partner login, and legal draft pages.
+- [ ] Production content, legal copy, calculator methodology, and live pricing remain owner/configuration follow-ups where noted in `QUESTIONS.md`.
+
+### Phase B milestone checklist
+
+- [x] B1 authentication, roles, sessions, permissions, audit, lockout, and isolation engineering is present. Staging identity work is deferred.
+- [x] B2 partner/application engineering subset is present. Invite quotas, reminders, and 2FA reset remain deferred.
+- [x] B3 plans/billing engineering evidence M3-01 through M3-13 is recorded. Quota policy and closure were decided under owner delegation. Plan-ID issuance remains default-closed until its feature flag and term configuration are enabled.
+- [x] B4 wallet/ledger engineering evidence M4-01 through M4-12 is recorded. Reviews are agent reviews under delegation, not human owner reviews.
+- [x] B5 services/forms acceptance M5-01 through M5-04 is recorded as closed under owner delegation. Live pricing and exact form approval remain default-closed until approved settings exist.
+- [ ] B6 orders is still in progress. M5-05 through M5-16 are bounded slices, not full B6 acceptance.
+- [ ] B7 customers/leads is not started.
+- [ ] B8 commissions/payouts is not started.
+- [ ] B9 support/reports/content/settings is not started as a live API milestone.
+- [ ] B10 partner tools and release features is not started.
+
+### B6 delivered slice checklist
+
+- [x] M5-05 — approved service/form snapshots and partner draft create/list. Draft totals remain `null`; no charge, hold, invoice, payment, tax, or customer record is created.
+- [x] M5-06 — partner cancellation of an unsubmitted draft with scoped compare-and-set and one immutable cancellation event.
+- [x] M5-07 — partner draft/cancelled detail read with scoped event history and redacted response.
+- [x] M5-08 — permissioned admin order queue/detail with bounded pagination, safe projections, and loading/empty/error states.
+- [x] M5-09 — batched partner attribution in the admin queue using `PartnersRepository` and actor scope.
+- [x] M5-10 — partner-issued expiring private status links with hashed tokens, rotation, redaction, and transactional issuance events.
+- [x] M5-11 — fragment-based token transport and POST-body redemption to keep new bearer values out of paths and queries.
+- [x] M5-12 — explicit private-link revocation with scoped audit and transactional rollback behavior.
+- [x] M5-13 — partner order-book status filtering and pagination with scoped totals and empty-state handling.
+- [x] M5-14 — approved GST-exclusive `basePricePaise` draft submission and atomic wallet hold in isolated tests. Owner approval and authorization are recorded in `LEDGER_REVIEW_M5-14.md`; live writes remain disabled pending a reviewed release/settlement path.
+- [x] M5-15 — admin assignment of submitted orders to eligible processors, original SLA start timestamp, and immutable assignment event.
+- [x] M5-16 — assigned processor starts work, preserving the assignment SLA timestamp and recording one immutable `order_started` event transactionally.
+
+### B6 remaining work checklist
+
+- [ ] M5-17 — next transition, `in_process` → `query`, with documented authorization, ownership, event, and SLA behavior.
+- [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
+- [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
+- [ ] Implement query/SLA pause and resume behavior.
+- [ ] Implement completion/refund and customer linkage or conversion.
+- [ ] Complete private document workflows and published-form stability checks across the lifecycle.
+- [ ] Close the remaining status-link privacy decision for legacy inbound paths and verify deployed request/logging behavior.
+- [ ] Run the complete B6 acceptance suite against the supported Compose/Mongo setup, then prepare Gate C evidence for explicit owner approval.
+
+### Verification checklist from the latest completed task
+
+- [x] Root lint and typecheck passed for M5-16.
+- [x] Focused real-Mongo catalogue integration passed 16/16 on a disposable replica set, including permission, ownership, rollback, and concurrent retry cases.
+- [x] Compose inspection found eight health-checked services healthy; Mongo Express was running without a health check.
+- [x] Mongo reported a writable `rs0` primary.
+- [ ] Browser, Playwright, responsive, and accessibility checks were not run for M5-16.
+- [ ] Full `make check`, migration against the application database, and host server smoke checks were not run for M5-16.
+
+### Phase C release checklist
+
+- [ ] Gate C approval and B6 acceptance.
+- [ ] Security hardening and dependency review.
+- [ ] Production configuration, deployment, backups, monitoring, and rollback evidence.
+- [ ] Staging identity, Atlas authorization, IP allow-list, and release checklist from `AGENTS.md`.
+
 ## Verification status
 
 | Item                               | Last verified (date, who, how)                                                                                                                            | Status                                |
