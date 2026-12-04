@@ -40,6 +40,37 @@ function SCOPE_BYPASS(actor: Actor, permission: string, filter: Record<string, u
 
 @Injectable()
 export class WalletRepository {
+  async reserveForOrder(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    amountPaise: number,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.ordersCreate);
+    if (
+      actor.kind !== 'partner' ||
+      actor.partnerStatus !== 'active' ||
+      actor.partnerId !== String(partnerId)
+    )
+      throw new ForbiddenException('Order wallet access is not permitted.');
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
+      throw new ConflictException('The hold amount is invalid.');
+    return WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          partnerId,
+          status: 'active',
+          currency: 'INR',
+          $expr: { $gte: [{ $subtract: ['$balancePaise', '$heldPaise'] }, amountPaise] },
+        },
+        'partnerId',
+      ),
+      { $inc: { heldPaise: amountPaise } },
+      { returnDocument: 'after', session },
+    ).lean();
+  }
+
   async findForActor(actor: Actor, partnerId: string) {
     requirePermission(actor, Permission.walletRead);
     return WalletModel.findOne(scopeToActor(actor, { partnerId }, 'partnerId')).lean();
@@ -295,10 +326,6 @@ export class WalletRepository {
         code: 'WALLET_ADJUSTMENT_INVALID_AMOUNT',
         message: 'Adjustment amount must be positive integer paise.',
       });
-    const balanceConstraint =
-      input.direction === 'debit'
-        ? { $gte: input.amountPaise }
-        : { $lte: Number.MAX_SAFE_INTEGER - input.amountPaise };
     const increment = input.direction === 'debit' ? -input.amountPaise : input.amountPaise;
     const wallet = await WalletModel.findOneAndUpdate(
       scopeToActor(
@@ -307,7 +334,13 @@ export class WalletRepository {
           _id: input.walletId,
           partnerId: input.partnerId,
           status: 'active',
-          balancePaise: balanceConstraint,
+          ...(input.direction === 'debit'
+            ? {
+                $expr: {
+                  $gte: [{ $subtract: ['$balancePaise', '$heldPaise'] }, input.amountPaise],
+                },
+              }
+            : { balancePaise: { $lte: maxSafePaise - input.amountPaise } }),
         },
         'partnerId',
       ),

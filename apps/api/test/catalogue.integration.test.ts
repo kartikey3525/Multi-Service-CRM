@@ -23,6 +23,9 @@ const orderMigration = require('../migrations/202612010025-order-drafts.js') as 
 const cancellationMigration = require('../migrations/202612010026-order-draft-cancellation.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
+const holdMigration = require('../migrations/202612040028-order-holds.js') as {
+  up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
+};
 const statusLinkMigration = require('../migrations/202612020027-order-status-links.js') as {
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
@@ -78,6 +81,7 @@ test(
       await orderMigration.up(db);
       await cancellationMigration.up(db);
       await statusLinkMigration.up(db);
+      await holdMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -286,6 +290,7 @@ test(
         kind: 'admin',
       });
 
+      const { WalletRepository } = await import('../src/modules/wallet/wallet.repository');
       class CatalogueTestModule {}
       const [
         { OrdersController },
@@ -313,6 +318,7 @@ test(
           CatalogueService,
           OrdersRepository,
           OrdersService,
+          WalletRepository,
           AuditService,
           PermissionGuard,
           PartnersRepository,
@@ -715,7 +721,7 @@ test(
             .query({ status: 'cancelled' })
             .set('x-test-session', 'catalogue-partner-services-only')
             .expect(403);
-          for (const status of ['submitted', ['draft', 'cancelled']]) {
+          for (const status of ['completed', ['draft', 'cancelled']]) {
             await request(http)
               .get(listPath)
               .query({ status })
@@ -1444,6 +1450,151 @@ test(
             .expect(404);
         },
       );
+      await t.test('draft submission reserves the approved base price once', async () => {
+        const draft = await request(http)
+          .post('/api/v1/partner/orders/drafts')
+          .set('x-test-session', 'catalogue-partner')
+          .send({
+            serviceId,
+            formVersion: 1,
+            idempotencyKey: randomUUID(),
+            customer: { name: 'Synthetic hold customer' },
+            answers: { customer_name: 'Synthetic hold customer' },
+          })
+          .expect(201);
+        const orderId = new mongoose.Types.ObjectId(draft.body.id as string);
+        const order = await OrderModel.findById(orderId).orFail();
+        const url = `/api/v1/partner/orders/drafts/${orderId}/submit`;
+        const submit = () => request(http).post(url).set('x-test-session', 'catalogue-partner');
+        await request(http).post(url).expect(401);
+        await request(http).post(url).set('x-test-session', 'catalogue-partner-reader').expect(403);
+        await request(http).post(url).set('x-test-session', 'catalogue-partner-two').expect(404);
+        await submit().expect(409);
+        const wallets = db.collection('wallets');
+        await wallets.insertOne({
+          partnerId: order.partnerId,
+          balancePaise: 124999,
+          heldPaise: 0,
+          status: 'active',
+          currency: 'INR',
+        });
+        await submit().expect(409);
+        assert.equal((await OrderModel.findById(orderId))?.status, 'draft');
+        await wallets.updateOne({ partnerId: order.partnerId }, { $set: { balancePaise: 125000 } });
+        const pricing = await ServicePricingModel.findOne({
+          serviceId: order.serviceId,
+          pricingApproved: true,
+        }).orFail();
+        await ServicePricingModel.updateOne(
+          { _id: pricing._id },
+          { $set: { approvedFormVersion: 2 } },
+        );
+        await submit().expect(409);
+        await ServicePricingModel.updateOne(
+          { _id: pricing._id },
+          { $set: { approvedFormVersion: 1 } },
+        );
+        const testEnvironment = process.env.NODE_ENV;
+        try {
+          process.env.NODE_ENV = 'production';
+          await submit().expect(409);
+        } finally {
+          if (testEnvironment === undefined) delete process.env.NODE_ENV;
+          else process.env.NODE_ENV = testEnvironment;
+        }
+        const originalEventCreate = OrderEventModel.create;
+        try {
+          OrderEventModel.create = (async () => {
+            throw new Error('Synthetic submission event failure.');
+          }) as typeof OrderEventModel.create;
+          await submit().expect(500);
+        } finally {
+          OrderEventModel.create = originalEventCreate;
+        }
+        assert.equal((await OrderModel.findById(orderId))?.status, 'draft');
+        assert.equal((await wallets.findOne({ partnerId: order.partnerId }))?.heldPaise, 0);
+        assert.equal(await db.collection('order_holds').countDocuments({ orderId }), 0);
+        const results = await Promise.all([submit().expect(200), submit().expect(200)]);
+        assert.equal(results[0].body.totalPaise, 125000);
+        assert.deepEqual(results[0].body, results[1].body);
+        assert.equal(await db.collection('order_holds').countDocuments({ orderId }), 1);
+        assert.equal(
+          await OrderEventModel.countDocuments({ orderId, event: 'draft_submitted' }),
+          1,
+        );
+        const wallet = await wallets.findOne({ partnerId: order.partnerId });
+        assert.equal(wallet?.heldPaise, 125000);
+        assert.equal(wallet?.balancePaise, 125000);
+        assert.ok(wallet);
+        const debit = async () => {
+          const session = await mongoose.startSession();
+          try {
+            return await session.withTransaction(() =>
+              app!.get(WalletRepository).applyManualAdjustment(
+                {
+                  kind: 'admin',
+                  userId: String(manager._id),
+                  roleKeys: [],
+                  permissions: new Set(['wallet.adjust']),
+                },
+                {
+                  walletId: wallet._id,
+                  partnerId: order.partnerId,
+                  direction: 'debit',
+                  amountPaise: 1,
+                },
+                session,
+              ),
+            );
+          } finally {
+            await session.endSession();
+          }
+        };
+        await assert.rejects(debit(), /available balance/);
+        await ServicePricingModel.updateOne({ _id: pricing._id }, { $set: { pricePaise: 130000 } });
+        assert.deepEqual((await submit().expect(200)).body, results[0].body);
+        const detail = await request(http)
+          .get(`/api/v1/partner/orders/${orderId}`)
+          .set('x-test-session', 'catalogue-partner')
+          .expect(200);
+        assert.equal(detail.body.order.status, 'submitted');
+        assert.equal(detail.body.order.totalPaise, 125000);
+        const competing = await request(http)
+          .post('/api/v1/partner/orders/drafts')
+          .set('x-test-session', 'catalogue-partner')
+          .send({
+            serviceId,
+            formVersion: 1,
+            idempotencyKey: randomUUID(),
+            customer: { name: 'Competing hold customer' },
+            answers: { customer_name: 'Competing hold customer' },
+          })
+          .expect(201);
+        await wallets.updateOne({ _id: wallet._id }, { $set: { balancePaise: 255000 } });
+        const [reservation, adjustment] = await Promise.all([
+          request(http)
+            .post(`/api/v1/partner/orders/drafts/${competing.body.id as string}/submit`)
+            .set('x-test-session', 'catalogue-partner'),
+          debit().then(
+            () => true,
+            (error: unknown) => {
+              assert.match(String(error), /available balance/);
+              return false;
+            },
+          ),
+        ]);
+        assert.equal(reservation.status, adjustment ? 409 : 200);
+        const afterRace = await wallets.findOne({ _id: wallet._id });
+        assert.equal(afterRace?.heldPaise, adjustment ? 125000 : 255000);
+        assert.equal(afterRace?.balancePaise, adjustment ? 254999 : 255000);
+        assert.equal(
+          await db.client
+            .db(`${databaseName}_immutable`)
+            .collection('ledger_entries')
+            .countDocuments({ referenceType: 'order' }),
+          0,
+        );
+      });
     } finally {
       await app?.close();
       await mongoose.disconnect();

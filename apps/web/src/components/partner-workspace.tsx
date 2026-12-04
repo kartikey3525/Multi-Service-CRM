@@ -897,13 +897,18 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     disabled={orderLoading || Boolean(cancellationBusyId)}
                     onChange={(event) => {
                       const value = event.target.value;
-                      setOrderStatus(value === 'draft' || value === 'cancelled' ? value : '');
+                      setOrderStatus(
+                        value === 'draft' || value === 'cancelled' || value === 'submitted'
+                          ? value
+                          : '',
+                      );
                       setOrderPage(1);
                       setCancellationOrderId('');
                     }}
                   >
                     <option value="">{messages.partner.orders.allStatuses}</option>
                     <option value="draft">{messages.partner.orders.draftStatus}</option>
+                    <option value="submitted">{messages.partner.orders.submittedStatus}</option>
                     <option value="cancelled">{messages.partner.orders.cancelledStatus}</option>
                   </select>
                 </label>

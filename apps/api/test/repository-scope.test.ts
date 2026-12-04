@@ -15,6 +15,7 @@ const partnerModels = new Set([
   'LedgerEntryModel',
   'PlanIdEntitlementModel',
   'OrderModel',
+  'OrderHoldModel',
 ]);
 const queryMethod =
   /\b([\w$.]+)\.(?:find|findOne|findById|findByIdAndUpdate|findByIdAndDelete|findOneAndUpdate|findOneAndDelete|updateOne|updateMany|deleteOne|deleteMany|replaceOne|countDocuments|estimatedDocumentCount|exists|distinct|aggregate|where)\s*\(/g;

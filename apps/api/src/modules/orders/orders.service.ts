@@ -1,6 +1,8 @@
+import { WalletRepository } from '../wallet/wallet.repository';
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -33,6 +35,7 @@ export class OrdersService {
     @Inject(CatalogueRepository) private readonly catalogue: CatalogueRepository,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
     @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(WalletRepository) private readonly wallets: WalletRepository,
   ) {}
 
   async createDraft(actor: Actor, body: unknown) {
@@ -114,7 +117,8 @@ export class OrdersService {
   async list(actor: Actor, pageValue?: string, pageSizeValue?: string, statusValue?: unknown) {
     const { page, pageSize } = parsePage(pageValue, pageSizeValue);
     const status = PartnerOrderListStatusSchema.optional().safeParse(statusValue);
-    if (!status.success) throw new BadRequestException('Status must be draft or cancelled.');
+    if (!status.success)
+      throw new BadRequestException('Status must be draft, submitted, or cancelled.');
     const result = await this.orders.listForPartner(actor, page, pageSize, status.data);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
   }
@@ -179,7 +183,7 @@ export class OrdersService {
           fields: order.formSnapshot.fields,
           answers: order.formSnapshot.answers,
         },
-        totalPaise: null,
+        totalPaise: order.totalPaise,
         createdAt: new Date(order.createdAt).toISOString(),
       },
       events: events.map((event) => ({
@@ -217,7 +221,7 @@ export class OrdersService {
           fields: order.formSnapshot.fields,
           answers: order.formSnapshot.answers,
         },
-        totalPaise: null,
+        totalPaise: order.totalPaise,
         createdAt: new Date(order.createdAt).toISOString(),
       },
       events: events.map((event) => ({
@@ -226,6 +230,68 @@ export class OrdersService {
         createdAt: new Date(event.createdAt).toISOString(),
       })),
     });
+  }
+
+  async submitDraft(actor: Actor, orderId: string) {
+    // The reviewed rollout allows isolated tests only until holds can be unwound.
+    if (process.env.NODE_ENV !== 'test' || !mongoose.connection.name?.startsWith('crm_test_'))
+      throw new ConflictException('Order submission is unavailable.');
+    if (actor.kind !== 'partner' || actor.partnerStatus !== 'active' || !actor.partnerId)
+      throw new ForbiddenException('An active partner is required.');
+
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.findPartnerOrder(actor, orderId, session);
+          if (!order || String(order.partnerId) !== actor.partnerId)
+            throw new NotFoundException('Order not found.');
+          if (order.status === 'submitted') return serializeOrder(order);
+          if (order.status !== 'draft')
+            throw new ConflictException('Only draft orders can be submitted.');
+
+          const orderable = await this.catalogue.findOrderableServiceForm(
+            String(order.serviceId),
+            order.formSnapshot.version,
+            session,
+          );
+          const amountPaise = orderable?.pricing.pricePaise;
+          if (
+            !orderable ||
+            typeof amountPaise !== 'number' ||
+            !Number.isSafeInteger(amountPaise) ||
+            amountPaise <= 0
+          )
+            throw new ConflictException(
+              'The approved service price or exact form version is unavailable.',
+            );
+
+          const wallet = await this.wallets.reserveForOrder(
+            actor,
+            order.partnerId,
+            amountPaise,
+            session,
+          );
+          if (!wallet)
+            throw new ConflictException({
+              code: 'ORDER_INSUFFICIENT_BALANCE',
+              message: 'The wallet has insufficient available balance.',
+            });
+          const submitted = await this.orders.submitDraft(
+            actor,
+            order,
+            wallet._id,
+            amountPaise,
+            orderable.pricing.revision,
+            session,
+          );
+          return serializeOrder(submitted);
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
   }
 
   async cancelDraft(actor: Actor, orderId: string, body: unknown) {
@@ -346,11 +412,21 @@ export class OrdersService {
       serviceName: order.serviceSnapshot.name,
       updatedAt: new Date(order.updatedAt).toISOString(),
       events: events
-        .filter((event) => event.event === 'draft_created' || event.event === 'draft_cancelled')
+        .filter((event) => event.event !== 'status_link_issued')
         .map((event) => ({
-          status: event.event === 'draft_cancelled' ? 'cancelled' : 'draft',
+          status:
+            event.event === 'draft_cancelled'
+              ? 'cancelled'
+              : event.event === 'draft_submitted'
+                ? 'submitted'
+                : 'draft',
           date: new Date(event.createdAt).toISOString(),
-          note: event.event === 'draft_cancelled' ? 'Request cancelled' : 'Request saved',
+          note:
+            event.event === 'draft_cancelled'
+              ? 'Request cancelled'
+              : event.event === 'draft_submitted'
+                ? 'Request submitted'
+                : 'Request saved',
         })),
     });
   }

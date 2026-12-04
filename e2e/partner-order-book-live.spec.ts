@@ -45,11 +45,14 @@ test('partner can page through live orders and filter across all pages', async (
   await filter.selectOption('cancelled');
   await expect(page.getByText('Cancelled Customer', { exact: true })).toBeVisible();
   await expect(page.getByText('Customer Page 2', { exact: true })).toHaveCount(0);
+  await filter.selectOption('submitted');
+  await expect(page.getByText('Customer Page 1', { exact: true })).toBeVisible();
+  await expect(page.getByText('submitted', { exact: true })).toBeVisible();
   await filter.selectOption('draft');
   await expect(page.getByText('No orders match this status.')).toBeVisible();
   await filter.selectOption('');
   await expect(page.getByText('Customer Page 1', { exact: true })).toBeVisible();
-  expect(queries).toEqual(['1:all', '2:all', '1:cancelled', '1:draft', '1:all']);
+  expect(queries).toEqual(['1:all', '2:all', '1:cancelled', '1:submitted', '1:draft', '1:all']);
   for (const width of [375, 768, 1280, 1728]) {
     await page.setViewportSize({ width, height: 900 });
     await expect(filter).toBeVisible();

@@ -165,3 +165,8 @@ Docker was denied in the sandbox but was available for this task through elevate
 - Verified the clean worktree at `2111824` on `frontend-demo`; read-only Compose inspection found nine running services, eight health checks healthy, and Mongo Express without a health check. Mongo `hello` reported `rs0` writable primary; detailed replica status requires authentication and was not retried with credentials.
 - Reconciled the first remaining lifecycle edge from SPEC §5.3 as M5-14: partner draft submission with price check and wallet hold. Because this requires a new wallet reservation and the ledger/accounting boundary is not yet reviewed for order holds, implementation is blocked pending owner line-by-line review and confirmation of the hold amount rule. The scope and acceptance criteria are in `QUESTIONS.md` item 56; the concrete review packet is `docs/LEDGER_REVIEW_M5-14.md`.
 - Documentation only. No tests, migration, server, browser, Playwright, responsive, or accessibility checks were run. No application data, containers, or named volumes were changed. Gate C remains open; M6 was not started.
+
+## M5-14 — partner draft submission and wallet hold (2026-12-04)
+
+- Recorded the owner-approved GST-exclusive amount rule. Isolated submissions reserve wallet funds transactionally with the order and event. Finance debits protect reservations and reconciliation checks them against active holds.
+- Root lint, typecheck, and tests, API build, 18 focused Mongo tests, and two focused Chromium Playwright tests passed. Compose health and Mongo primary were checked read-only. See `STATUS.md` for responsive and accessibility evidence and remaining Gate C blockers.

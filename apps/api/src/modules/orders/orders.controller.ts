@@ -51,6 +51,14 @@ export class OrdersController {
     return this.orders.revokeStatusLink(request.actor, orderId, request);
   }
 
+  @Post('drafts/:orderId/submit')
+  @HttpCode(200)
+  @RequirePermission(Permission.ordersCreate, 'partner')
+  submitDraft(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.submitDraft(request.actor, orderId);
+  }
+
   @Post('drafts/:orderId/cancel')
   @HttpCode(200)
   @RequirePermission(Permission.ordersCreate, 'partner')

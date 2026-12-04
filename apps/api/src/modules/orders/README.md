@@ -17,11 +17,11 @@ of URL paths and queries.
   validated answers.
 - `GET /v1/partner/orders?page=&pageSize=&status=` requires partner `orders.read`
   and returns a bounded page scoped to the actor's authorized partner hierarchy.
-  Omit `status` for all orders, or use `draft` or `cancelled`. Other values
+  Omit `status` for all orders, or use `draft`, `submitted`, or `cancelled`. Other values
   and repeated status parameters return 400. The status and partner criteria
   apply to both rows and total before pagination.
 - `GET /v1/partner/orders/:orderId` requires partner `orders.read`; it returns
-  the scoped draft/cancelled snapshot and chronological safe event history. It
+  the scoped order snapshot and chronological safe event history. It
   omits idempotency internals and actor IDs.
 - `POST /v1/partner/orders/drafts/:orderId/cancel` requires partner
   `orders.create`; a scoped draft is cancelled with a required reason. Repeated
@@ -121,14 +121,16 @@ acceptance—submitted/processing transitions, holds/releases/settlement,
 conversion, SLA pause, customer linkage, and full release privacy review—belongs
 to later roadmap tasks.
 
-## M5-14 review blocker
+## M5-14 draft submission
 
-The next lifecycle edge is SPEC §5.3 `draft` → `submitted`, which requires a
-price check and a wallet hold. It has not been implemented. Its bounded proposed
-scope, acceptance criteria, and assumptions are in `QUESTIONS.md` item 56; the
-line-by-line wallet/ledger review packet is `docs/LEDGER_REVIEW_M5-14.md`.
-Submission remains blocked until the owner reviews that design and confirms the
-hold amount rule. The proposal uses integer paise, the existing `heldPaise`
-reservation, approved service/form configuration, repository access scoped to
-the partner actor, and no Redis or tax calculation. Production ordering remains
-default-closed. No Gate C acceptance is claimed.
+`POST /v1/partner/orders/drafts/:orderId/submit` requires an active partner
+with `orders.create` and an order owned by that partner. The scoped transaction
+rechecks the exact approved form version and reserves the approved base price
+excluding GST. It saves the approved price revision and an order hold, moves
+the order to `submitted`, and appends one immutable event. Retries return the
+stored amount. Submission does not post a ledger debit.
+
+The route only accepts writes with `NODE_ENV=test` and a Mongo database name
+starting with `crm_test_`. Live writes stay disabled while release and settlement
+are unavailable. Migration `202612040028-order-holds.js` installs the validators
+and hold indexes. Gate C remains open.

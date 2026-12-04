@@ -1,3 +1,4 @@
+import { WalletModule } from '../wallet/wallet.module';
 import { Module } from '@nestjs/common';
 import { CatalogueModule } from '../catalogue/catalogue.module';
 import { IdentityModule } from '../identity/identity.module';
@@ -9,7 +10,7 @@ import { OrdersService } from './orders.service';
 import { PublicOrdersController } from './public-orders.controller';
 
 @Module({
-  imports: [CatalogueModule, IdentityModule, PartnerDataModule],
+  imports: [CatalogueModule, IdentityModule, PartnerDataModule, WalletModule],
   controllers: [OrdersController, AdminOrdersController, PublicOrdersController],
   providers: [OrdersRepository, OrdersService],
 })

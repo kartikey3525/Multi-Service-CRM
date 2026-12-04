@@ -32,6 +32,8 @@ type WalletForScan = {
   partnerId: Types.ObjectId;
   balancePaise: number;
   heldPaise: number;
+  activeHoldPaise: number;
+  holdPartnerMismatch: boolean;
 };
 type EntryForScan = {
   _id: Types.ObjectId;
@@ -144,8 +146,12 @@ export class WalletReconciliationService {
         break;
       }
       scannedWallets += 1;
-      if (wallet.heldPaise > 0)
-        pushAlert(wallet, 'orphan_hold', 'held', { heldPaise: wallet.heldPaise });
+      if (wallet.heldPaise !== wallet.activeHoldPaise || wallet.holdPartnerMismatch)
+        pushAlert(wallet, 'orphan_hold', 'held', {
+          heldPaise: wallet.heldPaise,
+          activeHoldPaise: wallet.activeHoldPaise,
+          ...(wallet.holdPartnerMismatch ? { reason: 'partner_mismatch' } : {}),
+        });
 
       const entries = (await this.repository.listLedgerEntries(
         actor,

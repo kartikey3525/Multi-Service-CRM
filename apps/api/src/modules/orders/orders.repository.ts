@@ -1,4 +1,5 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { OrderHoldModel } from './order-hold.models';
+import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import type { ClientSession } from 'mongoose';
 import { Types } from 'mongoose';
@@ -73,6 +74,51 @@ export class OrdersRepository {
     )
       .sort({ createdAt: 1, _id: 1 })
       .lean();
+  }
+
+  async submitDraft(
+    actor: Actor,
+    order: OrderRecord,
+    walletId: Types.ObjectId,
+    amountPaise: number,
+    pricingRevision: number,
+    session: ClientSession,
+  ) {
+    const partnerId = this.actorPartnerId(actor);
+    if (!partnerId.equals(order.partnerId)) throw new ForbiddenException();
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(actor, { _id: order._id, partnerId, status: 'draft' }, 'partnerId'),
+      { $set: { status: 'submitted', totalPaise: amountPaise, pricingRevision } },
+      { returnDocument: 'after', session, runValidators: true },
+    ).lean<OrderRecord>();
+    if (!updated) throw new ConflictException('Order is no longer an open draft.');
+
+    await OrderHoldModel.create(
+      [
+        {
+          orderId: order._id,
+          walletId,
+          partnerId,
+          amountPaise,
+          pricingRevision,
+          status: 'active',
+        },
+      ],
+      { session },
+    );
+    await OrderEventModel.create(
+      [
+        {
+          orderId: order._id,
+          partnerId,
+          event: 'draft_submitted',
+          actorUserId: new Types.ObjectId(actor.userId),
+          reason: 'Approved order price reserved',
+        },
+      ],
+      { session },
+    );
+    return updated;
   }
 
   async cancelDraft(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {

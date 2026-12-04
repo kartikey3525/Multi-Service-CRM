@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
-import { Types, type ClientSession } from 'mongoose';
+import mongoose, { Types, type ClientSession } from 'mongoose';
+import { OrderHoldModel } from '../orders/order-hold.models';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { WalletAdjustmentModel } from './wallet-adjustment.models';
 import { LedgerEntryModel } from './ledger.models';
@@ -20,13 +21,58 @@ export class WalletReconciliationRepository {
   async listWallets(actor: Actor, afterWalletId?: Types.ObjectId) {
     requireFinanceRead(actor);
     const filter = afterWalletId ? { _id: { $gt: afterWalletId } } : {};
-    // Named network-wide finance view. This admin-only bypass is guarded by wallet.read;
-    // scopeToActor remains on every query to preserve repository policy.
-    return WalletModel.find(scopeToActor(actor, filter, '_id'))
-      .select('_id partnerId balancePaise heldPaise currency status')
-      .sort({ _id: 1 })
-      .limit(501)
-      .lean();
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const wallets = await WalletModel.find(scopeToActor(actor, filter, '_id'))
+            .select('_id partnerId balancePaise heldPaise currency status')
+            .sort({ _id: 1 })
+            .limit(501)
+            .session(session)
+            .lean();
+          const holds = await OrderHoldModel.aggregate<{
+            _id: { walletId: Types.ObjectId; partnerId: Types.ObjectId };
+            totalPaise: number;
+          }>([
+            {
+              $match: scopeToActor(
+                actor,
+                {
+                  walletId: { $in: wallets.map((wallet) => wallet._id) },
+                  status: 'active',
+                },
+                'partnerId',
+              ),
+            },
+            {
+              $group: {
+                _id: { walletId: '$walletId', partnerId: '$partnerId' },
+                totalPaise: { $sum: '$amountPaise' },
+              },
+            },
+          ]).session(session);
+          const totals = new Map<string, number>();
+          const partners = new Map(
+            wallets.map((wallet) => [String(wallet._id), String(wallet.partnerId)]),
+          );
+          const wrongPartner = new Set<string>();
+          for (const hold of holds) {
+            const key = String(hold._id.walletId);
+            if (partners.get(key) !== String(hold._id.partnerId)) wrongPartner.add(key);
+            else totals.set(key, hold.totalPaise);
+          }
+          return wallets.map((wallet) => ({
+            ...wallet,
+            activeHoldPaise: totals.get(String(wallet._id)) ?? 0,
+            holdPartnerMismatch: wrongPartner.has(String(wallet._id)),
+          }));
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
   }
 
   async listLedgerEntries(actor: Actor, walletId: Types.ObjectId, limit: number) {

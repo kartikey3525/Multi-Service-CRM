@@ -430,6 +430,29 @@ test(
       assert.equal(audit.length, 2);
       assert.equal(audit[0]?.after?.alertCount, 9);
 
+      const holds = mongoose.connection.db!.collection('order_holds');
+      const hold = await holds.insertOne({
+        walletId,
+        partnerId,
+        amountPaise: 300,
+        status: 'active',
+      });
+      const reconciled = await request(http)
+        .post(`${base}/run`)
+        .set('x-test-session', 'finance')
+        .send({})
+        .expect(201);
+      assert.equal(reconciled.body.byKind.orphan_hold, 0);
+      await WalletModel.updateOne({ _id: walletId }, { $set: { heldPaise: 0 } });
+      const mismatch = await request(http)
+        .post(`${base}/run`)
+        .set('x-test-session', 'finance')
+        .send({})
+        .expect(201);
+      assert.equal(mismatch.body.byKind.orphan_hold, 1);
+      await holds.deleteOne({ _id: hold.insertedId });
+      await WalletModel.updateOne({ _id: walletId }, { $set: { heldPaise: 300 } });
+
       await WalletModel.insertMany(
         Array.from({ length: 501 }, () => ({
           partnerId: new mongoose.Types.ObjectId(),

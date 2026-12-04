@@ -373,7 +373,9 @@ function PartnerDraftOrderDetail({ orderId }: { orderId: string }) {
                     <span className={`status-badge ${event.event}`}>
                       {event.event === 'draft_created'
                         ? messages.partner.orders.draftCreatedEvent
-                        : messages.partner.orders.draftCancelledEvent}
+                        : event.event === 'draft_submitted'
+                          ? messages.partner.orders.draftSubmittedEvent
+                          : messages.partner.orders.draftCancelledEvent}
                     </span>
                     <time dateTime={event.createdAt}>{date(event.createdAt)}</time>
                     {event.reason ? <p>{event.reason}</p> : null}

@@ -81,8 +81,8 @@ export const AdminOrderQueueResponseSchema = z
           customerName: z.string(),
           serviceId: id,
           serviceName: z.string(),
-          status: z.enum(['draft', 'cancelled']),
-          totalPaise: z.null(),
+          status: z.enum(['draft', 'cancelled', 'submitted']),
+          totalPaise: z.number().int().safe().positive().nullable(),
           createdAt: isoDate,
           updatedAt: isoDate,
         })
@@ -331,18 +331,22 @@ export type PartnerOrderStatusLinkRevocation = z.infer<
   typeof PartnerOrderStatusLinkRevocationSchema
 >;
 
-export const PartnerOrderListStatusSchema = z.enum(['draft', 'cancelled']);
+export const PartnerOrderListStatusSchema = z.enum(['draft', 'cancelled', 'submitted']);
 export type PartnerOrderListStatus = z.infer<typeof PartnerOrderListStatusSchema>;
 
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),
-    status: z.enum(['draft', 'cancelled']),
+    status: z.enum(['draft', 'cancelled', 'submitted']),
     serviceName: z.string().min(1).max(160),
     updatedAt: isoDate,
     events: z.array(
       z
-        .object({ status: z.enum(['draft', 'cancelled']), date: isoDate, note: z.string().max(80) })
+        .object({
+          status: z.enum(['draft', 'cancelled', 'submitted']),
+          date: isoDate,
+          note: z.string().max(80),
+        })
         .strict(),
     ),
   })
@@ -354,7 +358,7 @@ export const PartnerOrderDetailResponseSchema = z
     order: z
       .object({
         id,
-        status: z.enum(['draft', 'cancelled']),
+        status: z.enum(['draft', 'cancelled', 'submitted']),
         serviceSnapshot: z
           .object({ key: z.string(), name: z.string(), category: z.string() })
           .strict(),
@@ -368,14 +372,14 @@ export const PartnerOrderDetailResponseSchema = z
             answers: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
           })
           .strict(),
-        totalPaise: z.null(),
+        totalPaise: z.number().int().safe().positive().nullable(),
         createdAt: isoDate,
       })
       .strict(),
     events: z.array(
       z
         .object({
-          event: z.enum(['draft_created', 'draft_cancelled']),
+          event: z.enum(['draft_created', 'draft_cancelled', 'draft_submitted']),
           reason: z.string().optional(),
           createdAt: isoDate,
         })
