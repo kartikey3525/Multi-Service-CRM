@@ -144,3 +144,11 @@ to assigned. The owner, SLA start time, and immutable event commit together.
 A retry for the same processor returns the original assignment. Partner and
 public views show the status without exposing the processor ID. Automatic
 assignment and reassignment are outside this slice.
+
+## M5-16 start work
+
+`POST /v1/admin/orders/:orderId/start` requires admin `orders.process` and
+ownership by the assigned processor. It moves an assigned order to
+`in_process` and appends the immutable `order_started` event in one Mongo
+transaction. Retries by that processor return the same state. The SLA clock
+keeps the timestamp established at assignment.

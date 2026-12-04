@@ -174,3 +174,7 @@ Docker was denied in the sandbox but was available for this task through elevate
 ## M5-15 manual assignment (2026-12-04)
 
 Added the scoped admin assignment endpoint, SLA start timestamp, and transactional immutable event. Root lint and typecheck passed, and the isolated Mongo suite passed 16/16. Gate C remains open.
+
+## M5-16 start order work
+
+Added the assigned-processor transition from `assigned` to `in_process` with an immutable event and the original SLA timestamp. See STATUS for verification.

@@ -118,8 +118,7 @@ export class OrdersService {
   async list(actor: Actor, pageValue?: string, pageSizeValue?: string, statusValue?: unknown) {
     const { page, pageSize } = parsePage(pageValue, pageSizeValue);
     const status = PartnerOrderListStatusSchema.optional().safeParse(statusValue);
-    if (!status.success)
-      throw new BadRequestException('Status must be draft, submitted, assigned, or cancelled.');
+    if (!status.success) throw new BadRequestException('Invalid order status.');
     const result = await this.orders.listForPartner(actor, page, pageSize, status.data);
     return { items: result.items.map(serializeOrder), total: result.total, page, pageSize };
   }
@@ -295,6 +294,31 @@ export class OrdersService {
     }
   }
 
+  async startOrder(actor: Actor, orderId: string) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.startOrder(
+            actor,
+            new mongoose.Types.ObjectId(orderId),
+            session,
+          );
+          if (!order) throw new NotFoundException('Order not found.');
+          return {
+            id: String(order._id),
+            status: order.status,
+            slaStartedAt: order.slaStartedAt?.toISOString(),
+          };
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
   async assignOrder(actor: Actor, orderId: string, body: unknown) {
     const parsed = OrderAssignmentInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Order assignment details are invalid.');
@@ -452,7 +476,9 @@ export class OrdersService {
                 ? 'submitted'
                 : event.event === 'order_assigned'
                   ? 'assigned'
-                  : 'draft',
+                  : event.event === 'order_started'
+                    ? 'in_process'
+                    : 'draft',
           date: new Date(event.createdAt).toISOString(),
           note:
             event.event === 'draft_cancelled'
@@ -461,7 +487,9 @@ export class OrdersService {
                 ? 'Request submitted'
                 : event.event === 'order_assigned'
                   ? 'Request assigned'
-                  : 'Request saved',
+                  : event.event === 'order_started'
+                    ? 'Work started'
+                    : 'Request saved',
         })),
     });
   }

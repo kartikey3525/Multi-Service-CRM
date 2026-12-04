@@ -85,6 +85,7 @@ test(
       await statusLinkMigration.up(db);
       await holdMigration.up(db);
       await assignmentMigration.up(db);
+      await (require('../migrations/202612040030-order-start.js') as typeof holdMigration).up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -1644,6 +1645,29 @@ test(
           .expect(200);
         assert.equal(assignedDetail.body.order.status, 'assigned');
         assert.equal('assignedTo' in assignedDetail.body.order, false);
+        const start = `/api/v1/admin/orders/${orderId}/start`;
+        await request(http).post(start).expect(401);
+        await request(http).post(start).set('x-test-session', 'catalogue-partner').expect(403);
+        await RoleModel.updateOne(
+          { _id: readerRole._id },
+          { $addToSet: { permissions: 'orders.process' } },
+        );
+        await request(http).post(start).set('x-test-session', 'catalogue-reader').expect(404);
+        const begin = () => request(http).post(start).set('x-test-session', 'catalogue-manager');
+        try {
+          OrderEventModel.create = (async () => {
+            throw new Error('Synthetic start failure.');
+          }) as typeof OrderEventModel.create;
+          await begin().expect(500);
+        } finally {
+          OrderEventModel.create = originalEventCreate;
+        }
+        assert.equal((await OrderModel.findById(orderId))?.status, 'assigned');
+        const [started, repeated] = await Promise.all([begin().expect(200), begin().expect(200)]);
+        assert.equal(started.body.status, 'in_process');
+        assert.equal(started.body.slaStartedAt, firstAssignment.body.slaStartedAt);
+        assert.deepEqual(started.body, repeated.body);
+        assert.equal(await OrderEventModel.countDocuments({ orderId, event: 'order_started' }), 1);
       });
     } finally {
       await app?.close();

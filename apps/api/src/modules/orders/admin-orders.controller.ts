@@ -22,6 +22,14 @@ type OrdersRequest = Request & { actor?: Actor };
 export class AdminOrdersController {
   constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
 
+  @Post(':orderId/start')
+  @HttpCode(200)
+  @RequirePermission(Permission.ordersProcess, 'admin')
+  start(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.startOrder(request.actor, orderId);
+  }
+
   @Post(':orderId/assign')
   @HttpCode(200)
   @RequirePermission(Permission.ordersProcess, 'admin')

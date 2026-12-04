@@ -122,6 +122,42 @@ export class OrdersRepository {
     return updated;
   }
 
+  async startOrder(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const processorId = new Types.ObjectId(actor.userId);
+    const ownership = { _id: orderId, assignedTo: processorId };
+    const order = await OrderModel.findOne(scopeToActor(actor, ownership, 'partnerId'))
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    if (order.status === 'in_process') return order;
+    if (order.status !== 'assigned')
+      throw new ConflictException('Only assigned orders can be started.');
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        { ...ownership, partnerId: order.partnerId, status: 'assigned' },
+        'partnerId',
+      ),
+      { $set: { status: 'in_process' } },
+      { returnDocument: 'after', session },
+    ).lean<OrderRecord>();
+    if (!updated) throw new ConflictException('Order is no longer assigned.');
+    await OrderEventModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          event: 'order_started',
+          actorUserId: processorId,
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return updated;
+  }
+
   async assignOrder(
     actor: Actor,
     orderId: Types.ObjectId,

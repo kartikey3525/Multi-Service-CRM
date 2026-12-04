@@ -81,7 +81,7 @@ export const AdminOrderQueueResponseSchema = z
           customerName: z.string(),
           serviceId: id,
           serviceName: z.string(),
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned']),
+          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
           totalPaise: z.number().int().safe().positive().nullable(),
           createdAt: isoDate,
           updatedAt: isoDate,
@@ -338,19 +338,25 @@ export type PartnerOrderStatusLinkRevocation = z.infer<
   typeof PartnerOrderStatusLinkRevocationSchema
 >;
 
-export const PartnerOrderListStatusSchema = z.enum(['draft', 'cancelled', 'submitted', 'assigned']);
+export const PartnerOrderListStatusSchema = z.enum([
+  'draft',
+  'cancelled',
+  'submitted',
+  'assigned',
+  'in_process',
+]);
 export type PartnerOrderListStatus = z.infer<typeof PartnerOrderListStatusSchema>;
 
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),
-    status: z.enum(['draft', 'cancelled', 'submitted', 'assigned']),
+    status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
     serviceName: z.string().min(1).max(160),
     updatedAt: isoDate,
     events: z.array(
       z
         .object({
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned']),
+          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
           date: isoDate,
           note: z.string().max(80),
         })
@@ -365,7 +371,7 @@ export const PartnerOrderDetailResponseSchema = z
     order: z
       .object({
         id,
-        status: z.enum(['draft', 'cancelled', 'submitted', 'assigned']),
+        status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process']),
         serviceSnapshot: z
           .object({ key: z.string(), name: z.string(), category: z.string() })
           .strict(),
@@ -386,7 +392,13 @@ export const PartnerOrderDetailResponseSchema = z
     events: z.array(
       z
         .object({
-          event: z.enum(['draft_created', 'draft_cancelled', 'draft_submitted', 'order_assigned']),
+          event: z.enum([
+            'draft_created',
+            'draft_cancelled',
+            'draft_submitted',
+            'order_assigned',
+            'order_started',
+          ]),
           reason: z.string().optional(),
           createdAt: isoDate,
         })

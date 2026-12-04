@@ -15,7 +15,7 @@ export interface OrderRecord {
   };
   pricingRevision: number;
   totalPaise: number | null;
-  status: 'draft' | 'cancelled' | 'submitted' | 'assigned';
+  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process';
   assignedTo?: Types.ObjectId;
   slaStartedAt?: Date;
   createdBy: Types.ObjectId;
@@ -51,7 +51,11 @@ const orderSchema = new Schema<OrderRecord>(
       validate: (value: unknown) =>
         value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0),
     },
-    status: { type: String, required: true, enum: ['draft', 'cancelled', 'submitted', 'assigned'] },
+    status: {
+      type: String,
+      required: true,
+      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process'],
+    },
     assignedTo: Schema.Types.ObjectId,
     slaStartedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, required: true },
@@ -75,6 +79,7 @@ export interface OrderEventRecord {
     | 'draft_created'
     | 'draft_cancelled'
     | 'draft_submitted'
+    | 'order_started'
     | 'order_assigned'
     | 'status_link_issued';
   reason?: string;
@@ -94,6 +99,7 @@ const orderEventSchema = new Schema<OrderEventRecord>(
         'draft_cancelled',
         'draft_submitted',
         'order_assigned',
+        'order_started',
         'status_link_issued',
       ],
     },
