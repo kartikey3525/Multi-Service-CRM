@@ -12,6 +12,7 @@ import {
   OrderCancelInputSchema,
   OrderAssignmentInputSchema,
   OrderQueryInputSchema,
+  OrderResumeInputSchema,
   OrderDraftInputSchema,
   PartnerOrderListStatusSchema,
   PartnerOrderStatusLinkResponseSchema,
@@ -353,6 +354,37 @@ export class OrdersService {
     }
   }
 
+  async resumeOrder(actor: Actor, orderId: string, body: unknown) {
+    const parsed = OrderResumeInputSchema.safeParse(body);
+    if (!parsed.success) throw new BadRequestException('Order resume details are invalid.');
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.resumeOrder(
+            actor,
+            new mongoose.Types.ObjectId(orderId),
+            parsed.data.reason,
+            session,
+          );
+          if (!order) throw new NotFoundException('Order not found.');
+          return {
+            id: String(order._id),
+            status: order.status,
+            queryDueAt: order.queryDueAt?.toISOString(),
+            slaStartedAt: order.slaStartedAt?.toISOString(),
+            slaPausedAt: order.slaPausedAt?.toISOString(),
+            slaResumedAt: order.slaResumedAt?.toISOString(),
+          };
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
   async assignOrder(actor: Actor, orderId: string, body: unknown) {
     const parsed = OrderAssignmentInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Order assignment details are invalid.');
@@ -514,7 +546,9 @@ export class OrdersService {
                     ? 'in_process'
                     : event.event === 'order_query'
                       ? 'query'
-                      : 'draft',
+                      : event.event === 'order_resumed'
+                        ? 'in_process'
+                        : 'draft',
           date: new Date(event.createdAt).toISOString(),
           note:
             event.event === 'draft_cancelled'
@@ -527,7 +561,9 @@ export class OrdersService {
                     ? 'Work started'
                     : event.event === 'order_query'
                       ? (event.reason ?? 'More information requested')
-                      : 'Request saved',
+                      : event.event === 'order_resumed'
+                        ? (event.reason ?? 'Partner replied')
+                        : 'Request saved',
         })),
     });
   }
@@ -580,6 +616,7 @@ function serializeOrder(order: OrderRecord) {
     ...(order.queryDueAt ? { queryDueAt: new Date(order.queryDueAt).toISOString() } : {}),
     ...(order.queryAt ? { queryAt: new Date(order.queryAt).toISOString() } : {}),
     ...(order.slaPausedAt ? { slaPausedAt: new Date(order.slaPausedAt).toISOString() } : {}),
+    ...(order.slaResumedAt ? { slaResumedAt: new Date(order.slaResumedAt).toISOString() } : {}),
     createdAt: new Date(order.createdAt).toISOString(),
   };
 }

@@ -579,3 +579,14 @@ The assigned processor can start work through the permission-guarded admin endpo
 ## M5-17 processor query transition
 
 M5-17 reconciles the next SPEC §5.3 lifecycle edge after M5-16. The assigned processor can move an `in_process` order to `query` with a trimmed reason and ISO due date. The order records `queryAt`, `queryDueAt`, `queryReason`, and `slaPausedAt` while preserving the original assignment SLA timestamp. The transition and one immutable `order_query` event share a Mongo transaction. Other processors receive 404, invalid input receives 400, non-`in_process` transitions receive 409, and concurrent retries return the existing query state without duplicate events. No notification, document, wallet, ledger, payment, tax, pricing, or form-approval behavior is added. Gate C remains open.
+
+## M5-18 partner query reply/resume
+
+M5-18 implements the next B6 lifecycle edge: an authorized partner can reply to
+its own `query` order and resume processing. The API requires a trimmed reason,
+uses repository access scoped with `scopeToActor`, preserves `slaStartedAt` and
+`queryDueAt`, records `slaResumedAt`, and appends one immutable `order_resumed`
+event in the same Mongo transaction. Unauthorized, cross-partner, invalid, and
+non-query cases are covered, including rollback and concurrent idempotent retry
+behavior. Pricing, form approval, wallet, ledger, payment, tax, and notification
+behavior are unchanged. Gate C remains open.

@@ -210,6 +210,65 @@ export class OrdersRepository {
     return updated;
   }
 
+  async resumeOrder(actor: Actor, orderId: Types.ObjectId, reason: string, session: ClientSession) {
+    this.requirePermission(actor, Permission.ordersCreate);
+    const order = await OrderModel.findOne(scopeToActor(actor, { _id: orderId }, 'partnerId'))
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    if (order.status === 'in_process') {
+      const resumed = await OrderEventModel.findOne(
+        scopeToActor(actor, { orderId, event: 'order_resumed' }, 'partnerId'),
+      )
+        .sort({ createdAt: -1 })
+        .session(session)
+        .lean();
+      if (resumed) return order;
+      throw new ConflictException('Only queried orders can be resumed.');
+    }
+    if (order.status !== 'query')
+      throw new ConflictException('Only queried orders can be resumed.');
+    const now = new Date();
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        { _id: orderId, partnerId: order.partnerId, status: 'query' },
+        'partnerId',
+      ),
+      { $set: { status: 'in_process', slaResumedAt: now } },
+      { returnDocument: 'after', session, runValidators: true },
+    ).lean<OrderRecord>();
+    if (!updated) {
+      const latest = await OrderModel.findOne(scopeToActor(actor, { _id: orderId }, 'partnerId'))
+        .session(session)
+        .lean<OrderRecord>();
+      if (latest?.status === 'in_process') {
+        const resumed = await OrderEventModel.findOne(
+          scopeToActor(actor, { orderId, event: 'order_resumed' }, 'partnerId'),
+        )
+          .sort({ createdAt: -1 })
+          .session(session)
+          .lean();
+        if (resumed) return latest;
+      }
+      throw new ConflictException('Order is no longer queried.');
+    }
+    await OrderEventModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          event: 'order_resumed',
+          actorUserId: new Types.ObjectId(actor.userId),
+          reason,
+          createdAt: now,
+        },
+      ],
+      { session },
+    );
+    return updated;
+  }
+
   async assignOrder(
     actor: Actor,
     orderId: Types.ObjectId,

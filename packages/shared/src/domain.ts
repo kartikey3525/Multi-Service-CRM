@@ -328,6 +328,10 @@ export const OrderQueryInputSchema = z
   })
   .strict();
 
+export const OrderResumeInputSchema = z
+  .object({ reason: z.string().trim().min(1).max(300) })
+  .strict();
+
 export const OrderCancelInputSchema = z
   .object({ reason: z.string().trim().min(1).max(300) })
   .strict();
@@ -407,6 +411,7 @@ export const PartnerOrderDetailResponseSchema = z
             'order_assigned',
             'order_started',
             'order_query',
+            'order_resumed',
           ]),
           reason: z.string().optional(),
           createdAt: isoDate,

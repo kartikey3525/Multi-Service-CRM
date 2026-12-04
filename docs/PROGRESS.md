@@ -64,10 +64,10 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 
 ### B6 remaining work checklist
 
-- [ ] M5-18 or the next reconciled B6 transition — partner reply/resume from `query` remains pending after M5-17.
+- [x] M5-18 — authorized partner resumes a queried order to `in_process`, preserving SLA fields and appending one immutable `order_resumed` event transactionally; criteria are recorded in `QUESTIONS.md` item 60.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
-- [ ] Implement query/SLA pause and resume behavior.
+- [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.
 - [ ] Implement completion/refund and customer linkage or conversion.
 - [ ] Complete private document workflows and published-form stability checks across the lifecycle.
 - [ ] Close the remaining status-link privacy decision for legacy inbound paths and verify deployed request/logging behavior.

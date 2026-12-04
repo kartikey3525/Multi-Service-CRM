@@ -32,6 +32,8 @@ const statusLinkMigration = require('../migrations/202612020027-order-status-lin
   up(db: NonNullable<typeof mongoose.connection.db>): Promise<void>;
 };
 const queryMigration = require('../migrations/202612040031-order-query.js') as typeof holdMigration;
+const resumeMigration =
+  require('../migrations/202612040032-order-resume.js') as typeof holdMigration;
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -88,6 +90,7 @@ test(
       await assignmentMigration.up(db);
       await (require('../migrations/202612040030-order-start.js') as typeof holdMigration).up(db);
       await queryMigration.up(db);
+      await resumeMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -1737,6 +1740,61 @@ test(
           .set('x-test-session', 'catalogue-partner')
           .expect(200);
         assert.equal(queriedDetail.body.order.status, 'query');
+
+        const resumePath = `/api/v1/partner/orders/${orderId}/resume`;
+        await request(http).post(resumePath).send({ reason: 'Documents uploaded' }).expect(401);
+        await request(http)
+          .post(resumePath)
+          .set('x-test-session', 'catalogue-partner-reader')
+          .send({ reason: 'Documents uploaded' })
+          .expect(403);
+        await request(http)
+          .post(resumePath)
+          .set('x-test-session', 'catalogue-partner-two')
+          .send({ reason: 'Documents uploaded' })
+          .expect(404);
+        await request(http)
+          .post(resumePath)
+          .set('x-test-session', 'catalogue-partner')
+          .send({ reason: '   ' })
+          .expect(400);
+        const originalResumeEventCreate = OrderEventModel.create;
+        try {
+          OrderEventModel.create = (async () => {
+            throw new Error('Synthetic resume event failure.');
+          }) as typeof OrderEventModel.create;
+          await request(http)
+            .post(resumePath)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: 'Documents uploaded' })
+            .expect(500);
+        } finally {
+          OrderEventModel.create = originalResumeEventCreate;
+        }
+        assert.equal((await OrderModel.findById(orderId))?.status, 'query');
+        const [firstResume, replayResume] = await Promise.all([
+          request(http)
+            .post(resumePath)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: '  Documents uploaded  ' })
+            .expect(200),
+          request(http)
+            .post(resumePath)
+            .set('x-test-session', 'catalogue-partner')
+            .send({ reason: '  Documents uploaded  ' })
+            .expect(200),
+        ]);
+        assert.equal(firstResume.body.status, 'in_process');
+        assert.equal(firstResume.body.slaStartedAt, firstAssignment.body.slaStartedAt);
+        assert.equal(firstResume.body.queryDueAt, dueAt);
+        assert.ok(firstResume.body.slaResumedAt);
+        assert.deepEqual(firstResume.body, replayResume.body);
+        assert.equal(await OrderEventModel.countDocuments({ orderId, event: 'order_resumed' }), 1);
+        const resumedDetail = await request(http)
+          .get(`/api/v1/partner/orders/${orderId}`)
+          .set('x-test-session', 'catalogue-partner')
+          .expect(200);
+        assert.equal(resumedDetail.body.order.status, 'in_process');
       });
     } finally {
       await app?.close();

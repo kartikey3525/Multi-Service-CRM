@@ -165,3 +165,15 @@ return the existing query state without adding another event. Other processors
 receive 404, invalid input receives 400, and invalid lifecycle transitions
 receive 409. The transition does not change wallet, ledger, pricing, tax, or
 form-approval behavior.
+
+## M5-18 partner query reply/resume
+
+`POST /api/v1/partner/orders/:orderId/resume` lets an authorized partner reply to
+its own queried order. The repository scopes the lookup with `scopeToActor` and
+requires `orders.create`; unauthenticated, read-only, and cross-partner callers
+cannot resume another partner's order. A trimmed reply reason is required. The
+transaction changes `query` to `in_process`, preserves `slaStartedAt` and
+`queryDueAt`, records `slaResumedAt`, and appends one immutable `order_resumed`
+event. Repeated retries are idempotent and event failures roll back the order
+update. No wallet, ledger, payment, tax, pricing, or form-approval behavior is
+included.

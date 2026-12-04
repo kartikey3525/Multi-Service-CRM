@@ -22,6 +22,7 @@ export interface OrderRecord {
   queryDueAt?: Date;
   queryReason?: string;
   slaPausedAt?: Date;
+  slaResumedAt?: Date;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -66,6 +67,7 @@ const orderSchema = new Schema<OrderRecord>(
     queryDueAt: Date,
     queryReason: { type: String, trim: true, maxlength: 300 },
     slaPausedAt: Date,
+    slaResumedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true, collection: 'orders', strict: 'throw' },
@@ -89,6 +91,7 @@ export interface OrderEventRecord {
     | 'draft_submitted'
     | 'order_started'
     | 'order_query'
+    | 'order_resumed'
     | 'order_assigned'
     | 'status_link_issued';
   reason?: string;
@@ -110,6 +113,7 @@ const orderEventSchema = new Schema<OrderEventRecord>(
         'order_assigned',
         'order_started',
         'order_query',
+        'order_resumed',
         'status_link_issued',
       ],
     },
