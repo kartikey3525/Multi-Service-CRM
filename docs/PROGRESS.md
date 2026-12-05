@@ -65,7 +65,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 ### B6 remaining work checklist
 
 - [x] M5-18 — authorized partner resumes a queried order to `in_process`, preserving SLA fields and appending one immutable `order_resumed` event transactionally; criteria are recorded in `QUESTIONS.md` item 60.
-- [x] M5-19 — assigned-processor completion boundary added: private completed output-document requirement, persisted integer-paise hold settlement, idempotent order debit/invoice, completed status, audit, and immutable completion event in one transaction. Commission matcher integration remains unverified because no runtime matcher exists in this tree; Gate C remains open.
+- [ ] M5-19 — partial completion implementation. Assigned processors receive 503 before settlement while the reviewed commission provider is missing. Successful completion, rollback and reconciliation acceptance remain pending. See QUESTIONS items 61–62.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.

@@ -9,6 +9,8 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
   AdminOrderQueueResponseSchema,
@@ -34,6 +36,17 @@ import { AuditService } from '../identity/audit.service';
 import { OrdersRepository } from './orders.repository';
 import type { OrderRecord } from './models';
 
+// A reviewed provider must participate in the caller's transaction.
+export const ORDER_COMPLETION_COMMISSION = Symbol('ORDER_COMPLETION_COMMISSION');
+export interface CompletionCommission {
+  creditForCompletion(
+    actor: Actor,
+    order: Readonly<OrderRecord>,
+    amountPaise: number,
+    session: mongoose.ClientSession,
+  ): Promise<void>;
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -44,6 +57,9 @@ export class OrdersService {
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
     @Inject(LedgerRepository) private readonly ledger: LedgerRepository,
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
+    @Optional()
+    @Inject(ORDER_COMPLETION_COMMISSION)
+    private readonly commission?: CompletionCommission,
   ) {}
 
   async createDraft(actor: Actor, body: unknown) {
@@ -424,9 +440,15 @@ export class OrdersService {
             };
           if (order.status !== 'in_process')
             throw new ConflictException('Only in-process orders can be completed.');
+          if (!this.commission)
+            throw new ServiceUnavailableException({
+              code: 'ORDER_COMMISSION_UNAVAILABLE',
+              message: 'Order completion is temporarily unavailable.',
+            });
           const hold = await this.orders.findActiveHold(actor, order, session);
           if (!hold) throw new ConflictException('Active order hold not found.');
           const amountPaise = hold.amountPaise;
+          await this.commission.creditForCompletion(actor, order, amountPaise, session);
           const wallet = await this.wallets.settleOrderHold(
             actor,
             hold.partnerId,

@@ -180,12 +180,4 @@ included.
 
 ## M5-19 processor completion
 
-`POST /v1/admin/orders/:orderId/complete` is restricted to the assigned
-processor with `orders.process`. It requires a private completed output document,
-settles the persisted integer-paise hold exactly once, appends the idempotent
-`order-completion:<orderId>` debit, issues one order invoice, marks the order
-completed, records an audit row, and appends one immutable `order_completed`
-event in the same Mongo transaction. Retries return the completed state without
-duplicate hold, ledger, invoice, audit, or event writes. Commission matching is
-not claimed here because this tree has no configured runtime matcher; Gate C
-remains open.
+`POST /v1/admin/orders/:orderId/complete` requires the assigned processor and a private completed output document. New completions return HTTP 503 (`ORDER_COMMISSION_UNAVAILABLE`) before financial writes while the commission provider is absent. Existing completed orders retain the scoped replay path. See QUESTIONS items 61–62 for pending acceptance.

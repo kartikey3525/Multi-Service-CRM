@@ -77,8 +77,11 @@ test(
     ]);
     const sessions = new Map<string, { userId: string; kind: 'admin' | 'partner' }>();
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
+    const previousEnvironment = process.env.NODE_ENV;
     try {
       await mongoose.connect(parsedUri.toString());
+      assert.equal(mongoose.connection.name, databaseName);
+      process.env.NODE_ENV = 'test';
       const db = mongoose.connection.db;
       if (!db) throw new Error('Test MongoDB connection has no database handle.');
       await migration.up(db);
@@ -328,6 +331,8 @@ test(
           OrdersRepository,
           OrdersService,
           WalletRepository,
+          (await import('../src/modules/wallet/ledger.repository')).LedgerRepository,
+          (await import('../src/modules/billing/invoice.repository')).InvoiceRepository,
           AuditService,
           PermissionGuard,
           PartnersRepository,
@@ -1795,8 +1800,48 @@ test(
           .set('x-test-session', 'catalogue-partner')
           .expect(200);
         assert.equal(resumedDetail.body.order.status, 'in_process');
+        const output = await db.collection('order_documents').insertOne({
+          orderId,
+          partnerId: wallet.partnerId,
+          visibility: 'private',
+          status: 'completed',
+        });
+        const complete = () =>
+          request(http)
+            .post(`/api/v1/admin/orders/${orderId}/complete`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({ documentIds: [String(output.insertedId)] });
+        const beforeWallet = await db.collection('wallets').findOne({ _id: wallet._id });
+        for (const result of await Promise.all([complete(), complete()])) {
+          assert.equal(result.status, 503);
+          assert.equal(result.body.code, 'ORDER_COMMISSION_UNAVAILABLE');
+        }
+        assert.deepEqual(await db.collection('wallets').findOne({ _id: wallet._id }), beforeWallet);
+        assert.equal(
+          await db.collection('order_holds').countDocuments({ orderId, status: 'active' }),
+          1,
+        );
+        assert.equal(await db.collection('invoices').countDocuments({ orderId }), 0);
+        assert.equal(
+          await db.client
+            .db(`${databaseName}_immutable`)
+            .collection('ledger_entries')
+            .countDocuments({ referenceType: 'order', referenceId: orderId }),
+          0,
+        );
+        assert.equal(
+          await AuditModel.countDocuments({ action: 'order.completed', entityId: String(orderId) }),
+          0,
+        );
+        assert.equal(
+          await OrderEventModel.countDocuments({ orderId, event: 'order_completed' }),
+          0,
+        );
+        assert.equal((await OrderModel.findById(orderId))?.status, 'in_process');
       });
     } finally {
+      if (previousEnvironment === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previousEnvironment;
       await app?.close();
       await mongoose.disconnect();
     }
