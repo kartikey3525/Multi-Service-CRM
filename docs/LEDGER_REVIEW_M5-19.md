@@ -40,6 +40,34 @@ interpretation, refund, payout, or new pricing policy is introduced.
    failure rolls all writes back. Successful reconciliation has no active hold;
    mismatches are flagged without automatic money repair.
 
+## Missing-contract decisions
+
+- **Completion permission and actor:** the assigned active processor is the only
+  caller, using admin `orders.process`; the repository must require that actor,
+  verify `assignedTo`, and apply `scopeToActor` to the partner-owned order. A
+  finance admin is not a substitute processor unless an explicit future policy
+  says so.
+- **Output-document persistence/API:** documents are private file records owned
+  by the order, attached before completion through a repository-backed API. The
+  completion request carries document IDs, not storage keys; the repository
+  verifies ownership and attachment, and responses expose metadata only.
+- **Invoice boundary:** Orders calls an injected billing application service,
+  which issues one `order` invoice inside the caller's Mongo session from the
+  persisted hold amount. The billing repository owns invoice numbering and
+  uniqueness; Orders does not access billing models directly.
+- **Processor-triggered settlement authorization:** Orders calls an injected
+  wallet settlement service with an internal transaction capability. The wallet
+  repository performs the conditional held/balance decrement and ledger insert;
+  no controller grants processors generic wallet or ledger permissions.
+- **Commission integration:** the existing commission matcher is called once by
+  the completion application service using the immutable service/partner
+  snapshot. Its credit is integer paise and idempotency is keyed to the order;
+  refund reversal remains a later transition.
+- **Customer-link update:** the existing status-link projection is updated to
+  `completed` in the same session. The public projection remains an allowlist of
+  reference, service label, status, update time, and generic events; no PII or
+  document key is exposed.
+
 ## Required evidence
 
 Test assigned-processor authorization, actor scope, required documents, immutable
