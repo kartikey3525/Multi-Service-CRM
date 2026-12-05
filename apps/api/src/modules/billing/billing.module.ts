@@ -45,6 +45,6 @@ import { PlanIdAllocationService } from './plan-id-allocation.service';
     PaymentService,
     EmailOutboxRepository,
   ],
-  exports: [InvoiceNumberService, PlanApplicationInvoiceService],
+  exports: [InvoiceNumberService, PlanApplicationInvoiceService, InvoiceRepository],
 })
 export class BillingModule {}

@@ -1,4 +1,7 @@
 import { WalletRepository } from '../wallet/wallet.repository';
+import { LedgerRepository } from '../wallet/ledger.repository';
+import { InvoiceRepository } from '../billing/invoice.repository';
+import { AuditModel } from '../identity/models';
 import {
   BadRequestException,
   ConflictException,
@@ -39,6 +42,8 @@ export class OrdersService {
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
+    @Inject(LedgerRepository) private readonly ledger: LedgerRepository,
+    @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
   ) {}
 
   async createDraft(actor: Actor, body: unknown) {
@@ -376,6 +381,106 @@ export class OrdersService {
             slaStartedAt: order.slaStartedAt?.toISOString(),
             slaPausedAt: order.slaPausedAt?.toISOString(),
             slaResumedAt: order.slaResumedAt?.toISOString(),
+          };
+        },
+        { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+      );
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async completeOrder(actor: Actor, orderId: string, body: unknown) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const documentIds =
+      body &&
+      typeof body === 'object' &&
+      Array.isArray((body as { documentIds?: unknown }).documentIds)
+        ? (body as { documentIds: unknown[] }).documentIds.filter(
+            (id): id is string => typeof id === 'string',
+          )
+        : [];
+    const session = await mongoose.startSession();
+    try {
+      return await session.withTransaction(
+        async () => {
+          const order = await this.orders.findCompletionOrder(
+            actor,
+            new mongoose.Types.ObjectId(orderId),
+            session,
+          );
+          if (!order) throw new NotFoundException('Order not found.');
+          const docs = await this.orders.listCompletedOutputDocuments(actor, order, session);
+          if (
+            !docs.length ||
+            (documentIds.length && !docs.some((doc) => documentIds.includes(String(doc._id))))
+          )
+            throw new ConflictException('A private completed output document is required.');
+          if (order.status === 'completed')
+            return {
+              id: String(order._id),
+              status: order.status,
+              completedAt: order.completedAt?.toISOString(),
+            };
+          if (order.status !== 'in_process')
+            throw new ConflictException('Only in-process orders can be completed.');
+          const hold = await this.orders.findActiveHold(actor, order, session);
+          if (!hold) throw new ConflictException('Active order hold not found.');
+          const amountPaise = hold.amountPaise;
+          const wallet = await this.wallets.settleOrderHold(
+            actor,
+            hold.partnerId,
+            hold.walletId,
+            amountPaise,
+            session,
+          );
+          await this.ledger.appendOrderDebit(
+            actor,
+            {
+              partnerId: hold.partnerId,
+              walletId: hold.walletId,
+              type: 'debit',
+              amountPaise,
+              balanceAfterPaise: wallet.balancePaise,
+              referenceType: 'order',
+              referenceId: order._id,
+              idempotencyKey: `order-completion:${order._id.toHexString()}`,
+              description: `Order ${order._id.toHexString()} completed`,
+              createdBy: new mongoose.Types.ObjectId(actor.userId),
+            },
+            session,
+          );
+          await this.invoices.createOrderInvoice(
+            actor,
+            {
+              orderId: order._id,
+              partnerId: order.partnerId,
+              amountPaise,
+              description: order.serviceSnapshot.name,
+            },
+            session,
+          );
+          await this.orders.settleHold(actor, order, session);
+          const completed = await this.orders.markCompleted(actor, order, session);
+          if (!completed) throw new Error('Order completion update failed.');
+          await this.orders.appendCompletionEvent(actor, completed, session);
+          await AuditModel.create(
+            [
+              {
+                actorUserId: new mongoose.Types.ObjectId(actor.userId),
+                action: 'order.completed',
+                entity: 'orders',
+                entityId: String(completed._id),
+                after: { status: 'completed', amountPaise },
+                createdAt: new Date(),
+              },
+            ],
+            { session },
+          );
+          return {
+            id: String(completed._id),
+            status: completed.status,
+            completedAt: completed.completedAt?.toISOString(),
           };
         },
         { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },

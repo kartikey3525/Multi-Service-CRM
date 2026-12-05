@@ -50,6 +50,6 @@ import { WalletReconciliationService } from './wallet-reconciliation.service';
         }),
     },
   ],
-  exports: [WalletRepository, WalletService],
+  exports: [WalletRepository, WalletService, LedgerRepository],
 })
 export class WalletModule {}

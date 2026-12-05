@@ -40,6 +40,36 @@ function SCOPE_BYPASS(actor: Actor, permission: string, filter: Record<string, u
 
 @Injectable()
 export class WalletRepository {
+  async settleOrderHold(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    walletId: Types.ObjectId,
+    amountPaise: number,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.ordersProcess);
+    if (actor.kind !== 'admin') throw new ForbiddenException('Order processor access is required.');
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
+      throw new ConflictException('The settlement amount is invalid.');
+    const wallet = await WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: walletId,
+          partnerId,
+          status: 'active',
+          $expr: {
+            $and: [{ $gte: ['$heldPaise', amountPaise] }, { $gte: ['$balancePaise', amountPaise] }],
+          },
+        },
+        'partnerId',
+      ),
+      { $inc: { heldPaise: -amountPaise, balancePaise: -amountPaise } },
+      { returnDocument: 'after', session },
+    ).lean();
+    if (!wallet) throw new ConflictException('Wallet hold is unavailable for settlement.');
+    return wallet;
+  }
   async reserveForOrder(
     actor: Actor,
     partnerId: Types.ObjectId,

@@ -10,6 +10,16 @@ The project is a working foundation plus a substantial frontend demonstration. I
 - The NestJS API has real identity/session/permissions/audit behavior, partner application and KYC workflows, partner management and scoped hierarchy reads, billing plan catalogue/quote, application-linked draft invoices, invoice lifecycle/numbering, and off-platform payment recording. M5-01–M5-04 deliver the global service/category/form catalogue; M5-05 adds approved pricing/form publication and partner-scoped draft-order persistence; M5-06 adds scoped draft cancellation and M5-07 adds scoped partner order detail with safe event history. No order charge, wallet hold/release, settlement, or tax calculation is implemented in those slices. Wallet APIs include first-payment provisioning, partner reads/top-up intake, finance review/proof/rejection/approval, live ledger reads, maker-checker adjustments, and read-only reconciliation with durable alert records. Other listed areas remain incomplete or demo-driven; see the roadmap and module READMEs.
 - MongoDB/Mongoose is the system of record. Redis supports sessions and queues. Local object storage is RustFS. The API uses controller/service/repository layers; the repository scope guard protects partner-owned model queries.
 
+### M5-19 completion status
+
+The bounded `in_process` → `completed` implementation is present locally. The
+assigned processor must provide a private completed output document. The Mongo
+transaction settles the persisted integer-paise hold, appends one idempotent
+order debit, issues one order invoice, marks the order completed, records an
+audit row, and appends one immutable completion event. This tree has no
+configured runtime commission matcher, so commission credit integration remains
+unverified and is not claimed complete. Gate C remains open.
+
 ## Repository map
 
 ```text

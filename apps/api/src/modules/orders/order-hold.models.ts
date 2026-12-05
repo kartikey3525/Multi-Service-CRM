@@ -1,4 +1,15 @@
 import mongoose, { Schema } from 'mongoose';
+import { Types } from 'mongoose';
+
+export interface OrderHoldRecord {
+  orderId: Types.ObjectId;
+  walletId: Types.ObjectId;
+  partnerId: Types.ObjectId;
+  amountPaise: number;
+  pricingRevision: number;
+  status: 'active' | 'settled';
+  settledAt?: Date;
+}
 
 const positivePaise = { type: Number, required: true, min: 1, validate: Number.isSafeInteger };
 
@@ -9,7 +20,8 @@ const schema = new Schema(
     partnerId: { type: Schema.Types.ObjectId, required: true },
     amountPaise: positivePaise,
     pricingRevision: positivePaise,
-    status: { type: String, enum: ['active'], required: true },
+    status: { type: String, enum: ['active', 'settled'], required: true },
+    settledAt: Date,
   },
   { timestamps: true, collection: 'order_holds', strict: 'throw' },
 );
@@ -20,4 +32,6 @@ schema.index(
   { name: 'order_holds_wallet_partner_status' },
 );
 
-export const OrderHoldModel = mongoose.models.OrderHold ?? mongoose.model('OrderHold', schema);
+export const OrderHoldModel =
+  (mongoose.models.OrderHold as mongoose.Model<OrderHoldRecord> | undefined) ??
+  mongoose.model<OrderHoldRecord>('OrderHold', schema);

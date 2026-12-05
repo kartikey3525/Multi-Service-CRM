@@ -7,9 +7,149 @@ import { Types } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { OrderEventModel, OrderModel, type OrderRecord } from './models';
 import { OrderStatusLinkModel, type OrderStatusLinkRecord } from './status-link.models';
+import { OrderDocumentModel, type OrderDocumentRecord } from './order-document.models';
 
 @Injectable()
 export class OrdersRepository {
+  async findCompletionOrder(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    return OrderModel.findOne(
+      scopeToActor(
+        actor,
+        { _id: orderId, assignedTo: new Types.ObjectId(actor.userId) },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean<OrderRecord>();
+  }
+
+  async listCompletedOutputDocuments(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    return OrderDocumentModel.find(
+      scopeToActor(
+        actor,
+        {
+          orderId: order._id,
+          partnerId: order.partnerId,
+          visibility: 'private',
+          status: 'completed',
+        },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .select('orderId partnerId contentType sizeBytes visibility status createdAt completedAt')
+      .lean<OrderDocumentRecord[]>();
+  }
+
+  async attachOutputDocument(
+    actor: Actor,
+    orderId: Types.ObjectId,
+    input: { fileKey: string; contentType: string; sizeBytes: number },
+    session: ClientSession,
+  ) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const order = await OrderModel.findOne(
+      scopeToActor(
+        actor,
+        { _id: orderId, assignedTo: new Types.ObjectId(actor.userId) },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    const [document] = await OrderDocumentModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          fileKey: input.fileKey,
+          contentType: input.contentType,
+          sizeBytes: input.sizeBytes,
+          visibility: 'private',
+          status: 'completed',
+          createdBy: new Types.ObjectId(actor.userId),
+          completedAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return document?.toObject() as OrderDocumentRecord | undefined;
+  }
+
+  async markCompleted(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const now = new Date();
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: order._id,
+          partnerId: order.partnerId,
+          assignedTo: new Types.ObjectId(actor.userId),
+          status: 'in_process',
+        },
+        'partnerId',
+      ),
+      { $set: { status: 'completed', completedAt: now } },
+      { returnDocument: 'after', session },
+    ).lean<OrderRecord>();
+    if (updated) return updated;
+    return OrderModel.findOne(
+      scopeToActor(actor, { _id: order._id, status: 'completed' }, 'partnerId'),
+    )
+      .session(session)
+      .lean<OrderRecord>();
+  }
+
+  async appendCompletionEvent(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const event = await OrderEventModel.findOne({ orderId: order._id, event: 'order_completed' })
+      .session(session)
+      .lean();
+    if (event) return event;
+    const [created] = await OrderEventModel.create(
+      [
+        {
+          orderId: order._id,
+          partnerId: order.partnerId,
+          event: 'order_completed',
+          actorUserId: new Types.ObjectId(actor.userId),
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return created?.toObject();
+  }
+
+  async findActiveHold(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    return OrderHoldModel.findOne(
+      scopeToActor(
+        actor,
+        { orderId: order._id, partnerId: order.partnerId, status: 'active' },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean();
+  }
+
+  async settleHold(actor: Actor, order: OrderRecord, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    return OrderHoldModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        { orderId: order._id, partnerId: order.partnerId, status: 'active' },
+        'partnerId',
+      ),
+      { $set: { status: 'settled', settledAt: new Date() } },
+      { returnDocument: 'after', session },
+    ).lean();
+  }
   async findIdempotent(actor: Actor, key: string) {
     this.requirePermission(actor, Permission.ordersCreate);
     return OrderModel.findOne(

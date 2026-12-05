@@ -81,7 +81,15 @@ export const AdminOrderQueueResponseSchema = z
           customerName: z.string(),
           serviceId: id,
           serviceName: z.string(),
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
+          status: z.enum([
+            'draft',
+            'cancelled',
+            'submitted',
+            'assigned',
+            'in_process',
+            'query',
+            'completed',
+          ]),
           totalPaise: z.number().int().safe().positive().nullable(),
           createdAt: isoDate,
           updatedAt: isoDate,
@@ -362,13 +370,29 @@ export type PartnerOrderListStatus = z.infer<typeof PartnerOrderListStatusSchema
 export const PublicOrderStatusResponseSchema = z
   .object({
     orderNumber: z.string().min(1).max(8),
-    status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
+    status: z.enum([
+      'draft',
+      'cancelled',
+      'submitted',
+      'assigned',
+      'in_process',
+      'query',
+      'completed',
+    ]),
     serviceName: z.string().min(1).max(160),
     updatedAt: isoDate,
     events: z.array(
       z
         .object({
-          status: z.enum(['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query']),
+          status: z.enum([
+            'draft',
+            'cancelled',
+            'submitted',
+            'assigned',
+            'in_process',
+            'query',
+            'completed',
+          ]),
           date: isoDate,
           note: z.string().max(80),
         })

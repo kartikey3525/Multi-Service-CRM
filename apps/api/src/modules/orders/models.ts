@@ -15,7 +15,7 @@ export interface OrderRecord {
   };
   pricingRevision: number;
   totalPaise: number | null;
-  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process' | 'query';
+  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process' | 'query' | 'completed';
   assignedTo?: Types.ObjectId;
   slaStartedAt?: Date;
   queryAt?: Date;
@@ -23,6 +23,7 @@ export interface OrderRecord {
   queryReason?: string;
   slaPausedAt?: Date;
   slaResumedAt?: Date;
+  completedAt?: Date;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -59,7 +60,7 @@ const orderSchema = new Schema<OrderRecord>(
     status: {
       type: String,
       required: true,
-      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query'],
+      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query', 'completed'],
     },
     assignedTo: Schema.Types.ObjectId,
     slaStartedAt: Date,
@@ -68,6 +69,7 @@ const orderSchema = new Schema<OrderRecord>(
     queryReason: { type: String, trim: true, maxlength: 300 },
     slaPausedAt: Date,
     slaResumedAt: Date,
+    completedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true, collection: 'orders', strict: 'throw' },
@@ -92,6 +94,7 @@ export interface OrderEventRecord {
     | 'order_started'
     | 'order_query'
     | 'order_resumed'
+    | 'order_completed'
     | 'order_assigned'
     | 'status_link_issued';
   reason?: string;
@@ -114,6 +117,7 @@ const orderEventSchema = new Schema<OrderEventRecord>(
         'order_started',
         'order_query',
         'order_resumed',
+        'order_completed',
         'status_link_issued',
       ],
     },

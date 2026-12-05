@@ -38,6 +38,18 @@ export class AdminOrdersController {
     return this.orders.queryOrder(request.actor, orderId, body);
   }
 
+  @Post(':orderId/complete')
+  @HttpCode(200)
+  @RequirePermission(Permission.ordersProcess, 'admin')
+  complete(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Req() request: OrdersRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.completeOrder(request.actor, orderId, body);
+  }
+
   @Post(':orderId/assign')
   @HttpCode(200)
   @RequirePermission(Permission.ordersProcess, 'admin')

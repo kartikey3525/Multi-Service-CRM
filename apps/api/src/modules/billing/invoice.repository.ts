@@ -16,6 +16,50 @@ type Filter = Record<string, unknown>;
 
 @Injectable()
 export class InvoiceRepository {
+  async createOrderInvoice(
+    actor: Actor,
+    input: {
+      orderId: Types.ObjectId;
+      partnerId: Types.ObjectId;
+      amountPaise: number;
+      description: string;
+    },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.ordersProcess))
+      throw new ForbiddenException('Order processing permission is required for invoice issuance.');
+    const existing = await InvoiceModel.findOne(
+      scopeToActor(
+        actor,
+        { orderId: input.orderId, partnerId: input.partnerId, kind: 'order' },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean<InvoiceRecord>();
+    if (existing) return existing;
+    const now = new Date();
+    const invoice: InvoiceRecord = {
+      number: `ORD-${input.orderId.toHexString()}`,
+      financialYear: orderFinancialYearFor(now),
+      kind: 'order',
+      partnerId: input.partnerId,
+      orderId: input.orderId,
+      lines: [
+        { description: input.description, quantity: 1, unitPaise: input.amountPaise, gstRateBp: 0 },
+      ],
+      subtotalPaise: input.amountPaise,
+      taxPaise: 0,
+      totalPaise: input.amountPaise,
+      status: 'issued',
+      issuedAt: now,
+      createdAt: now,
+      updatedAt: now,
+    };
+    const [created] = await InvoiceModel.create([invoice], { session });
+    if (!created) throw new Error('Order invoice insert returned no document.');
+    return created.toObject() as InvoiceRecord;
+  }
   async ensureInvoiceSequence(financialYear: string): Promise<void> {
     try {
       await NumberSequenceModel.updateOne(
@@ -215,6 +259,14 @@ export class InvoiceRepository {
   private requirePermission(actor: Actor, permission: string) {
     if (!actor.permissions.has(permission)) throw new ForbiddenException('Permission denied.');
   }
+}
+
+function orderFinancialYearFor(date: Date): string {
+  const year = date.getUTCFullYear();
+  const month = date.getUTCMonth() + 1;
+  return month >= 4
+    ? `${year}-${String((year + 1) % 100).padStart(2, '0')}`
+    : `${year - 1}-${String(year % 100).padStart(2, '0')}`;
 }
 
 /** Admin-wide reads are explicit and still require the route's declared permission. */

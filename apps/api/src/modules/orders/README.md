@@ -177,3 +177,15 @@ transaction changes `query` to `in_process`, preserves `slaStartedAt` and
 event. Repeated retries are idempotent and event failures roll back the order
 update. No wallet, ledger, payment, tax, pricing, or form-approval behavior is
 included.
+
+## M5-19 processor completion
+
+`POST /v1/admin/orders/:orderId/complete` is restricted to the assigned
+processor with `orders.process`. It requires a private completed output document,
+settles the persisted integer-paise hold exactly once, appends the idempotent
+`order-completion:<orderId>` debit, issues one order invoice, marks the order
+completed, records an audit row, and appends one immutable `order_completed`
+event in the same Mongo transaction. Retries return the completed state without
+duplicate hold, ledger, invoice, audit, or event writes. Commission matching is
+not claimed here because this tree has no configured runtime matcher; Gate C
+remains open.
