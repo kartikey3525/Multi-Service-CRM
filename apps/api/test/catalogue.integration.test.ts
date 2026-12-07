@@ -8,6 +8,10 @@ import { APP_GUARD, NestFactory, Reflector } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import mongoose from 'mongoose';
 import request from 'supertest';
+import type { CommissionEngineRepository as CommissionEngineRepositoryType } from '../src/modules/commissions/commission-engine.repository';
+import type { WalletRepository as WalletRepositoryType } from '../src/modules/wallet/wallet.repository';
+import type { LedgerRepository as LedgerRepositoryType } from '../src/modules/wallet/ledger.repository';
+import type { PartnersRepository as PartnersRepositoryType } from '../src/modules/partners/partners.repository';
 
 const testUri = process.env.MONGODB_TEST_URI;
 const require = createRequire(__filename);
@@ -34,6 +38,14 @@ const statusLinkMigration = require('../migrations/202612020027-order-status-lin
 const queryMigration = require('../migrations/202612040031-order-query.js') as typeof holdMigration;
 const resumeMigration =
   require('../migrations/202612040032-order-resume.js') as typeof holdMigration;
+const completionMigration =
+  require('../migrations/202612050028-order-completion.js') as typeof holdMigration;
+const commissionValidatorMigration =
+  require('../migrations/202612050030-commission-ledger-validator.js') as typeof holdMigration;
+const completionValidatorMigration =
+  require('../migrations/202612050031-order-completion-validator.js') as typeof holdMigration;
+const holdSettlementValidatorMigration =
+  require('../migrations/202612050032-order-hold-settlement-validator.js') as typeof holdMigration;
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -94,6 +106,10 @@ test(
       await (require('../migrations/202612040030-order-start.js') as typeof holdMigration).up(db);
       await queryMigration.up(db);
       await resumeMigration.up(db);
+      await completionMigration.up(db);
+      await commissionValidatorMigration.up(db);
+      await completionValidatorMigration.up(db);
+      await holdSettlementValidatorMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -303,6 +319,13 @@ test(
       });
 
       const { WalletRepository } = await import('../src/modules/wallet/wallet.repository');
+      const { LedgerRepository } = await import('../src/modules/wallet/ledger.repository');
+      const { CommissionEngineRepository } =
+        await import('../src/modules/commissions/commission-engine.repository');
+      const { CommissionEngineService } =
+        await import('../src/modules/commissions/commission-engine.service');
+      const { ORDER_COMPLETION_COMMISSION } =
+        await import('../src/modules/orders/completion-commission');
       class CatalogueTestModule {}
       const [
         { OrdersController },
@@ -331,11 +354,28 @@ test(
           OrdersRepository,
           OrdersService,
           WalletRepository,
-          (await import('../src/modules/wallet/ledger.repository')).LedgerRepository,
+          LedgerRepository,
           (await import('../src/modules/billing/invoice.repository')).InvoiceRepository,
           AuditService,
           PermissionGuard,
           PartnersRepository,
+          CommissionEngineRepository,
+          {
+            provide: CommissionEngineService,
+            useFactory: (
+              rules: CommissionEngineRepositoryType,
+              wallets: WalletRepositoryType,
+              ledger: LedgerRepositoryType,
+              partners: PartnersRepositoryType,
+            ) => new CommissionEngineService(rules, wallets, ledger, partners),
+            inject: [
+              CommissionEngineRepository,
+              WalletRepository,
+              LedgerRepository,
+              PartnersRepository,
+            ],
+          },
+          { provide: ORDER_COMPLETION_COMMISSION, useExisting: CommissionEngineService },
           Reflector,
           { provide: APP_GUARD, useExisting: PermissionGuard },
           {
@@ -1800,6 +1840,22 @@ test(
           .set('x-test-session', 'catalogue-partner')
           .expect(200);
         assert.equal(resumedDetail.body.order.status, 'in_process');
+        const { CommissionRuleModel, CommissionEntryModel } =
+          await import('../src/modules/commissions/commission.models');
+        await request(http)
+          .post(`/api/v1/admin/orders/${orderId}/complete`)
+          .set('x-test-session', 'catalogue-manager')
+          .send({ documentIds: [] })
+          .expect(409);
+        await CommissionRuleModel.create({
+          serviceId: order.serviceId,
+          partnerId: order.partnerId,
+          rateBps: 500,
+          effectiveFrom: new Date('2026-01-01'),
+          approvedAt: new Date('2026-01-01'),
+          version: 1,
+          active: true,
+        });
         const output = await db.collection('order_documents').insertOne({
           orderId,
           partnerId: wallet.partnerId,
@@ -1811,33 +1867,125 @@ test(
             .post(`/api/v1/admin/orders/${orderId}/complete`)
             .set('x-test-session', 'catalogue-manager')
             .send({ documentIds: [String(output.insertedId)] });
-        const beforeWallet = await db.collection('wallets').findOne({ _id: wallet._id });
-        for (const result of await Promise.all([complete(), complete()])) {
-          assert.equal(result.status, 503);
-          assert.equal(result.body.code, 'ORDER_COMMISSION_UNAVAILABLE');
-        }
-        assert.deepEqual(await db.collection('wallets').findOne({ _id: wallet._id }), beforeWallet);
+        await request(http)
+          .post(`/api/v1/admin/orders/${orderId}/complete`)
+          .send({ documentIds: [String(output.insertedId)] })
+          .expect(401);
+        await request(http)
+          .post(`/api/v1/admin/orders/${orderId}/complete`)
+          .set('x-test-session', 'catalogue-partner')
+          .send({ documentIds: [String(output.insertedId)] })
+          .expect(403);
+        await request(http)
+          .post(`/api/v1/admin/orders/${orderId}/complete`)
+          .set('x-test-session', 'catalogue-reader')
+          .send({ documentIds: [String(output.insertedId)] })
+          .expect(404);
+        const beforeCompletion = await db.collection('wallets').findOne({ _id: wallet._id });
+        const [first, replay] = await Promise.all([complete(), complete()]);
+        assert.equal(first.status, 200);
+        assert.equal(replay.status, 200);
+        assert.equal(first.body.status, 'completed');
+        assert.deepEqual(first.body, replay.body);
+        assert.equal((await OrderModel.findById(orderId))?.status, 'completed');
         assert.equal(
           await db.collection('order_holds').countDocuments({ orderId, status: 'active' }),
-          1,
+          0,
         );
-        assert.equal(await db.collection('invoices').countDocuments({ orderId }), 0);
+        assert.equal(await db.collection('invoices').countDocuments({ orderId, kind: 'order' }), 1);
+        assert.equal(await CommissionEntryModel.countDocuments({ orderId, type: 'commission' }), 1);
         assert.equal(
           await db.client
             .db(`${databaseName}_immutable`)
             .collection('ledger_entries')
             .countDocuments({ referenceType: 'order', referenceId: orderId }),
-          0,
+          1,
+        );
+        assert.equal(
+          await db.client
+            .db(`${databaseName}_immutable`)
+            .collection('ledger_entries')
+            .countDocuments({ referenceType: 'commission', referenceId: orderId }),
+          1,
         );
         assert.equal(
           await AuditModel.countDocuments({ action: 'order.completed', entityId: String(orderId) }),
-          0,
+          1,
         );
         assert.equal(
           await OrderEventModel.countDocuments({ orderId, event: 'order_completed' }),
-          0,
+          1,
         );
-        assert.equal((await OrderModel.findById(orderId))?.status, 'in_process');
+        const afterWallet = await db.collection('wallets').findOne({ _id: wallet._id });
+        assert.equal(afterWallet?.heldPaise, 0);
+        assert.equal(
+          afterWallet?.balancePaise,
+          (beforeCompletion?.balancePaise ?? 0) - 125000 + 6250,
+        );
+
+        const secondOrderId = new mongoose.Types.ObjectId();
+        await OrderModel.create({
+          _id: secondOrderId,
+          partnerId: order.partnerId,
+          idempotencyKey: randomUUID(),
+          requestHash: randomUUID().replaceAll('-', '').padEnd(64, '0').slice(0, 64),
+          serviceId: order.serviceId,
+          serviceSnapshot: order.serviceSnapshot,
+          customer: { name: 'Rollback customer' },
+          formSnapshot: order.formSnapshot,
+          pricingRevision: 1,
+          totalPaise: 125000,
+          status: 'in_process',
+          assignedTo: manager._id,
+          createdBy: manager._id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        await db
+          .collection('order_holds')
+          .insertOne({
+            orderId: secondOrderId,
+            walletId: wallet._id,
+            partnerId: order.partnerId,
+            amountPaise: 125000,
+            pricingRevision: 1,
+            status: 'active',
+          });
+        await db
+          .collection('order_documents')
+          .insertOne({
+            orderId: secondOrderId,
+            partnerId: order.partnerId,
+            visibility: 'private',
+            status: 'completed',
+          });
+        await db
+          .collection('wallets')
+          .updateOne({ _id: wallet._id }, { $set: { balancePaise: 131250, heldPaise: 125000 } });
+        const originalCompletionEventCreate = OrderEventModel.create;
+        try {
+          OrderEventModel.create = (async (docs: unknown) => {
+            if (Array.isArray(docs) && (docs[0] as { event?: string })?.event === 'order_completed')
+              throw new Error('Synthetic completion event failure.');
+            return originalCompletionEventCreate.call(OrderEventModel, docs as never);
+          }) as typeof OrderEventModel.create;
+          await request(http)
+            .post(`/api/v1/admin/orders/${secondOrderId}/complete`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({})
+            .expect(500);
+        } finally {
+          OrderEventModel.create = originalCompletionEventCreate;
+        }
+        assert.equal((await OrderModel.findById(secondOrderId))?.status, 'in_process');
+        assert.equal(
+          await db
+            .collection('order_holds')
+            .countDocuments({ orderId: secondOrderId, status: 'active' }),
+          1,
+        );
+        assert.equal(await db.collection('invoices').countDocuments({ orderId: secondOrderId }), 0);
+        assert.equal(await CommissionEntryModel.countDocuments({ orderId: secondOrderId }), 0);
       });
     } finally {
       if (previousEnvironment === undefined) delete process.env.NODE_ENV;
