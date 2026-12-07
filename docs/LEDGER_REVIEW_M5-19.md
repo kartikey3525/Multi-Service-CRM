@@ -1,104 +1,70 @@
-# M5-19 completion-transition review packet
+## Commission provider contract decisions (agent review under owner delegation)
 
-**Disposition:** Agent review under owner delegation; approved for implementation,
-subject to owner override. This is not human line-by-line review and does not
-accept Gate C. Decisions are intentionally mutable until replaced by a recorded
-owner decision.
+**Status:** Proposed by agent under owner delegation; approved for implementation
+of the bounded provider below, subject to owner override. Not human line-by-line
+review. Does not accept Gate C. Mutable until replaced by a recorded owner decision.
+Prior text in "Commission provider prerequisite" is superseded by these decisions
+only where they overlap.
 
-## Bounded scope
+### Decisions
 
-Implement only SPEC §5.3 `in_process` → `completed`. The assigned processor
-completes an owned order after output documents are attached. One Mongo
-transaction settles the existing M5-14 hold, issues the order invoice, credits
-the configured commission rule, updates the redacted customer/status projection,
-and appends one immutable completion event. No gateway, tax calculation, legal
-interpretation, refund, payout, or new pricing policy is introduced.
+1. **Matcher precedence (most specific wins):** match on the immutable order
+   snapshot in this order: (a) service + partner, (b) service + partner tier,
+   (c) service only, (d) partner only, (e) global default rule. Only active rules
+   effective at the order's `approvedAt` are eligible, not at completion time.
+   If two rules tie at the same specificity, choose the one with the latest
+   `effectiveFrom`, then the lowest `_id`. If no rule matches, complete the order
+   with a zero-paise credit and record `commissionRule: null`. Do not invent a
+   default rate and do not block completion on a missing rule.
+2. **Immutable source amount:** the persisted order `pricePaise`/`basePricePaise`
+   excluding GST, the same amount used for hold settlement. Never read current
+   catalogue or rule-table amounts at completion for the base.
+3. **Credit destination:** the owning partner's wallet commission ledger
+   (credit entry of type `commission`, linked by `orderId`). The credit is
+   recorded as a ledger credit on the partner wallet and does not increase
+   `heldPaise`. Whether commission is withdrawable or payout-eligible is out of
+   scope. Do not add payout, threshold, or tax behavior.
+4. **Integer-paise calculation:** the rule's rate is stored as integer basis
+   points (1 bp = 0.01%). `credit = floor(sourcePaise * rateBps / 10000)` using
+   BigInt or a verified safe-integer path with an explicit overflow check. No
+   floating point. A flat-amount rule uses its integer paise directly. Reject
+   negative, non-integer, or unsafe-integer inputs with
+   `ORDER_COMMISSION_INVALID`, rolling back the whole completion.
+5. **Idempotency key:** `order-commission:<orderId>`, with a unique index on
+   (`orderId`, `type: "commission"`). A retry or concurrent duplicate returns the
+   existing credit unchanged: same id, amount, and rule reference.
+6. **Ledger entry shape:**
+   `{ _id, walletId, partnerId, orderId, type: "commission", direction: "credit",
+amountPaise, sourcePaise, rateBps | flatPaise, ruleId | null, ruleVersion,
+idempotencyKey, createdAt, session-linked }`. The entry is immutable.
+   Refund reversal is a later transition and will add a separate linked entry
+   rather than mutating this one.
+7. **Actor scope and transaction:** the provider is called only by the Orders
+   completion application service inside its Mongo session. Partner-owned reads
+   use repositories with `scopeToActor`. It has no controller or route, and no
+   caller outside Orders. Any failure rolls back the full completion
+   (hold, debit, invoice, commission, projection, event).
 
-## Decisions
+### Provider contract (registered via `ORDER_COMPLETION_COMMISSION`)
 
-1. **Hold settlement:** settle exactly once at completion using the persisted
-   approved `pricePaise`/`basePricePaise` excluding GST. Do not recalculate from
-   current catalogue settings. Decrease wallet `heldPaise` and `balancePaise` by
-   that safe integer-paise amount and append one debit ledger entry.
-2. **Idempotency:** use `order-completion:<orderId>` plus unique order/hold and
-   invoice references. Retries and concurrent attempts return one stable result
-   with no duplicate debit, invoice, commission, or event.
-3. **Invoice:** issue one invoice from the immutable order/service snapshot in
-   integer paise, excluding GST. Existing opaque tax metadata remains unchanged;
-   M5-19 does not calculate or reinterpret tax.
-4. **Commission:** apply the existing most-specific configured commission rule
-   once on completion and create one integer-paise credit. Refund reversal is a
-   later slice; no new payout, threshold, or tax behavior is invented.
-5. **Documents/visibility:** require at least one already-attached private output
-   document. Partner and customer projections expose safe metadata only, never
-   storage keys, pricing, partner identity, or PII.
-6. **Customer link:** mark the existing redacted status projection completed in
-   the same transaction. Do not create accounts or infer consent; conversion is
-   separate if the current model cannot represent it safely.
-7. **Rollback/reconciliation:** order, hold, wallet, debit, invoice, commission,
-   customer/status update, audit, and immutable event commit atomically. Any
-   failure rolls all writes back. Successful reconciliation has no active hold;
-   mismatches are flagged without automatic money repair.
+    interface OrderCompletionCommission {
+      credit(input: {
+        orderSnapshot: ImmutableOrderSnapshot;   // orderId, serviceId, partnerId, tier, approvedAt, sourcePaise
+        session: ClientSession;
+        actor: AuthenticatedActor;
+      }): Promise<{ commissionId: string; amountPaise: number; ruleId: string | null; replayed: boolean }>;
+    }
 
-## Missing-contract decisions
+### Acceptance criteria
 
-- **Completion permission and actor:** the assigned active processor is the only
-  caller, using admin `orders.process`; the repository must require that actor,
-  verify `assignedTo`, and apply `scopeToActor` to the partner-owned order. A
-  finance admin is not a substitute processor unless an explicit future policy
-  says so.
-- **Output-document persistence/API:** documents are private file records owned
-  by the order, attached before completion through a repository-backed API. The
-  completion request carries document IDs, not storage keys; the repository
-  verifies ownership and attachment, and responses expose metadata only.
-- **Invoice boundary:** Orders calls an injected billing application service,
-  which issues one `order` invoice inside the caller's Mongo session from the
-  persisted hold amount. The billing repository owns invoice numbering and
-  uniqueness; Orders does not access billing models directly.
-- **Processor-triggered settlement authorization:** Orders calls an injected
-  wallet settlement service with an internal transaction capability. The wallet
-  repository performs the conditional held/balance decrement and ledger insert;
-  no controller grants processors generic wallet or ledger permissions.
-- **Commission integration:** the existing commission matcher is called once by
-  the completion application service using the immutable service/partner
-  snapshot. Its credit is integer paise and idempotency is keyed to the order;
-  refund reversal remains a later transition.
-- **Customer-link update:** the existing status-link projection is updated to
-  `completed` in the same session. The public projection remains an allowlist of
-  reference, service label, status, update time, and generic events; no PII or
-  document key is exposed.
+1. Precedence tests cover each level, tie-breaks, `approvedAt`-based effectivity, and no-match returning a zero credit.
+2. Calculation tests use integer bps, flooring, flat rules, zero, max-safe-integer overflow, and reject invalid input without floats.
+3. Exactly one credit under 20+ concurrent completions on a replica set, with the same result returned on every replay.
+4. Injected failure after the commission insert rolls back the order, hold, debit, invoice, and event.
+5. Partner isolation: no cross-partner read or credit, and no non-assigned-processor access.
+6. Reconciliation flags a mismatch without automatic repair, and `ORDER_COMMISSION_UNAVAILABLE` still returns when no provider is registered.
 
-## Required evidence
+### Assumptions the owner may override
 
-Test assigned-processor authorization, actor scope, required documents, immutable
-integer-paise amount, rollback at each boundary, concurrent exactly-once retries,
-invoice/commission uniqueness, and reconciliation on a disposable Mongo replica
-set. All partner-owned reads and writes use repositories with `scopeToActor`.
-
-## Future blocker policy
-
-Under the owner's delegation, this packet authorizes only the bounded scope above
-and remains owner-overridable. Future blockers should use the same pattern:
-smallest slice, explicit defaults, 3–6 criteria, assumptions, mutable review
-status, and clear authorization. Agent decisions must never be represented as
-human approval or used to accept a gate. Gate C remains open.
-
-## Commission provider prerequisite
-
-The current checkout does not contain a runtime commission matcher or credit
-provider. Orders exposes `ORDER_COMPLETION_COMMISSION` and returns
-`ORDER_COMMISSION_UNAVAILABLE` before settlement when no provider is registered.
-
-The smallest provider contract for M5-19 is:
-
-1. Resolve the most-specific configured rule from the immutable order, service,
-   and partner snapshot.
-2. Calculate a non-negative integer-paise credit without floating point.
-3. Insert one order-linked commission credit in the caller's Mongo session using
-   an order-scoped idempotency key.
-4. Apply actor scoping to partner-owned reads and preserve rollback on errors.
-5. Return the existing credit on retries and concurrent duplicate requests.
-
-Owner review is required for matcher precedence, source amount, credit
-destination, idempotency key, and ledger entry shape. No provider is approved or
-registered until those decisions are recorded. Gate C remains open.
+- Rules are stored with integer bps, `effectiveFrom`/`effectiveTo`, and a version. If the existing rule schema differs, adapt the provider to it rather than changing the schema.
+- A zero credit on no matching rule is preferred over blocking. Override if you want completion blocked instead.

@@ -229,7 +229,14 @@ export class OrdersRepository {
     if (!partnerId.equals(order.partnerId)) throw new ForbiddenException();
     const updated = await OrderModel.findOneAndUpdate(
       scopeToActor(actor, { _id: order._id, partnerId, status: 'draft' }, 'partnerId'),
-      { $set: { status: 'submitted', totalPaise: amountPaise, pricingRevision } },
+      {
+        $set: {
+          status: 'submitted',
+          totalPaise: amountPaise,
+          pricingRevision,
+          approvedAt: new Date(),
+        },
+      },
       { returnDocument: 'after', session, runValidators: true },
     ).lean<OrderRecord>();
     if (!updated) throw new ConflictException('Order is no longer an open draft.');

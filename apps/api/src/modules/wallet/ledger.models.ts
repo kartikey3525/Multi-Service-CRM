@@ -3,10 +3,14 @@ import mongoose, { Schema, Types } from 'mongoose';
 export interface LedgerEntryRecord {
   partnerId: Types.ObjectId;
   walletId: Types.ObjectId;
-  type: 'credit' | 'debit';
+  type: 'credit' | 'debit' | 'commission';
+  direction?: 'credit';
   amountPaise: number;
   balanceAfterPaise: number;
-  referenceType: 'topup' | 'order' | 'adjustment';
+  referenceType: 'topup' | 'order' | 'adjustment' | 'commission';
+  sourcePaise?: number;
+  ruleId?: Types.ObjectId;
+  ruleVersion?: number;
   referenceId: Types.ObjectId;
   idempotencyKey: string;
   description: string;
@@ -27,10 +31,18 @@ const ledgerEntrySchema = new Schema<LedgerEntryRecord>(
   {
     partnerId: { type: Schema.Types.ObjectId, required: true },
     walletId: { type: Schema.Types.ObjectId, required: true },
-    type: { type: String, enum: ['credit', 'debit'], required: true },
+    type: { type: String, enum: ['credit', 'debit', 'commission'], required: true },
+    direction: { type: String, enum: ['credit'] },
     amountPaise: { type: Number, required: true, validate: positivePaise },
     balanceAfterPaise: { type: Number, required: true, validate: nonNegativePaise },
-    referenceType: { type: String, enum: ['topup', 'order', 'adjustment'], required: true },
+    referenceType: {
+      type: String,
+      enum: ['topup', 'order', 'adjustment', 'commission'],
+      required: true,
+    },
+    sourcePaise: { type: Number, min: 0, validate: Number.isSafeInteger },
+    ruleId: Schema.Types.ObjectId,
+    ruleVersion: { type: Number, min: 0, validate: Number.isSafeInteger },
     referenceId: { type: Schema.Types.ObjectId, required: true },
     idempotencyKey: { type: String, required: true, trim: true },
     description: { type: String, required: true, trim: true, maxlength: 240 },

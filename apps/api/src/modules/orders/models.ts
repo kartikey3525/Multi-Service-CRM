@@ -15,6 +15,7 @@ export interface OrderRecord {
   };
   pricingRevision: number;
   totalPaise: number | null;
+  approvedAt?: Date;
   status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process' | 'query' | 'completed';
   assignedTo?: Types.ObjectId;
   slaStartedAt?: Date;
@@ -57,6 +58,7 @@ const orderSchema = new Schema<OrderRecord>(
       validate: (value: unknown) =>
         value === null || (typeof value === 'number' && Number.isSafeInteger(value) && value > 0),
     },
+    approvedAt: Date,
     status: {
       type: String,
       required: true,

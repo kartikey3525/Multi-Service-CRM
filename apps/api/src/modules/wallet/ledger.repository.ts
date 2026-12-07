@@ -13,6 +13,30 @@ function requireFinanceAdmin(actor: Actor) {
 /** Ledger queries and appends are isolated behind this repository; records are append-only. */
 @Injectable()
 export class LedgerRepository {
+  async appendCommissionCredit(
+    actor: Actor,
+    input: Omit<LedgerEntryRecord, 'createdAt'>,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.ordersProcess))
+      throw new ForbiddenException(
+        'Order processing permission is required for commission credit.',
+      );
+    const existing = await LedgerEntryModel.findOne(
+      scopeToActor(
+        actor,
+        { idempotencyKey: input.idempotencyKey, partnerId: input.partnerId },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean();
+    if (existing) return existing;
+    const [entry] = await LedgerEntryModel.create([{ ...input, createdAt: new Date() }], {
+      session,
+    });
+    return entry?.toObject();
+  }
   async appendOrderDebit(
     actor: Actor,
     input: Omit<LedgerEntryRecord, 'createdAt'>,

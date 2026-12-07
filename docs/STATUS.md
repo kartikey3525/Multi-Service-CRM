@@ -12,7 +12,7 @@ The project is a working foundation plus a substantial frontend demonstration. I
 
 ### M5-19 completion status
 
-M5-19 is partially implemented. The assigned processor receives HTTP 503 before settlement when the completion commission provider is unavailable. This checkout has no production provider. Successful settlement, exactly-once credit and full completion acceptance remain pending. Gate C is open.
+M5-19 now has a runtime commission matcher/credit provider registered through `ORDER_COMPLETION_COMMISSION`. It evaluates the owner-delegated precedence at persisted `approvedAt`, uses integer basis points over the persisted GST-exclusive paise amount, and records an immutable unique order commission entry in the completion session. Isolated real-Mongo completion/concurrency/reconciliation acceptance remains pending; Gate C is open.
 
 2026-12-05 verification: the concurrent completion regression failed before the guard (500 instead of 503). After the change, `make api-test` passed 25/25 on test databases in the writable local rs0 replica set. API lint and typecheck passed. The test verifies the order, active hold and wallet remain unchanged and no completion invoice, debit, audit or event is written.
 

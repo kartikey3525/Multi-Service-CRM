@@ -24,6 +24,14 @@ export class PartnersRepository {
     return PartnerModel.findOne(scopeToActor(actor, filter, '_id'));
   }
 
+  async findTierForOrder(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    this.requireAdminBypass(actor, Permission.ordersProcess);
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('tier')
+      .session(session)
+      .lean<{ tier?: string }>();
+  }
+
   listOrderQueueSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
     this.requireAdminBypass(actor, Permission.ordersRead);
     return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))

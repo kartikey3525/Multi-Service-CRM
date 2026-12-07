@@ -70,6 +70,33 @@ export class WalletRepository {
     if (!wallet) throw new ConflictException('Wallet hold is unavailable for settlement.');
     return wallet;
   }
+
+  async creditCommission(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    walletId: Types.ObjectId,
+    amountPaise: number,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.ordersProcess);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Order processing access is required.');
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0) return null;
+    return WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: walletId,
+          partnerId,
+          status: 'active',
+          balancePaise: { $lte: maxSafePaise - amountPaise },
+        },
+        'partnerId',
+      ),
+      { $inc: { balancePaise: amountPaise } },
+      { returnDocument: 'after', runValidators: true, session },
+    ).lean();
+  }
   async reserveForOrder(
     actor: Actor,
     partnerId: Types.ObjectId,

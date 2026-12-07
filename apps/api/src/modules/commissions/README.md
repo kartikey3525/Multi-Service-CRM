@@ -12,7 +12,7 @@ Defined by the module service and controller APIs documented in `docs/API.md`.
 
 Commission derives from configured rules; refunds reverse earned amounts; payouts cannot exceed funds.
 
-M5-19 has a transaction-scoped integration point in Orders. No runtime matcher or credit provider is registered. A reviewed provider must resolve configured rules against the immutable snapshot and post the order-linked credit once in the caller’s Mongo session.
+M5-19 registers `CommissionEngineService` through `ORDER_COMPLETION_COMMISSION`. It resolves active rules at the order's persisted `approvedAt` using service+partner, service+tier, service, partner, then global precedence; ties use newest `effectiveFrom` and lowest id. Rates are integer basis points with floor arithmetic over the persisted GST-exclusive paise snapshot. A unique immutable order/type entry and `order-commission:<orderId>` key make credits replay-safe inside the caller's Mongo transaction. Migration `202612050029-commission-completion.js` adds the rule and immutable-entry indexes. No matching rule yields zero commission and does not block completion.
 
 ## Tests that protect this module
 

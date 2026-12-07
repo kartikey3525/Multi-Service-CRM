@@ -180,4 +180,4 @@ included.
 
 ## M5-19 processor completion
 
-`POST /v1/admin/orders/:orderId/complete` requires the assigned processor and a private completed output document. New completions return HTTP 503 (`ORDER_COMMISSION_UNAVAILABLE`) before financial writes while the commission provider is absent. Existing completed orders retain the scoped replay path. See QUESTIONS items 61–62 for pending acceptance.
+`POST /v1/admin/orders/:orderId/complete` requires the assigned processor and a private completed output document. The runtime commission provider is injected through `ORDER_COMPLETION_COMMISSION`; it settles the persisted hold, credits a configured commission once, and remains within the caller's Mongo transaction. A missing provider still returns HTTP 503 before financial writes in isolated test modules. Existing completed orders retain the scoped replay path. Full real-Mongo completion acceptance remains tracked in QUESTIONS item 61.

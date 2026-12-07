@@ -35,17 +35,8 @@ import { PartnersRepository } from '../partners/partners.repository';
 import { AuditService } from '../identity/audit.service';
 import { OrdersRepository } from './orders.repository';
 import type { OrderRecord } from './models';
-
-// A reviewed provider must participate in the caller's transaction.
-export const ORDER_COMPLETION_COMMISSION = Symbol('ORDER_COMPLETION_COMMISSION');
-export interface CompletionCommission {
-  creditForCompletion(
-    actor: Actor,
-    order: Readonly<OrderRecord>,
-    amountPaise: number,
-    session: mongoose.ClientSession,
-  ): Promise<void>;
-}
+import { ORDER_COMPLETION_COMMISSION, type CompletionCommission } from './completion-commission';
+export { ORDER_COMPLETION_COMMISSION } from './completion-commission';
 
 @Injectable()
 export class OrdersService {
@@ -448,7 +439,13 @@ export class OrdersService {
           const hold = await this.orders.findActiveHold(actor, order, session);
           if (!hold) throw new ConflictException('Active order hold not found.');
           const amountPaise = hold.amountPaise;
-          await this.commission.creditForCompletion(actor, order, amountPaise, session);
+          await this.commission.creditForCompletion(
+            actor,
+            order,
+            amountPaise,
+            session,
+            hold.walletId,
+          );
           const wallet = await this.wallets.settleOrderHold(
             actor,
             hold.partnerId,
