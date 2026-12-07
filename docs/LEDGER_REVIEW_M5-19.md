@@ -82,3 +82,23 @@ and remains owner-overridable. Future blockers should use the same pattern:
 smallest slice, explicit defaults, 3–6 criteria, assumptions, mutable review
 status, and clear authorization. Agent decisions must never be represented as
 human approval or used to accept a gate. Gate C remains open.
+
+## Commission provider prerequisite
+
+The current checkout does not contain a runtime commission matcher or credit
+provider. Orders exposes `ORDER_COMPLETION_COMMISSION` and returns
+`ORDER_COMMISSION_UNAVAILABLE` before settlement when no provider is registered.
+
+The smallest provider contract for M5-19 is:
+
+1. Resolve the most-specific configured rule from the immutable order, service,
+   and partner snapshot.
+2. Calculate a non-negative integer-paise credit without floating point.
+3. Insert one order-linked commission credit in the caller's Mongo session using
+   an order-scoped idempotency key.
+4. Apply actor scoping to partner-owned reads and preserve rollback on errors.
+5. Return the existing credit on retries and concurrent duplicate requests.
+
+Owner review is required for matcher precedence, source amount, credit
+destination, idempotency key, and ledger entry shape. No provider is approved or
+registered until those decisions are recorded. Gate C remains open.
