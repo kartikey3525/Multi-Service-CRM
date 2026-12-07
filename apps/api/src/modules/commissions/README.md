@@ -16,4 +16,4 @@ M5-19 registers `CommissionEngineService` through `ORDER_COMPLETION_COMMISSION`.
 
 ## Tests that protect this module
 
-Rule precedence, exactly-once credits/reversals, and payout limits.
+Rule precedence and integer calculation are covered by unit tests; the focused Mongo workflow verifies one persisted commission credit, one ledger entry, and replay behavior. Full completion concurrency, rollback, reconciliation, reversals, and payout limits remain follow-up acceptance work.
