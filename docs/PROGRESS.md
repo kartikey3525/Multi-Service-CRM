@@ -65,7 +65,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 ### B6 remaining work checklist
 
 - [x] M5-18 — authorized partner resumes a queried order to `in_process`, preserving SLA fields and appending one immutable `order_resumed` event transactionally; criteria are recorded in `QUESTIONS.md` item 60.
-- [ ] M5-19 — commission completion provider and rule matcher implemented under the delegated contract. Focused real-Mongo HTTP completion covers authorization/isolation, private output documents, hold settlement, invoice/commission exactly-once retries, immutable event/audit, and rollback. Reconciliation mismatch evidence remains pending. See QUESTIONS items 61–62. Gate C remains open.
+- [x] M5-19 — commission completion provider and rule matcher implemented under the delegated contract. Focused real-Mongo HTTP completion covers authorization/isolation, private output documents, persisted hold settlement with no active hold after success, invoice/commission exactly-once retries, immutable event/audit, and rollback. Focused real-Mongo reconciliation covers synthetic balance, active-hold, duplicate-reference, and missing-business-record mismatches, repeat-run deduplication, and no automatic wallet/hold/ledger repair. See QUESTIONS items 61–62. Gate C remains open.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.
