@@ -608,6 +608,7 @@ behavior are unchanged. Gate C remains open.
 - A second isolated-container attempt mounted the repository read-only. The image had no `pnpm`; using the image's Linux runtime with host dependencies failed because the mounted dependencies contain the macOS esbuild binary. The M5-19/M5-20 real-Mongo acceptance workflows therefore remain unverified.
 - A disposable Linux runner with a temporary `tsx` install reached the tests, but both workflows stopped before Mongo setup because the read-only workspace resolves macOS-native `@node-rs/argon2` without its Linux/WASI binding. The focused real-Mongo acceptance remains unverified; the temporary runner and dependency install were discarded with the container.
 - A fully disposable Linux workspace copy with `pnpm install --frozen-lockfile` was attempted. Dependency installation stalled before test output and the temporary runner was stopped; no repository, application container, database, or named volume was changed.
+- A rerun removed the copied macOS `node_modules` and linked the API image's Linux-native dependencies. The tests then stopped before Mongo setup because the production image omits the integration harness dependency `reflect-metadata`; the full workspace install remains stalled. Acceptance is still unverified.
 
 ## M5-19 completion transition review
 
