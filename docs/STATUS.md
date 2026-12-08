@@ -605,6 +605,7 @@ behavior are unchanged. Gate C remains open.
 - Follow-up acceptance check on `main` at `b78fe16`: read-only Docker inspection found the active `franchise-crm` application, Mongo, Redis, storage, web, worker, proxy, and Mailpit containers healthy; Mongo Express was running without a health check. Mongo `hello` reported replica set `rs0` with writable primary `db:27017`.
 - The focused real-Mongo rejection workflow was not run because `MONGODB_TEST_URI` was unset in the local process. No application migration, server, browser, Playwright, responsive, or accessibility check was run in this follow-up. No containers or named volumes were changed, and no secrets were read.
 - A follow-up attempt used an isolated disposable `rs0` container. Running the tests inside the production API image failed because it contains compiled output but no test sources. Running the workspace tests against the disposable container's private address was blocked by host-to-container `EPERM`; no credentials were inspected. The production Mongo database was not used for tests because unauthenticated collection creation is rejected.
+- A second isolated-container attempt mounted the repository read-only. The image had no `pnpm`; using the image's Linux runtime with host dependencies failed because the mounted dependencies contain the macOS esbuild binary. The M5-19/M5-20 real-Mongo acceptance workflows therefore remain unverified.
 
 ## M5-19 completion transition review
 
