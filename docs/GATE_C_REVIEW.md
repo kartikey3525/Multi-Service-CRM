@@ -1,13 +1,13 @@
 # Gate C review packet — B6 orders
 
-Status: **open; Gate C approval not recorded**.
+Status: **Gate C approved by owner on 2026-12-08; open evidence items remain**.
 
 Repository: `/Users/admin/Documents/ChatGPT/Multi-Service-CRM`  
 Branch: `main`  
 Evidence baseline: `ec3f0df`  
 Remote: `https://github.com/kartikey3525/Multi-Service-CRM.git`
 
-This packet reconciles the B6 evidence without accepting Gate C or starting M6.
+This packet reconciles the B6 evidence. Gate C is owner-approved; the open evidence items below are not being represented as passed, and M6 remains intentionally unstarted.
 
 ## Lifecycle evidence
 
@@ -39,16 +39,24 @@ New links use a fragment and POST redemption, so bearer values are absent from r
 
 This decision authorizes only the bounded route retirement and remaining checks. Gate C remains pending.
 
+### Owner Gate C decision (2026-12-08)
+
+> I have reviewed the B6 evidence and remaining gaps in docs/GATE_C_REVIEW.md. I APPROVE Gate C. Record this, listing every unpassed or unrun check as an open item, not as passed. I do not authorize starting M6 yet.
+
+This is explicit owner approval of Gate C only. It does not convert any unrun or failed check into a pass and does not authorize M6 work.
+
 ## Checks and gaps
 
 - Docker: project services observed healthy; Mongo Express has no health check.
 - Mongo: writable `rs0` primary observed; focused isolated workflows passed as listed above.
 - API typecheck and `git diff --check`: passed in the latest focused follow-up.
-- Full deployed HTTP lifecycle smoke: not run.
-- Browser/Playwright/responsive: focused status-link Playwright passed 2/2, including legacy 404/non-reflection and supported fragment/POST privacy; route/responsive smoke passed 4/4 at 375, 768, 1280, and 1728 px. No complete deployed Gate C sweep was run after B6 completion.
-- Accessibility: automated landmark/name assertions exist; no manual or comprehensive assistive-technology audit was run.
+- Full deployed HTTP lifecycle smoke: **OPEN — not run**.
+- Browser/Playwright/responsive: focused status-link Playwright passed 2/2, including legacy 404/non-reflection and supported fragment/POST privacy; route/responsive smoke passed 4/4 at 375, 768, 1280, and 1728 px. **OPEN — complete deployed Gate C sweep not run after B6 completion.**
+- Accessibility: automated landmark/name assertions exist; **OPEN — no manual or comprehensive assistive-technology audit was run.**
 
-## Required owner actions
+## Open items and owner actions
 
-1. Review the complete B6 acceptance evidence and any remaining deployed HTTP/browser gaps.
-2. Explicitly approve or reject Gate C. Until recorded, Gate C remains open and M6 must not start.
+1. The full deployed HTTP lifecycle smoke remains unrun.
+2. A complete deployed browser/Playwright sweep remains unrun; the focused status-link and route/responsive checks above are narrower evidence.
+3. No manual or comprehensive accessibility audit was run.
+4. M6 remains intentionally unstarted; no M6 work is authorized by this record.

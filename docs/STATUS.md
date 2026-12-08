@@ -572,6 +572,11 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - `pnpm --filter @franchise-crm/web typecheck`, web tests (41/41), and web lint passed. Focused Playwright status-link checks passed 2/2, including the retired-path 404/non-reflection assertion and the supported fragment/POST flow. The route/responsive smoke suite passed 4/4 at 375, 768, 1280, and 1728 px with landmark, named-control, and overflow assertions.
 - Gate C remains open. Full deployed lifecycle/browser evidence, responsive coverage, and a comprehensive accessibility audit remain outstanding, as does explicit owner Gate C approval.
 
+### Gate C owner approval (2026-12-08)
+
+- The owner reviewed `docs/GATE_C_REVIEW.md` and explicitly approved Gate C. This approval is recorded in that packet; M6 remains intentionally unstarted.
+- Open items are not passed by this approval: the full deployed HTTP lifecycle smoke was not run; a complete deployed browser/Playwright sweep after B6 was not run; and no manual or comprehensive accessibility audit was run. Focused status-link Playwright (2/2) and route/responsive smoke (4/4 at 375/768/1280/1728 px) remain narrower evidence only.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.
