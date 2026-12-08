@@ -323,6 +323,8 @@ test(
 
       const { WalletRepository } = await import('../src/modules/wallet/wallet.repository');
       const { LedgerRepository } = await import('../src/modules/wallet/ledger.repository');
+      const { WalletReconciliationRepository } =
+        await import('../src/modules/wallet/wallet-reconciliation.repository');
       const { CommissionEngineRepository } =
         await import('../src/modules/commissions/commission-engine.repository');
       const { CommissionEngineService } =
@@ -358,6 +360,7 @@ test(
           OrdersService,
           WalletRepository,
           LedgerRepository,
+          WalletReconciliationRepository,
           (await import('../src/modules/billing/invoice.repository')).InvoiceRepository,
           AuditService,
           PermissionGuard,
