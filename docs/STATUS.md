@@ -607,6 +607,7 @@ behavior are unchanged. Gate C remains open.
 - A follow-up attempt used an isolated disposable `rs0` container. Running the tests inside the production API image failed because it contains compiled output but no test sources. Running the workspace tests against the disposable container's private address was blocked by host-to-container `EPERM`; no credentials were inspected. The production Mongo database was not used for tests because unauthenticated collection creation is rejected.
 - A second isolated-container attempt mounted the repository read-only. The image had no `pnpm`; using the image's Linux runtime with host dependencies failed because the mounted dependencies contain the macOS esbuild binary. The M5-19/M5-20 real-Mongo acceptance workflows therefore remain unverified.
 - A disposable Linux runner with a temporary `tsx` install reached the tests, but both workflows stopped before Mongo setup because the read-only workspace resolves macOS-native `@node-rs/argon2` without its Linux/WASI binding. The focused real-Mongo acceptance remains unverified; the temporary runner and dependency install were discarded with the container.
+- A fully disposable Linux workspace copy with `pnpm install --frozen-lockfile` was attempted. Dependency installation stalled before test output and the temporary runner was stopped; no repository, application container, database, or named volume was changed.
 
 ## M5-19 completion transition review
 
