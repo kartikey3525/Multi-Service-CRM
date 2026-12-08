@@ -611,6 +611,7 @@ behavior are unchanged. Gate C remains open.
 - A rerun removed the copied macOS `node_modules` and linked the API image's Linux-native dependencies. The tests then stopped before Mongo setup because the production image omits the integration harness dependency `reflect-metadata`; the full workspace install remains stalled. Acceptance is still unverified.
 - Adding temporary `tsx` and `reflect-metadata` to the disposable runner exposed the next image boundary: `@nestjs/common` and related workspace test dependencies are also absent from the production image. The focused workflows still cannot reach Mongo setup; no persistent state was changed.
 - The repository's local pnpm cache was mounted read-only for an offline Linux-native install. Resolution passed, but installation stopped before tests because the cache lacks the `@angular-devkit/core@19.2.27` tarball. Acceptance remains unverified and no persistent state was changed.
+- A disposable no-auth Mongo replica set was created without a volume, and a Linux-native API/shared install completed for the focused run. `wallet-reconciliation.integration.test.ts` passed 1/1 against the isolated replica. `catalogue.integration.test.ts` failed before a surfaced assertion result, and the repository has no dedicated M5-20 rejection/hold-release integration workflow; M5-19/M5-20 completion and rejection acceptance therefore remain only partially verified.
 
 ## M5-19 completion transition review
 
