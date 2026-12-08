@@ -609,6 +609,7 @@ behavior are unchanged. Gate C remains open.
 - A disposable Linux runner with a temporary `tsx` install reached the tests, but both workflows stopped before Mongo setup because the read-only workspace resolves macOS-native `@node-rs/argon2` without its Linux/WASI binding. The focused real-Mongo acceptance remains unverified; the temporary runner and dependency install were discarded with the container.
 - A fully disposable Linux workspace copy with `pnpm install --frozen-lockfile` was attempted. Dependency installation stalled before test output and the temporary runner was stopped; no repository, application container, database, or named volume was changed.
 - A rerun removed the copied macOS `node_modules` and linked the API image's Linux-native dependencies. The tests then stopped before Mongo setup because the production image omits the integration harness dependency `reflect-metadata`; the full workspace install remains stalled. Acceptance is still unverified.
+- Adding temporary `tsx` and `reflect-metadata` to the disposable runner exposed the next image boundary: `@nestjs/common` and related workspace test dependencies are also absent from the production image. The focused workflows still cannot reach Mongo setup; no persistent state was changed.
 
 ## M5-19 completion transition review
 

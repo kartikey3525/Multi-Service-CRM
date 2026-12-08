@@ -73,6 +73,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - A disposable Linux runner with temporary `tsx` reached the test files, but `@node-rs/argon2` failed to load its Linux/WASI native binding from the read-only macOS workspace. Acceptance remains pending a Linux-native dependency installation inside the runner.
 - A Linux-native dependency installation in a disposable workspace copy stalled before tests could start and was stopped. Acceptance remains unverified pending a runner with reliable package-registry access.
 - The image-only dependency rerun reached the test files but failed before Mongo setup because `reflect-metadata` is absent from the production image; a complete workspace dependency install is still unavailable. Acceptance remains unverified.
+- Supplying temporary `tsx` and `reflect-metadata` still left `@nestjs/common` and other workspace dependencies unavailable in the production image. The real-Mongo acceptance remains unverified pending a complete Linux-native workspace environment.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.
