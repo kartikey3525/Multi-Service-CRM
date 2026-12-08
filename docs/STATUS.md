@@ -559,6 +559,7 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 
 ### Gate C evidence reconciliation (2026-12-08)
 
+- The detailed review packet is [`docs/GATE_C_REVIEW.md`](GATE_C_REVIEW.md); it is evidence only and does not constitute owner Gate C approval.
 - M5-14 through M5-20 are now implemented in roadmap order. The latest isolated Linux-native run passed `catalogue.integration.test.ts` 16/16 and `wallet-reconciliation.integration.test.ts` 1/1 against a disposable no-volume Mongo replica set. The catalogue harness failure was a missing `WalletReconciliationRepository` provider for `OrdersService`, not a runtime business failure; the harness-only fix is committed in `0ffde9b`.
 - The passing workflows cover draft submission/hold, assignment and SLA transitions, query/resume, completion settlement/invoice/commission, rejection/hold release, private output documents, partner isolation, idempotent concurrency, rollback, immutable events/ledger writes, and reconciliation mismatch flags. Earlier failed-run bullets below are historical attempts and are superseded by this evidence; they remain for auditability.
 - Gate C is still open because the full deployed acceptance set has not been run and owner Gate C approval is not recorded. Remaining evidence gaps are the complete Compose HTTP lifecycle, legacy status-link privacy/deployed logging verification, full browser/Playwright/responsive/accessibility coverage, and an explicit owner Gate C decision. No M6 work is authorized by this reconciliation.
