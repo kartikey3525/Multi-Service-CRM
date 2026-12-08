@@ -604,6 +604,7 @@ behavior are unchanged. Gate C remains open.
 - No production pricing, payment, tax, commission, payout, refund, or customer-conversion behavior was added. MongoDB remains primary and Redis remains limited to sessions/queues.
 - Follow-up acceptance check on `main` at `b78fe16`: read-only Docker inspection found the active `franchise-crm` application, Mongo, Redis, storage, web, worker, proxy, and Mailpit containers healthy; Mongo Express was running without a health check. Mongo `hello` reported replica set `rs0` with writable primary `db:27017`.
 - The focused real-Mongo rejection workflow was not run because `MONGODB_TEST_URI` was unset in the local process. No application migration, server, browser, Playwright, responsive, or accessibility check was run in this follow-up. No containers or named volumes were changed, and no secrets were read.
+- A follow-up attempt used an isolated disposable `rs0` container. Running the tests inside the production API image failed because it contains compiled output but no test sources. Running the workspace tests against the disposable container's private address was blocked by host-to-container `EPERM`; no credentials were inspected. The production Mongo database was not used for tests because unauthenticated collection creation is rejected.
 
 ## M5-19 completion transition review
 
