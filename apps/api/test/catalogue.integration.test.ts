@@ -46,6 +46,8 @@ const completionValidatorMigration =
   require('../migrations/202612050031-order-completion-validator.js') as typeof holdMigration;
 const holdSettlementValidatorMigration =
   require('../migrations/202612050032-order-hold-settlement-validator.js') as typeof holdMigration;
+const rejectionMigration =
+  require('../migrations/202612080033-order-rejection.js') as typeof holdMigration;
 
 test(
   'catalogue and service forms are audited, versioned, public-safe, and permission guarded in MongoDB',
@@ -110,6 +112,7 @@ test(
       await commissionValidatorMigration.up(db);
       await completionValidatorMigration.up(db);
       await holdSettlementValidatorMigration.up(db);
+      await rejectionMigration.up(db);
       await Promise.all([
         AuditModel.init(),
         RoleModel.init(),
@@ -1941,24 +1944,20 @@ test(
           createdAt: new Date(),
           updatedAt: new Date(),
         });
-        await db
-          .collection('order_holds')
-          .insertOne({
-            orderId: secondOrderId,
-            walletId: wallet._id,
-            partnerId: order.partnerId,
-            amountPaise: 125000,
-            pricingRevision: 1,
-            status: 'active',
-          });
-        await db
-          .collection('order_documents')
-          .insertOne({
-            orderId: secondOrderId,
-            partnerId: order.partnerId,
-            visibility: 'private',
-            status: 'completed',
-          });
+        await db.collection('order_holds').insertOne({
+          orderId: secondOrderId,
+          walletId: wallet._id,
+          partnerId: order.partnerId,
+          amountPaise: 125000,
+          pricingRevision: 1,
+          status: 'active',
+        });
+        await db.collection('order_documents').insertOne({
+          orderId: secondOrderId,
+          partnerId: order.partnerId,
+          visibility: 'private',
+          status: 'completed',
+        });
         await db
           .collection('wallets')
           .updateOne({ _id: wallet._id }, { $set: { balancePaise: 131250, heldPaise: 125000 } });

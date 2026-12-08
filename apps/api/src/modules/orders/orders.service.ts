@@ -1,6 +1,7 @@
 import { WalletRepository } from '../wallet/wallet.repository';
 import { LedgerRepository } from '../wallet/ledger.repository';
 import { InvoiceRepository } from '../billing/invoice.repository';
+import { WalletReconciliationRepository } from '../wallet/wallet-reconciliation.repository';
 import { AuditModel } from '../identity/models';
 import {
   BadRequestException,
@@ -38,6 +39,17 @@ import type { OrderRecord } from './models';
 import { ORDER_COMPLETION_COMMISSION, type CompletionCommission } from './completion-commission';
 export { ORDER_COMPLETION_COMMISSION } from './completion-commission';
 
+export function normalizeRejectionReason(value: unknown) {
+  const raw = typeof value === 'string' ? value : '';
+  return Array.from(raw)
+    .filter((char) => {
+      const code = char.charCodeAt(0);
+      return code >= 0x20 && code !== 0x7f;
+    })
+    .join('')
+    .trim();
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -47,6 +59,8 @@ export class OrdersService {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(WalletRepository) private readonly wallets: WalletRepository,
     @Inject(LedgerRepository) private readonly ledger: LedgerRepository,
+    @Inject(WalletReconciliationRepository)
+    private readonly reconciliation: WalletReconciliationRepository,
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
     @Optional()
     @Inject(ORDER_COMPLETION_COMMISSION)
@@ -202,7 +216,7 @@ export class OrdersService {
       },
       events: events.map((event) => ({
         event: event.event,
-        ...(event.reason ? { reason: event.reason } : {}),
+        ...(event.reason && event.event !== 'order_rejected' ? { reason: event.reason } : {}),
         createdAt: new Date(event.createdAt).toISOString(),
       })),
     });
@@ -240,7 +254,7 @@ export class OrdersService {
       },
       events: events.map((event) => ({
         event: event.event,
-        ...(event.reason ? { reason: event.reason } : {}),
+        ...(event.reason && event.event !== 'order_rejected' ? { reason: event.reason } : {}),
         createdAt: new Date(event.createdAt).toISOString(),
       })),
     });
@@ -509,6 +523,109 @@ export class OrdersService {
     }
   }
 
+  async rejectOrder(actor: Actor, orderId: string, body: unknown) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const reason = normalizeRejectionReason(
+      body && typeof body === 'object' ? (body as { reason?: unknown }).reason : undefined,
+    );
+    if (reason.length < 1 || reason.length > 500)
+      throw new BadRequestException({
+        code: 'ORDER_REJECTION_REASON_REQUIRED',
+        message: 'A rejection reason is required.',
+      });
+    const session = await mongoose.startSession();
+    let mismatchMeta:
+      | {
+          partnerId: mongoose.Types.ObjectId;
+          walletId: mongoose.Types.ObjectId;
+          orderId: mongoose.Types.ObjectId;
+        }
+      | undefined;
+    try {
+      try {
+        return await session.withTransaction(
+          async () => {
+            const id = new mongoose.Types.ObjectId(orderId);
+            const order = await this.orders.findCompletionOrder(actor, id, session);
+            if (!order) throw new NotFoundException('Order not found.');
+            mismatchMeta = {
+              partnerId: order.partnerId,
+              walletId: new mongoose.Types.ObjectId(),
+              orderId: order._id,
+            };
+            if (order.status === 'rejected') return { id: String(order._id), status: order.status };
+            if (!order.assignedTo || String(order.assignedTo) !== actor.userId)
+              throw new NotFoundException('Order not found.');
+            const hold = await this.orders.findActiveHold(actor, order, session);
+            if (!hold)
+              throw new ConflictException({
+                code: 'ORDER_HOLD_MISMATCH',
+                message: 'Active order hold not found.',
+              });
+            mismatchMeta.walletId = hold.walletId;
+            const released = await this.orders.releaseHold(actor, order, hold as never, session);
+            if (!released)
+              throw new ConflictException({
+                code: 'ORDER_HOLD_MISMATCH',
+                message: 'Active order hold does not match order.',
+              });
+            const wallet = await this.wallets.releaseOrderHold(
+              actor,
+              hold.partnerId,
+              hold.walletId,
+              hold.amountPaise,
+              session,
+            );
+            await this.ledger.appendOrderHoldRelease(
+              actor,
+              {
+                partnerId: hold.partnerId,
+                walletId: hold.walletId,
+                type: 'order_hold_release',
+                amountPaise: hold.amountPaise,
+                balanceAfterPaise: wallet.balancePaise,
+                referenceType: 'order',
+                referenceId: order._id,
+                idempotencyKey: `order-rejection:${order._id.toHexString()}`,
+                description: `Order ${order._id.toHexString()} hold released`,
+                createdBy: new mongoose.Types.ObjectId(actor.userId),
+              },
+              session,
+            );
+            const rejected = await this.orders.rejectOrder(actor, order, reason, session);
+            if (!rejected)
+              throw new ConflictException('Order is no longer eligible for rejection.');
+            await AuditModel.create(
+              [
+                {
+                  actorUserId: new mongoose.Types.ObjectId(actor.userId),
+                  action: 'order.rejected',
+                  entity: 'orders',
+                  entityId: String(order._id),
+                  after: { status: 'rejected', amountPaise: hold.amountPaise },
+                  createdAt: new Date(),
+                },
+              ],
+              { session },
+            );
+            return { id: String(rejected._id), status: rejected.status };
+          },
+          { readConcern: { level: 'snapshot' }, writeConcern: { w: 'majority' } },
+        );
+      } catch (error) {
+        if (
+          error instanceof ConflictException &&
+          JSON.stringify(error.getResponse()).includes('ORDER_HOLD_MISMATCH')
+        ) {
+          if (mismatchMeta) await this.reconciliation.flagOrderHoldMismatch(actor, mismatchMeta);
+        }
+        throw error;
+      }
+    } finally {
+      await session.endSession();
+    }
+  }
+
   async assignOrder(actor: Actor, orderId: string, body: unknown) {
     const parsed = OrderAssignmentInputSchema.safeParse(body);
     if (!parsed.success) throw new BadRequestException('Order assignment details are invalid.');
@@ -672,7 +789,9 @@ export class OrdersService {
                       ? 'query'
                       : event.event === 'order_resumed'
                         ? 'in_process'
-                        : 'draft',
+                        : event.event === 'order_rejected'
+                          ? 'rejected'
+                          : 'draft',
           date: new Date(event.createdAt).toISOString(),
           note:
             event.event === 'draft_cancelled'
@@ -687,7 +806,9 @@ export class OrdersService {
                       ? (event.reason ?? 'More information requested')
                       : event.event === 'order_resumed'
                         ? (event.reason ?? 'Partner replied')
-                        : 'Request saved',
+                        : event.event === 'order_rejected'
+                          ? 'Request rejected'
+                          : 'Request saved',
         })),
     });
   }

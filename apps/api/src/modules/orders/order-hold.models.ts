@@ -7,7 +7,7 @@ export interface OrderHoldRecord {
   partnerId: Types.ObjectId;
   amountPaise: number;
   pricingRevision: number;
-  status: 'active' | 'settled';
+  status: 'active' | 'settled' | 'released';
   settledAt?: Date;
 }
 
@@ -20,7 +20,7 @@ const schema = new Schema(
     partnerId: { type: Schema.Types.ObjectId, required: true },
     amountPaise: positivePaise,
     pricingRevision: positivePaise,
-    status: { type: String, enum: ['active', 'settled'], required: true },
+    status: { type: String, enum: ['active', 'settled', 'released'], required: true },
     settledAt: Date,
   },
   { timestamps: true, collection: 'order_holds', strict: 'throw' },

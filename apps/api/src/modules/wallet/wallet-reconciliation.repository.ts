@@ -18,6 +18,35 @@ function requireFinanceRead(actor: Actor) {
 
 @Injectable()
 export class WalletReconciliationRepository {
+  async flagOrderHoldMismatch(
+    actor: Actor,
+    input: { partnerId: Types.ObjectId; walletId: Types.ObjectId; orderId: Types.ObjectId },
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.ordersProcess))
+      throw new ForbiddenException('Order processing permission is required for reconciliation.');
+    const now = new Date();
+    const fingerprint = `order-hold-mismatch:${input.orderId.toHexString()}`;
+    await WalletReconciliationAlertModel.updateOne(
+      scopeToActor(actor, { fingerprint, partnerId: input.partnerId }, 'partnerId'),
+      {
+        $set: {
+          lastRunId: fingerprint,
+          lastSeenAt: now,
+          kind: 'orphan_hold',
+          details: { orderId: input.orderId.toHexString(), reason: 'ORDER_HOLD_MISMATCH' },
+        },
+        $setOnInsert: {
+          fingerprint,
+          partnerId: input.partnerId,
+          walletId: input.walletId,
+          firstRunId: fingerprint,
+          firstSeenAt: now,
+        },
+      },
+      { upsert: true },
+    );
+  }
+
   async listWallets(actor: Actor, afterWalletId?: Types.ObjectId) {
     requireFinanceRead(actor);
     const filter = afterWalletId ? { _id: { $gt: afterWalletId } } : {};

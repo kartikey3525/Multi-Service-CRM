@@ -150,6 +150,76 @@ export class OrdersRepository {
       { returnDocument: 'after', session },
     ).lean();
   }
+
+  async releaseHold(
+    actor: Actor,
+    order: OrderRecord,
+    hold: {
+      _id: Types.ObjectId;
+      walletId: Types.ObjectId;
+      partnerId: Types.ObjectId;
+      amountPaise: number;
+    },
+    session: ClientSession,
+  ) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    return OrderHoldModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: hold._id,
+          orderId: order._id,
+          partnerId: order.partnerId,
+          walletId: hold.walletId,
+          amountPaise: hold.amountPaise,
+          status: 'active',
+        },
+        'partnerId',
+      ),
+      { $set: { status: 'released', settledAt: new Date() } },
+      { returnDocument: 'after', session },
+    ).lean();
+  }
+
+  async rejectOrder(actor: Actor, order: OrderRecord, reason: string, session: ClientSession) {
+    this.requireAdminPermission(actor, Permission.ordersProcess);
+    const processorId = new Types.ObjectId(actor.userId);
+    if (order.status === 'rejected') return order;
+    if (!['submitted', 'assigned', 'in_process'].includes(order.status))
+      throw new ConflictException(
+        'Only submitted, assigned, or in-process orders can be rejected.',
+      );
+    if (!order.assignedTo || !order.assignedTo.equals(processorId)) return null;
+    const updated = await OrderModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: order._id,
+          partnerId: order.partnerId,
+          assignedTo: processorId,
+          status: { $in: ['submitted', 'assigned', 'in_process'] },
+        },
+        'partnerId',
+      ),
+      { $set: { status: 'rejected', rejectionReason: reason, rejectedAt: new Date() } },
+      { returnDocument: 'after', session, runValidators: true },
+    ).lean<OrderRecord>();
+    if (!updated) return null;
+    await OrderEventModel.create(
+      [
+        {
+          orderId: order._id,
+          partnerId: order.partnerId,
+          event: 'order_rejected',
+          actorUserId: processorId,
+          reason,
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return updated;
+  }
   async findIdempotent(actor: Actor, key: string) {
     this.requirePermission(actor, Permission.ordersCreate);
     return OrderModel.findOne(

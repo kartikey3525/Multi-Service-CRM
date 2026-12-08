@@ -56,6 +56,30 @@ export class LedgerRepository {
     if (!entry) throw new Error('Order debit ledger entry was not persisted.');
     return entry.toObject();
   }
+
+  async appendOrderHoldRelease(
+    actor: Actor,
+    input: Omit<LedgerEntryRecord, 'createdAt'>,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.ordersProcess))
+      throw new ForbiddenException('Order processing permission is required for hold release.');
+    const existing = await LedgerEntryModel.findOne(
+      scopeToActor(
+        actor,
+        { idempotencyKey: input.idempotencyKey, partnerId: input.partnerId },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .lean();
+    if (existing) return existing;
+    const [entry] = await LedgerEntryModel.create([{ ...input, createdAt: new Date() }], {
+      session,
+    });
+    if (!entry) throw new Error('Order hold release ledger entry was not persisted.');
+    return entry.toObject();
+  }
   async listForFinance(
     actor: Actor,
     input: {

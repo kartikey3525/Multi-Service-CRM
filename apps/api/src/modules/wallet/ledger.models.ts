@@ -3,7 +3,7 @@ import mongoose, { Schema, Types } from 'mongoose';
 export interface LedgerEntryRecord {
   partnerId: Types.ObjectId;
   walletId: Types.ObjectId;
-  type: 'credit' | 'debit' | 'commission';
+  type: 'credit' | 'debit' | 'commission' | 'order_hold_release';
   direction?: 'credit';
   amountPaise: number;
   balanceAfterPaise: number;
@@ -31,7 +31,11 @@ const ledgerEntrySchema = new Schema<LedgerEntryRecord>(
   {
     partnerId: { type: Schema.Types.ObjectId, required: true },
     walletId: { type: Schema.Types.ObjectId, required: true },
-    type: { type: String, enum: ['credit', 'debit', 'commission'], required: true },
+    type: {
+      type: String,
+      enum: ['credit', 'debit', 'commission', 'order_hold_release'],
+      required: true,
+    },
     direction: { type: String, enum: ['credit'] },
     amountPaise: { type: Number, required: true, validate: positivePaise },
     balanceAfterPaise: { type: Number, required: true, validate: nonNegativePaise },

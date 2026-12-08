@@ -182,4 +182,13 @@ included.
 
 `POST /v1/admin/orders/:orderId/complete` requires the assigned processor and a private completed output document. The runtime commission provider is injected through `ORDER_COMPLETION_COMMISSION`; it settles the persisted hold, credits a configured commission once, and remains within the caller's Mongo transaction. A missing provider still returns HTTP 503 before financial writes in isolated test modules. Existing completed orders retain the scoped replay path. The focused real-Mongo HTTP workflow covers authorization/isolation, private-document gating, persisted settlement with no active hold after success, invoice/commission idempotency, event/audit writes, and rollback. The focused wallet reconciliation workflow flags synthetic hold/ledger mismatches without repair and is recorded in QUESTIONS item 62.
 
-The next B6 lifecycle edge is rejection with hold release. It remains blocked pending the wallet/ledger review in [`docs/LEDGER_REVIEW_M5-20.md`](../../../docs/LEDGER_REVIEW_M5-20.md); no rejection or release endpoint is implemented here.
+M5-20 adds `POST /v1/admin/orders/:orderId/reject` for the assigned active
+processor. The reviewed transition accepts `submitted`, `assigned`, or
+`in_process` orders (submitted orders must already be assigned), strips control
+characters before trimming and validating the reason, releases the persisted
+integer-paise hold with order/partner/wallet conditional matching, and records
+one immutable `order_hold_release` ledger entry and `order_rejected` event in a
+single Mongo transaction. Replays return the original rejected result without
+overwriting its reason; hold mismatches are flagged outside the aborted
+transaction. Partner projections expose only the generic rejected status/event.
+Gate C remains open.

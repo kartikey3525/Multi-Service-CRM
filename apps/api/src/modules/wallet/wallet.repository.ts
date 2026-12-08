@@ -71,6 +71,39 @@ export class WalletRepository {
     return wallet;
   }
 
+  async releaseOrderHold(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    walletId: Types.ObjectId,
+    amountPaise: number,
+    session: ClientSession,
+  ) {
+    requirePermission(actor, Permission.ordersProcess);
+    if (actor.kind !== 'admin') throw new ForbiddenException('Order processor access is required.');
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
+      throw new ConflictException('The release amount is invalid.');
+    const wallet = await WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: walletId,
+          partnerId,
+          status: 'active',
+          heldPaise: { $gte: amountPaise },
+        },
+        'partnerId',
+      ),
+      { $inc: { heldPaise: -amountPaise } },
+      { returnDocument: 'after', session },
+    ).lean();
+    if (!wallet)
+      throw new ConflictException({
+        code: 'ORDER_HOLD_MISMATCH',
+        message: 'Order hold does not match wallet.',
+      });
+    return wallet;
+  }
+
   async creditCommission(
     actor: Actor,
     partnerId: Types.ObjectId,

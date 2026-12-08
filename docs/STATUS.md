@@ -597,6 +597,12 @@ non-query cases are covered, including rollback and concurrent idempotent retry
 behavior. Pricing, form approval, wallet, ledger, payment, tax, and notification
 behavior are unchanged. Gate C remains open.
 
+## M5-20 order rejection and hold release (2026-12-08)
+
+- The owner recorded a line-by-line review and explicit authorization in `docs/LEDGER_REVIEW_M5-20.md`; Gate C remains open.
+- Added the bounded assigned-processor rejection endpoint for `submitted`, `assigned`, and `in_process` orders. Reasons strip control characters, trim whitespace, and enforce 1–500 characters. The persisted integer-paise hold is matched by hold/order/partner/wallet, released exactly once, and paired with one immutable `order_hold_release` ledger entry and `order_rejected` event in one Mongo transaction. Authorized rejected replays return the original result; hold mismatches are flagged outside the aborted transaction without repair.
+- No production pricing, payment, tax, commission, payout, refund, or customer-conversion behavior was added. MongoDB remains primary and Redis remains limited to sessions/queues.
+
 ## M5-19 completion transition review
 
 The next documented B6 edge is `in_process` → `completed`. SPEC §5.3 requires

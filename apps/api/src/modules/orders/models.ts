@@ -16,7 +16,15 @@ export interface OrderRecord {
   pricingRevision: number;
   totalPaise: number | null;
   approvedAt?: Date;
-  status: 'draft' | 'cancelled' | 'submitted' | 'assigned' | 'in_process' | 'query' | 'completed';
+  status:
+    | 'draft'
+    | 'cancelled'
+    | 'submitted'
+    | 'assigned'
+    | 'in_process'
+    | 'query'
+    | 'completed'
+    | 'rejected';
   assignedTo?: Types.ObjectId;
   slaStartedAt?: Date;
   queryAt?: Date;
@@ -25,6 +33,8 @@ export interface OrderRecord {
   slaPausedAt?: Date;
   slaResumedAt?: Date;
   completedAt?: Date;
+  rejectionReason?: string;
+  rejectedAt?: Date;
   createdBy: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -62,7 +72,16 @@ const orderSchema = new Schema<OrderRecord>(
     status: {
       type: String,
       required: true,
-      enum: ['draft', 'cancelled', 'submitted', 'assigned', 'in_process', 'query', 'completed'],
+      enum: [
+        'draft',
+        'cancelled',
+        'submitted',
+        'assigned',
+        'in_process',
+        'query',
+        'completed',
+        'rejected',
+      ],
     },
     assignedTo: Schema.Types.ObjectId,
     slaStartedAt: Date,
@@ -72,6 +91,8 @@ const orderSchema = new Schema<OrderRecord>(
     slaPausedAt: Date,
     slaResumedAt: Date,
     completedAt: Date,
+    rejectionReason: { type: String, trim: true, maxlength: 500 },
+    rejectedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, required: true },
   },
   { timestamps: true, collection: 'orders', strict: 'throw' },
@@ -97,6 +118,7 @@ export interface OrderEventRecord {
     | 'order_query'
     | 'order_resumed'
     | 'order_completed'
+    | 'order_rejected'
     | 'order_assigned'
     | 'status_link_issued';
   reason?: string;
@@ -120,6 +142,7 @@ const orderEventSchema = new Schema<OrderEventRecord>(
         'order_query',
         'order_resumed',
         'order_completed',
+        'order_rejected',
         'status_link_issued',
       ],
     },
