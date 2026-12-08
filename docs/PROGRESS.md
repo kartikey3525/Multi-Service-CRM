@@ -74,6 +74,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - A Linux-native dependency installation in a disposable workspace copy stalled before tests could start and was stopped. Acceptance remains unverified pending a runner with reliable package-registry access.
 - The image-only dependency rerun reached the test files but failed before Mongo setup because `reflect-metadata` is absent from the production image; a complete workspace dependency install is still unavailable. Acceptance remains unverified.
 - Supplying temporary `tsx` and `reflect-metadata` still left `@nestjs/common` and other workspace dependencies unavailable in the production image. The real-Mongo acceptance remains unverified pending a complete Linux-native workspace environment.
+- The local pnpm cache was tried offline in a disposable Linux workspace; it lacks `@angular-devkit/core@19.2.27`, so installation stopped before tests. Acceptance remains unverified.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.

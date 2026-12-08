@@ -610,6 +610,7 @@ behavior are unchanged. Gate C remains open.
 - A fully disposable Linux workspace copy with `pnpm install --frozen-lockfile` was attempted. Dependency installation stalled before test output and the temporary runner was stopped; no repository, application container, database, or named volume was changed.
 - A rerun removed the copied macOS `node_modules` and linked the API image's Linux-native dependencies. The tests then stopped before Mongo setup because the production image omits the integration harness dependency `reflect-metadata`; the full workspace install remains stalled. Acceptance is still unverified.
 - Adding temporary `tsx` and `reflect-metadata` to the disposable runner exposed the next image boundary: `@nestjs/common` and related workspace test dependencies are also absent from the production image. The focused workflows still cannot reach Mongo setup; no persistent state was changed.
+- The repository's local pnpm cache was mounted read-only for an offline Linux-native install. Resolution passed, but installation stopped before tests because the cache lacks the `@angular-devkit/core@19.2.27` tarball. Acceptance remains unverified and no persistent state was changed.
 
 ## M5-19 completion transition review
 
