@@ -557,6 +557,12 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - New status links keep the token out of HTTP URLs. The legacy inbound path still embeds its token. Release privacy acceptance needs a decision on retiring or rotating legacy links and evidence through the deployed request/logging path.
 - Keep production ordering default-closed until approved pricing and exact form configuration are supplied. Obtain the required owner line-by-line review for ledger or commission changes and owner approval of Gate C after its acceptance evidence is complete. Reconcile the remaining B6 work in the roadmap before starting any later task.
 
+### Gate C evidence reconciliation (2026-12-08)
+
+- M5-14 through M5-20 are now implemented in roadmap order. The latest isolated Linux-native run passed `catalogue.integration.test.ts` 16/16 and `wallet-reconciliation.integration.test.ts` 1/1 against a disposable no-volume Mongo replica set. The catalogue harness failure was a missing `WalletReconciliationRepository` provider for `OrdersService`, not a runtime business failure; the harness-only fix is committed in `0ffde9b`.
+- The passing workflows cover draft submission/hold, assignment and SLA transitions, query/resume, completion settlement/invoice/commission, rejection/hold release, private output documents, partner isolation, idempotent concurrency, rollback, immutable events/ledger writes, and reconciliation mismatch flags. Earlier failed-run bullets below are historical attempts and are superseded by this evidence; they remain for auditability.
+- Gate C is still open because the full deployed acceptance set has not been run and owner Gate C approval is not recorded. Remaining evidence gaps are the complete Compose HTTP lifecycle, legacy status-link privacy/deployed logging verification, full browser/Playwright/responsive/accessibility coverage, and an explicit owner Gate C decision. No M6 work is authorized by this reconciliation.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.
