@@ -14,7 +14,8 @@ const routes = [
   '/privacy',
   '/refunds',
   '/reset-password?token=demo-token',
-  '/status/demo-order-650000000000000000000001',
+  // Legacy /status/[token] links are intentionally retired and covered by
+  // the dedicated status-link privacy test.
   '/terms',
   '/login',
   '/admin/login',

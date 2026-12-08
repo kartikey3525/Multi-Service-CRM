@@ -1,6 +1,6 @@
 # Gate C review packet — B6 orders
 
-Status: **open; owner approval not recorded**.
+Status: **open; Gate C approval not recorded**.
 
 Repository: `/Users/admin/Documents/ChatGPT/Multi-Service-CRM`  
 Branch: `main`  
@@ -31,7 +31,13 @@ This packet reconciles the B6 evidence without accepting Gate C or starting M6.
 
 ## Legacy status-link privacy disposition
 
-New links use a fragment and POST redemption, so bearer values are absent from request URLs. The legacy `/status/[token]` path still accepts inbound bearer values for compatibility and scrubs the address after loading. Gate C requires an owner decision to retire legacy links or retain them with an explicitly accepted logging/request-path risk, plus deployed request/logging evidence.
+New links use a fragment and POST redemption, so bearer values are absent from request URLs. The legacy `/status/[token]` path is retired by the web route and now returns the framework's generic not-found response without resolving or reflecting the token. The supported `/status#<token>` flow remains available. The repository's API logger records only `request.path` for API requests, and the Caddyfile has no access-log directive; the retired web route performs no token lookup or application logging. No evidence in the repository documents legacy links issued to real users, and stored capability data is retained.
+
+### Owner decision (2026-12-08)
+
+> Retire legacy /status/[token] links. They must return a generic not-found response without revealing whether a token existed. Application and proxy logs under this repository's control must not record the token. Do not delete stored data. I authorize this bounded code change and running the remaining documented Gate C checks now. I have NOT yet accepted or rejected Gate C.
+
+This decision authorizes only the bounded route retirement and remaining checks. Gate C remains pending.
 
 ## Checks and gaps
 
@@ -39,11 +45,10 @@ New links use a fragment and POST redemption, so bearer values are absent from r
 - Mongo: writable `rs0` primary observed; focused isolated workflows passed as listed above.
 - API typecheck and `git diff --check`: passed in the latest focused follow-up.
 - Full deployed HTTP lifecycle smoke: not run.
-- Browser/Playwright/responsive: prior task-specific evidence exists, but no complete Gate C sweep was run after B6 completion.
+- Browser/Playwright/responsive: focused status-link Playwright passed 2/2, including legacy 404/non-reflection and supported fragment/POST privacy; route/responsive smoke passed 4/4 at 375, 768, 1280, and 1728 px. No complete deployed Gate C sweep was run after B6 completion.
 - Accessibility: automated landmark/name assertions exist; no manual or comprehensive assistive-technology audit was run.
 
 ## Required owner actions
 
-1. Decide the legacy status-link compatibility/logging disposition.
-2. Review the complete B6 acceptance evidence and any remaining deployed HTTP/browser gaps.
-3. Explicitly approve or reject Gate C. Until recorded, Gate C remains open and M6 must not start.
+1. Review the complete B6 acceptance evidence and any remaining deployed HTTP/browser gaps.
+2. Explicitly approve or reject Gate C. Until recorded, Gate C remains open and M6 must not start.

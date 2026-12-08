@@ -564,6 +564,14 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - The passing workflows cover draft submission/hold, assignment and SLA transitions, query/resume, completion settlement/invoice/commission, rejection/hold release, private output documents, partner isolation, idempotent concurrency, rollback, immutable events/ledger writes, and reconciliation mismatch flags. Earlier failed-run bullets below are historical attempts and are superseded by this evidence; they remain for auditability.
 - Gate C is still open because the full deployed acceptance set has not been run and owner Gate C approval is not recorded. Remaining evidence gaps are the complete Compose HTTP lifecycle, legacy status-link privacy/deployed logging verification, full browser/Playwright/responsive/accessibility coverage, and an explicit owner Gate C decision. No M6 work is authorized by this reconciliation.
 
+### Gate C legacy-link retirement (2026-12-08)
+
+- The owner authorized retirement of legacy `/status/[token]` links while explicitly leaving Gate C pending. The decision is recorded verbatim in `docs/GATE_C_REVIEW.md`.
+- Test-first web coverage now expects a legacy token path to return HTTP 404 with a generic body that does not reflect the token. The route calls Next's `notFound()` before resolving or looking up the token; stored capability records are not deleted.
+- The supported `/status#<token>` fragment plus POST redemption flow is unchanged. The API logger records only API request paths, and the repository Caddyfile has no access-log directive; the retired web route performs no application token logging. A repository search found no evidence that legacy links were issued to real users.
+- `pnpm --filter @franchise-crm/web typecheck`, web tests (41/41), and web lint passed. Focused Playwright status-link checks passed 2/2, including the retired-path 404/non-reflection assertion and the supported fragment/POST flow. The route/responsive smoke suite passed 4/4 at 375, 768, 1280, and 1728 px with landmark, named-control, and overflow assertions.
+- Gate C remains open. Full deployed lifecycle/browser evidence, responsive coverage, and a comprehensive accessibility audit remain outstanding, as does explicit owner Gate C approval.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.

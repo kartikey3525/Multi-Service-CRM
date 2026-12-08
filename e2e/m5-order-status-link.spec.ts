@@ -1,5 +1,14 @@
 import { expect, test } from '@playwright/test';
 
+test('legacy token paths are retired with a generic not-found response', async ({ page }) => {
+  const legacyToken = 'legacy-token-that-must-not-be-reflected';
+  const response = await page.goto(`/status/${legacyToken}`);
+
+  expect(response?.status()).toBe(404);
+  await expect(page.locator('body')).not.toContainText(legacyToken);
+  await expect(page.locator('body')).not.toContainText('order status');
+});
+
 test('partner creates a private status link and public view shows only order progress', async ({
   page,
   context,

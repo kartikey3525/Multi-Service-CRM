@@ -87,10 +87,11 @@ with a due date and paused SLA timestamp.
 no-store`; the browser status page sets `no-referrer`. No email/SMS is sent.
 - M5-11 creates customer links as `/status#<token>`. The fragment is not part
   of an HTTP request; the status page removes it from the address bar before
-  redemption, clears the token input, and POSTs the token in the body. The legacy
-  `/status/[token]` route remains temporarily for previously shared links and
-  immediately replaces its address with `/status`; rotate those older links if
-  they must not remain visible in an inbound path.
+  redemption, clears the token input, and POSTs the token in the body. The
+  legacy `/status/[token]` route is retired: it returns a generic not-found
+  response without resolving or reflecting the bearer. Stored capability data
+  is retained, and existing links must be reissued through the supported
+  fragment flow.
 - `POST /v1/partner/orders/:orderId/status-link/revoke` requires partner
   `orders.create` and looks up the order through the partner hierarchy.
   It returns `{ "status": "revoked" }` even when there is no link to revoke.
