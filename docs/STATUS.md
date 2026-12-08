@@ -559,10 +559,10 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 
 ### Gate C evidence reconciliation (2026-12-08)
 
-- The detailed review packet is [`docs/GATE_C_REVIEW.md`](GATE_C_REVIEW.md); it is evidence only and does not constitute owner Gate C approval.
+- The detailed review packet is [`docs/GATE_C_REVIEW.md`](GATE_C_REVIEW.md); it records owner Gate C approval while preserving every unrun check as open.
 - M5-14 through M5-20 are now implemented in roadmap order. The latest isolated Linux-native run passed `catalogue.integration.test.ts` 16/16 and `wallet-reconciliation.integration.test.ts` 1/1 against a disposable no-volume Mongo replica set. The catalogue harness failure was a missing `WalletReconciliationRepository` provider for `OrdersService`, not a runtime business failure; the harness-only fix is committed in `0ffde9b`.
 - The passing workflows cover draft submission/hold, assignment and SLA transitions, query/resume, completion settlement/invoice/commission, rejection/hold release, private output documents, partner isolation, idempotent concurrency, rollback, immutable events/ledger writes, and reconciliation mismatch flags. Earlier failed-run bullets below are historical attempts and are superseded by this evidence; they remain for auditability.
-- Gate C is still open because the full deployed acceptance set has not been run and owner Gate C approval is not recorded. Remaining evidence gaps are the complete Compose HTTP lifecycle, legacy status-link privacy/deployed logging verification, full browser/Playwright/responsive/accessibility coverage, and an explicit owner Gate C decision. No M6 work is authorized by this reconciliation.
+- The owner approved Gate C on 2026-12-08. Open evidence gaps remain the full deployed HTTP lifecycle, complete deployed browser/Playwright sweep, and comprehensive accessibility audit; none is represented as passed. No M6 work is authorized by this record.
 
 ### Gate C legacy-link retirement (2026-12-08)
 
@@ -570,7 +570,7 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Test-first web coverage now expects a legacy token path to return HTTP 404 with a generic body that does not reflect the token. The route calls Next's `notFound()` before resolving or looking up the token; stored capability records are not deleted.
 - The supported `/status#<token>` fragment plus POST redemption flow is unchanged. The API logger records only API request paths, and the repository Caddyfile has no access-log directive; the retired web route performs no application token logging. A repository search found no evidence that legacy links were issued to real users.
 - `pnpm --filter @franchise-crm/web typecheck`, web tests (41/41), and web lint passed. Focused Playwright status-link checks passed 2/2, including the retired-path 404/non-reflection assertion and the supported fragment/POST flow. The route/responsive smoke suite passed 4/4 at 375, 768, 1280, and 1728 px with landmark, named-control, and overflow assertions.
-- Gate C remains open. Full deployed lifecycle/browser evidence, responsive coverage, and a comprehensive accessibility audit remain outstanding, as does explicit owner Gate C approval.
+- Gate C is owner-approved. Full deployed lifecycle/browser evidence and a comprehensive accessibility audit remain outstanding as open items; they are not marked passed.
 
 ### Gate C owner approval (2026-12-08)
 
