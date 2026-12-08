@@ -76,6 +76,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - Supplying temporary `tsx` and `reflect-metadata` still left `@nestjs/common` and other workspace dependencies unavailable in the production image. The real-Mongo acceptance remains unverified pending a complete Linux-native workspace environment.
 - The local pnpm cache was tried offline in a disposable Linux workspace; it lacks `@angular-devkit/core@19.2.27`, so installation stopped before tests. Acceptance remains unverified.
 - A disposable no-volume replica set and Linux-native API/shared install were then used successfully. Wallet reconciliation passed 1/1; catalogue failed without a surfaced assertion, and no dedicated M5-20 rejection integration exists. Full M5-19/M5-20 acceptance remains partial.
+- Focused M5-20 rejection assertions now cover authorization, reason normalization, concurrent replay, conditional hold release, release ledger, and immutable event. API typecheck/lint pass; wallet reconciliation passes 1/1, while the catalogue workflow still fails without a surfaced assertion. Full acceptance remains partial.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.

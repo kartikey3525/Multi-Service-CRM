@@ -1985,6 +1985,76 @@ test(
         );
         assert.equal(await db.collection('invoices').countDocuments({ orderId: secondOrderId }), 0);
         assert.equal(await CommissionEntryModel.countDocuments({ orderId: secondOrderId }), 0);
+
+        const rejectOrderId = new mongoose.Types.ObjectId();
+        await OrderModel.create({
+          _id: rejectOrderId,
+          partnerId: order.partnerId,
+          idempotencyKey: randomUUID(),
+          requestHash: randomUUID().replaceAll('-', '').padEnd(64, '0').slice(0, 64),
+          serviceId: order.serviceId,
+          serviceSnapshot: order.serviceSnapshot,
+          customer: { name: 'Rejection customer' },
+          formSnapshot: order.formSnapshot,
+          pricingRevision: 1,
+          totalPaise: 125000,
+          status: 'assigned',
+          assignedTo: manager._id,
+          createdBy: manager._id,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        });
+        await db.collection('order_holds').insertOne({
+          orderId: rejectOrderId,
+          walletId: wallet._id,
+          partnerId: order.partnerId,
+          amountPaise: 125000,
+          pricingRevision: 1,
+          status: 'active',
+        });
+        await db
+          .collection('wallets')
+          .updateOne({ _id: wallet._id }, { $set: { balancePaise: 131250, heldPaise: 125000 } });
+        const reject = () =>
+          request(http)
+            .post(`/api/v1/admin/orders/${rejectOrderId}/reject`)
+            .set('x-test-session', 'catalogue-manager')
+            .send({ reason: '\u0000  Customer unavailable\n' });
+        await request(http)
+          .post(`/api/v1/admin/orders/${rejectOrderId}/reject`)
+          .set('x-test-session', 'catalogue-partner')
+          .send({ reason: 'No access' })
+          .expect(403);
+        const [firstReject, replayReject] = await Promise.all([reject(), reject()]);
+        assert.equal(firstReject.status, 200);
+        assert.equal(replayReject.status, 200);
+        assert.deepEqual(firstReject.body, replayReject.body);
+        assert.equal(firstReject.body.status, 'rejected');
+        assert.equal((await OrderModel.findById(rejectOrderId))?.status, 'rejected');
+        assert.equal(
+          await db
+            .collection('order_holds')
+            .countDocuments({ orderId: rejectOrderId, status: 'active' }),
+          0,
+        );
+        assert.equal(
+          await db
+            .collection('order_holds')
+            .countDocuments({ orderId: rejectOrderId, status: 'released' }),
+          1,
+        );
+        assert.equal(
+          await db.client
+            .db(`${databaseName}_immutable`)
+            .collection('ledger_entries')
+            .countDocuments({ referenceId: rejectOrderId, type: 'order_hold_release' }),
+          1,
+        );
+        assert.equal(
+          await OrderEventModel.countDocuments({ orderId: rejectOrderId, event: 'order_rejected' }),
+          1,
+        );
+        assert.equal((await db.collection('wallets').findOne({ _id: wallet._id }))?.heldPaise, 0);
       });
     } finally {
       if (previousEnvironment === undefined) delete process.env.NODE_ENV;
