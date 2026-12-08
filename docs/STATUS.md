@@ -602,6 +602,8 @@ behavior are unchanged. Gate C remains open.
 - The owner recorded a line-by-line review and explicit authorization in `docs/LEDGER_REVIEW_M5-20.md`; Gate C remains open.
 - Added the bounded assigned-processor rejection endpoint for `submitted`, `assigned`, and `in_process` orders. Reasons strip control characters, trim whitespace, and enforce 1–500 characters. The persisted integer-paise hold is matched by hold/order/partner/wallet, released exactly once, and paired with one immutable `order_hold_release` ledger entry and `order_rejected` event in one Mongo transaction. Authorized rejected replays return the original result; hold mismatches are flagged outside the aborted transaction without repair.
 - No production pricing, payment, tax, commission, payout, refund, or customer-conversion behavior was added. MongoDB remains primary and Redis remains limited to sessions/queues.
+- Follow-up acceptance check on `main` at `b78fe16`: read-only Docker inspection found the active `franchise-crm` application, Mongo, Redis, storage, web, worker, proxy, and Mailpit containers healthy; Mongo Express was running without a health check. Mongo `hello` reported replica set `rs0` with writable primary `db:27017`.
+- The focused real-Mongo rejection workflow was not run because `MONGODB_TEST_URI` was unset in the local process. No application migration, server, browser, Playwright, responsive, or accessibility check was run in this follow-up. No containers or named volumes were changed, and no secrets were read.
 
 ## M5-19 completion transition review
 
