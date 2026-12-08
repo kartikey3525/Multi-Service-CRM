@@ -70,6 +70,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - M5-20 follow-up evidence: Docker health checks passed and Mongo `hello` confirmed writable `rs0` primary. The focused real-Mongo workflow remains unverified because `MONGODB_TEST_URI` was not set; no application data or volumes were changed.
 - The isolated-Mongo retry remains unverified: the API image has no test sources, and host access to the disposable replica-set address is denied by `EPERM`. No credentials, application data, or named volumes were read or changed.
 - A read-only source mount into the disposable image also failed before tests because the image lacks `pnpm` and the mounted macOS dependencies cannot run Linux esbuild. M5-19/M5-20 real-Mongo acceptance remains pending a supported Linux-native test runner.
+- A disposable Linux runner with temporary `tsx` reached the test files, but `@node-rs/argon2` failed to load its Linux/WASI native binding from the read-only macOS workspace. Acceptance remains pending a Linux-native dependency installation inside the runner.
 - [ ] Complete the remaining order transitions and their permission, isolation, transaction, retry, and immutable-event tests.
 - [ ] Implement and verify hold release and exactly-once settlement without reopening reviewed ledger boundaries.
 - [ ] Complete remaining lifecycle SLA behavior and verify the full B6 acceptance set.
