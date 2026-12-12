@@ -93,11 +93,16 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] Legacy status-link privacy disposition recorded and route retired; deployed request/logging verification remains an open evidence item.
 - [ ] Run the complete B6 acceptance suite against the supported Compose/Mongo setup; Gate C is owner-approved, but this check remains open and must not be represented as passed.
 
-### M6-01 authorization and scope status — 2026-12-12
+### M6-01 authorization and catalogue import — 2026-12-12
 
 - [x] Owner authorization to begin M6-01 recorded; it applies only to M6-01 and does not authorize later tasks, production changes, or Git history/remote operations.
 - [x] Preflight verified `main` at `00510e2`, clean worktree, owner-approved Gate C, healthy Compose containers, and writable Mongo `rs0` primary.
-- [ ] M6-01 implementation blocked: the roadmap labels it B5 even though B5 is closed, and no M6-01 scope or acceptance criteria exist in the SPEC or module READMEs. The gap and required owner direction are recorded in `QUESTIONS.md` item 64; no requirements were invented and no runtime code changed.
+- [x] Owner-defined catalogue import scope and five acceptance criteria recorded and closed in `QUESTIONS.md` item 64; the stale B5 roadmap label is reconciled to M6.
+- [x] Test-first importer unit coverage passed 3/3: all fields/inactive state, invalid-file no-write behavior, and unchanged/change-form idempotency with preserved order snapshots.
+- [x] Shared build, API typecheck, API lint, API build, shared tests 37/37, and API unit tests 83 passed with 11 Mongo-only tests skipped in the host run.
+- [x] `make catalogue` ran against the local Compose Mongo primary and completed the marked fixture import; repeated imports reported `files:1, changed:0` and created no duplicate revisions. The checked-in input is a clearly marked fixture; no production prices or GST rates were approved.
+- [x] Compose health and Mongo `hello` were rechecked: eight health-checked services healthy (Mongo Express has no healthcheck) and `rs0` reported `isWritablePrimary: true`.
+- [ ] A dedicated disposable real-Mongo importer integration suite and browser/responsive/accessibility checks were not run for M6-01; no UI was changed and M6-02 has not started.
 
 ### Verification checklist from the latest completed task
 

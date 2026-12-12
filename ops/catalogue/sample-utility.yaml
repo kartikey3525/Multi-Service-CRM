@@ -1,0 +1,19 @@
+# Clearly marked fixture for local import acceptance; not production pricing.
+key: sample_utility
+name: Sample utility service
+category:
+  key: sample_services
+  name: Sample services
+  sortOrder: 900
+description: Clearly marked catalogue import fixture.
+requiredDocuments:
+  - sample_identity
+turnaroundHours: 48
+pricePaise: 100
+gstRateBps: 0
+form:
+  fields:
+    - key: customer_name
+      label: Customer name
+      type: text
+      required: true

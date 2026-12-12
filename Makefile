@@ -1,4 +1,4 @@
-.PHONY: help up up-dev down logs check api-test mongo-probe e2e migrate migrate-dev seed seed-dev demo
+.PHONY: help up up-dev down logs check api-test mongo-probe e2e migrate migrate-dev seed seed-dev catalogue demo
 
 help:
 	@printf "Multi-Service CRM (Next.js + NestJS + MongoDB)\nCommands: make demo, up-dev, check, e2e, migrate, seed\n"
@@ -47,3 +47,6 @@ seed:
 
 seed-dev:
 	docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml exec -T api pnpm --filter @franchise-crm/api seed
+
+catalogue:
+	docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml exec -T api pnpm --filter @franchise-crm/api catalogue

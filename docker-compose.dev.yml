@@ -63,6 +63,7 @@ services:
     volumes:
       - ./apps/api:/workspace/apps/api
       - ./packages/shared:/workspace/packages/shared
+      - ./ops/catalogue:/workspace/ops/catalogue:ro
       - /workspace/apps/api/node_modules
 
   worker:

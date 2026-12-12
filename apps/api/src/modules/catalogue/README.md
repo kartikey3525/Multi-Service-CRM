@@ -4,6 +4,23 @@
 
 Service categories, services, documents, and versioned forms.
 
+## M6-01 catalogue import
+
+`make catalogue` parses every YAML fixture under `ops/catalogue/`, validates
+the shared import contract, and applies categories, services, form versions,
+turnaround metadata, integer-paise prices, and GST basis points in one Mongo
+transaction. The importer is idempotent: unchanged files do not create new
+pricing or form revisions, while a changed form appends a version without
+touching existing order snapshots. Imported services are always inactive and
+re-import never changes activation or approval state. Invalid input names the
+file and field and is rejected before the repository is called. The checked-in
+`sample-utility.yaml` is a clearly marked fixture only; it is not a production
+price or GST approval.
+
+The command uses MongoDB as the system of record and does not use Redis. The
+development Compose overlay mounts `ops/catalogue` read-only at the API
+container's `/workspace/ops/catalogue` path.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

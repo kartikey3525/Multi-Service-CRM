@@ -257,6 +257,28 @@ export const ServiceFormFieldsSchema = z
     });
   });
 
+/** Source contract for the idempotent ops/catalogue YAML importer. */
+export const CatalogueImportDocumentSchema = z
+  .object({
+    key: catalogueKey,
+    name: catalogueName,
+    category: z
+      .object({
+        key: catalogueKey,
+        name: catalogueName,
+        sortOrder: z.number().int().safe().nonnegative().default(0),
+      })
+      .strict(),
+    description: z.string().trim().max(1000).default(''),
+    requiredDocuments: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+    turnaroundHours: z.number().int().safe().positive().max(8760).nullable().default(null),
+    pricePaise: paise.nonnegative(),
+    gstRateBps: z.number().int().min(0).max(10_000).safe(),
+    form: z.object({ fields: ServiceFormFieldsSchema }).strict(),
+  })
+  .strict();
+export type CatalogueImportDocument = z.infer<typeof CatalogueImportDocumentSchema>;
+
 export const ServiceFormSaveSchema = z
   .object({
     expectedVersion: z.number().int().safe().nonnegative(),

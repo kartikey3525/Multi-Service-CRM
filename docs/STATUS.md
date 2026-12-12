@@ -577,12 +577,20 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - The owner reviewed `docs/GATE_C_REVIEW.md` and explicitly approved Gate C. This approval is recorded in that packet; M6 remains intentionally unstarted.
 - Open items are not passed by this approval: the full deployed HTTP lifecycle smoke was not run; a complete deployed browser/Playwright sweep after B6 was not run; and no manual or comprehensive accessibility audit was run. Focused status-link Playwright (2/2) and route/responsive smoke (4/4 at 375/768/1280/1728 px) remain narrower evidence only.
 
-### M6-01 start authorization and scope blocker (2026-12-12)
+### M6-01 start authorization and catalogue scope (2026-12-12)
 
 - The owner authorized starting milestone M6, beginning with M6-01, on `main`. The authorization does not permit push, merge, history rewrite, deletion, production changes, or skipping later gates/owner decisions.
 - Preflight verified `main` at `00510e2`, a clean worktree, owner-approved Gate C, healthy project Compose containers, and a writable `rs0` Mongo primary.
-- M6-01 is blocked before implementation because `ROADMAP.md` labels it `B5; not started`, while B5 is already closed, and no M6-01 scope or acceptance criteria are defined in the SPEC, QUESTIONS, STATUS, PROGRESS, or module READMEs. No implementation requirements are inferred and no runtime code was changed.
-- The scope gap and required owner direction are recorded in `docs/QUESTIONS.md` item 64. This is a documentation-only M6-01 preflight; no partial implementation is claimed.
+- The owner-defined catalogue import scope and five acceptance criteria are recorded in and close `docs/QUESTIONS.md` item 64; the stale B5 roadmap label is reconciled to M6.
+- Implementation is in progress: importer tests, shared validation, CLI, fixture, and development Compose mount are present; final checks and Mongo evidence remain to be recorded.
+
+### M6-01 catalogue import evidence (2026-12-12)
+
+- Test-first importer unit tests passed 3/3. They cover all imported fields and inactive defaults, invalid-file validation with no repository write, unchanged idempotency, form-version append, and preservation of an existing order snapshot.
+- Shared build, API typecheck, API lint, API build, shared tests (37/37), and API unit tests (83 passed, 11 Mongo-only skipped) passed. `git diff --check` passed.
+- `make catalogue` ran against the local Compose Mongo primary. The marked sample fixture import completed, and two unchanged reruns returned `files:1`, `changed:0`; no production values were seeded or approved.
+- Compose was rebuilt only for the API service with named volumes preserved. Eight health-checked services were healthy; Mongo Express has no healthcheck. Mongo `hello` reported writable `rs0` primary `db:27017`.
+- No browser, Playwright, responsive, or accessibility checks were run because M6-01 changes only the CLI/import path. A dedicated disposable real-Mongo importer integration suite remains an open follow-up; M6-02 is unstarted.
 
 ## B6 follow-up check — 2026-12-03
 
