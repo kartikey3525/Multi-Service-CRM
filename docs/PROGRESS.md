@@ -10,7 +10,8 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] Local feature branches have been consolidated into `main`; remote branches were not changed.
 - [x] Gate A is recorded as owner-accepted.
 - [x] Gate B is recorded as accepted by agent review under owner delegation. This is not human owner review.
-- [x] Gate C owner-approved on 2026-12-08. Open unrun checks remain explicitly listed in `docs/GATE_C_REVIEW.md`; do not start M6.
+- [x] Gate C owner-approved on 2026-12-08. Open unrun checks remain explicitly listed in `docs/GATE_C_REVIEW.md`.
+- [x] M6 start authorization recorded from the owner on 2026-12-12 for M6-01 only; no later M6 task is authorized.
 - [x] MongoDB remains the primary database. Redis remains limited to sessions and queues.
 - [x] Partner-owned reads and writes use repository access with `scopeToActor`; money fields use integer paise.
 - [x] No secrets were read or committed, and no named application volume was deleted or recreated during the listed work.
@@ -91,6 +92,12 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [ ] Complete private document workflows and published-form stability checks across the lifecycle.
 - [x] Legacy status-link privacy disposition recorded and route retired; deployed request/logging verification remains an open evidence item.
 - [ ] Run the complete B6 acceptance suite against the supported Compose/Mongo setup; Gate C is owner-approved, but this check remains open and must not be represented as passed.
+
+### M6-01 authorization and scope status — 2026-12-12
+
+- [x] Owner authorization to begin M6-01 recorded; it applies only to M6-01 and does not authorize later tasks, production changes, or Git history/remote operations.
+- [x] Preflight verified `main` at `00510e2`, clean worktree, owner-approved Gate C, healthy Compose containers, and writable Mongo `rs0` primary.
+- [ ] M6-01 implementation blocked: the roadmap labels it B5 even though B5 is closed, and no M6-01 scope or acceptance criteria exist in the SPEC or module READMEs. The gap and required owner direction are recorded in `QUESTIONS.md` item 64; no requirements were invented and no runtime code changed.
 
 ### Verification checklist from the latest completed task
 

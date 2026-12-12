@@ -577,6 +577,13 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - The owner reviewed `docs/GATE_C_REVIEW.md` and explicitly approved Gate C. This approval is recorded in that packet; M6 remains intentionally unstarted.
 - Open items are not passed by this approval: the full deployed HTTP lifecycle smoke was not run; a complete deployed browser/Playwright sweep after B6 was not run; and no manual or comprehensive accessibility audit was run. Focused status-link Playwright (2/2) and route/responsive smoke (4/4 at 375/768/1280/1728 px) remain narrower evidence only.
 
+### M6-01 start authorization and scope blocker (2026-12-12)
+
+- The owner authorized starting milestone M6, beginning with M6-01, on `main`. The authorization does not permit push, merge, history rewrite, deletion, production changes, or skipping later gates/owner decisions.
+- Preflight verified `main` at `00510e2`, a clean worktree, owner-approved Gate C, healthy project Compose containers, and a writable `rs0` Mongo primary.
+- M6-01 is blocked before implementation because `ROADMAP.md` labels it `B5; not started`, while B5 is already closed, and no M6-01 scope or acceptance criteria are defined in the SPEC, QUESTIONS, STATUS, PROGRESS, or module READMEs. No implementation requirements are inferred and no runtime code was changed.
+- The scope gap and required owner direction are recorded in `docs/QUESTIONS.md` item 64. This is a documentation-only M6-01 preflight; no partial implementation is claimed.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.
