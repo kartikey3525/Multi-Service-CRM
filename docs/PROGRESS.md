@@ -104,6 +104,15 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] Compose health and Mongo `hello` were rechecked: eight health-checked services healthy (Mongo Express has no healthcheck) and `rs0` reported `isWritablePrimary: true`.
 - [ ] A dedicated disposable real-Mongo importer integration suite and browser/responsive/accessibility checks were not run for M6-01; no UI was changed and M6-02 has not started.
 
+### M6-02 synthetic GST registration — 2026-12-14
+
+- [x] Owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 65; only this synthetic slice is authorized.
+- [ ] Tests and implementation pending; M6-03 and all other GST-group work remain unstarted.
+- [x] Tests-first coverage passed 5/5 for the synthetic fixture, fail-closed metadata, no-write validation, and idempotent form/category/service behavior.
+- [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
+- [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.
+- [ ] Separate-database Mongo import was attempted but denied by the local application identity; no real-Mongo M6-02 import pass is claimed. Browser, Playwright, responsive, and accessibility checks were not run.
+
 ### Verification checklist from the latest completed task
 
 - [x] Root lint and typecheck passed for M5-16.

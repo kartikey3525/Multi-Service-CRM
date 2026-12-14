@@ -42,6 +42,7 @@ export interface CatalogueServiceRecord {
   requiredDocuments: string[];
   turnaroundHours: number | null;
   active: boolean;
+  needsReview: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -76,6 +77,7 @@ const serviceSchema = new Schema<CatalogueServiceRecord>(
       validate: (value: number | null) => value === null || Number.isSafeInteger(value),
     },
     active: { type: Boolean, required: true, default: true },
+    needsReview: { type: Boolean, required: true, default: false },
   },
   { timestamps: true, collection: 'services' },
 );
@@ -97,6 +99,7 @@ export const CatalogueServiceModel =
 export interface ServiceFormVersionRecord {
   version: number;
   fields: ServiceFormField[];
+  published?: boolean;
   createdAt: Date;
 }
 
@@ -127,6 +130,7 @@ const serviceFormVersionSchema = new Schema<ServiceFormVersionRecord>(
   {
     version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
     fields: { type: [serviceFormFieldSchema], required: true },
+    published: { type: Boolean, required: true, default: false },
     createdAt: { type: Date, required: true },
   },
   { _id: false, strict: 'throw' },

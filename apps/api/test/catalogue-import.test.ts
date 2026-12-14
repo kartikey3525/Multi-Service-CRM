@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import {
   importCatalogue,
@@ -88,10 +88,12 @@ test('imports every catalogue field and keeps newly imported services inactive',
     turnaroundHours: 48,
     gstRateBps: 1800,
     active: false,
+    needsReview: true,
   });
   assert.equal(repository.state.pricing[0]!.pricePaise, 12345);
   assert.equal(repository.state.pricing[0]!.gstRateBps, 1800);
   assert.equal(repository.state.forms[0]!.version, 1);
+  assert.equal(repository.state.forms[0]!.published, false);
 });
 
 test('invalid files name the file and field and perform no writes', async () => {
@@ -102,6 +104,13 @@ test('invalid files name the file and field and perform no writes', async () => 
 
   await assert.rejects(importCatalogue(directory, repository), /sample\.yaml.*pricePaise/i);
   assert.equal(repository.applyCalls, 0);
+});
+
+test('synthetic GST fixture is outside the release catalogue directory', async () => {
+  const fixture = join(dirname(__filename), 'fixtures/synthetic-gst-registration.yaml');
+  const releaseFiles = await readdir(join(process.cwd(), '../../ops/catalogue'));
+  assert.equal(releaseFiles.includes('synthetic-gst-registration.yaml'), false);
+  assert.match(await readFile(fixture, 'utf8'), /SYNTHETIC M6-02 fixture/);
 });
 
 test('unchanged imports are idempotent and changed forms append one version', async () => {

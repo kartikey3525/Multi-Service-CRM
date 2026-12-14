@@ -21,6 +21,22 @@ The command uses MongoDB as the system of record and does not use Redis. The
 development Compose overlay mounts `ops/catalogue` read-only at the API
 container's `/workspace/ops/catalogue` path.
 
+## M6-02 synthetic GST registration
+
+The authorized M6-02 slice keeps `apps/api/test/fixtures/synthetic-gst-registration.yaml`
+outside the release directory. It is schema-validated test data only. The
+review migration persists `needsReview: true` for imported synthetic services
+and `published: false` on their form versions; activation and ordering remain
+fail-closed until owner-approved service terms (OA-03) exist. Re-importing the
+fixture preserves inactive state and does not create duplicate categories,
+services, pricing records, or form versions.
+
+Migration `202612140034-synthetic-gst-review.js` adds the review metadata
+forward-only and preserves existing records. A separate test database must be
+provisioned with an authorized test identity before claiming real-Mongo import
+acceptance; the local application identity is intentionally not granted access
+to arbitrary databases.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

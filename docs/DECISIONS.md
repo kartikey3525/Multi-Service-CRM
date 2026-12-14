@@ -21,6 +21,16 @@ Record implementation decisions and dependencies with date and reason.
 - **Decision:** Use the small `yaml` package to parse `ops/catalogue/*.yaml` before shared Zod validation; keep the importer idempotent and transactional through the existing Mongoose repositories.
 - **Reason:** YAML is the owner-defined M6-01 input format. The dependency avoids inventing a parser, adds no payment or network behavior, and is limited to the catalogue import command.
 
+## 2026-12-14 — M6-02 synthetic GST review defaults
+
+- **Decision:** Synthetic GST-registration imports remain inactive, carry
+  `needsReview: true`, and create unpublished form versions until owner-approved
+  service terms (OA-03) exist. The fixture stays under API test fixtures and is
+  never part of `ops/catalogue/` releases.
+- **Reason:** This is the owner's bounded engineering-verification slice; the
+  fail-closed defaults prevent synthetic values from becoming orderable or
+  production configuration.
+
 ## 2026-11-24 — monorepo tooling
 
 - **Decision:** pnpm 12.11.2 workspaces, Turborepo, strict TypeScript defaults, ESLint, Prettier, and Husky/lint-staged hooks.

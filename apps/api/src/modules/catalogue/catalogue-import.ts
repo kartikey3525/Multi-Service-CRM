@@ -25,8 +25,14 @@ export type CatalogueImportState = {
     turnaroundHours: number | null;
     gstRateBps: number;
     active: boolean;
+    needsReview: boolean;
   }>;
-  forms: Array<{ serviceKey: string; version: number; fields: ServiceFormField[] }>;
+  forms: Array<{
+    serviceKey: string;
+    version: number;
+    fields: ServiceFormField[];
+    published: boolean;
+  }>;
   pricing: Array<{ serviceKey: string; pricePaise: number; gstRateBps: number }>;
 };
 
@@ -93,8 +99,14 @@ function buildState(documents: CatalogueImportDocument[]): CatalogueImportState 
       turnaroundHours: document.turnaroundHours,
       gstRateBps: document.gstRateBps,
       active: false,
+      needsReview: true,
     });
-    forms.push({ serviceKey: document.key, version: 1, fields: document.form.fields });
+    forms.push({
+      serviceKey: document.key,
+      version: 1,
+      fields: document.form.fields,
+      published: false,
+    });
     pricing.push({
       serviceKey: document.key,
       pricePaise: document.pricePaise,
@@ -164,6 +176,7 @@ export class MongooseCatalogueImportRepository implements CatalogueImportReposit
               requiredDocuments: service.requiredDocuments,
               turnaroundHours: service.turnaroundHours,
               gstRateBps: service.gstRateBps,
+              needsReview: true,
             };
             const differs =
               existing.name !== update.name ||
@@ -231,7 +244,14 @@ export class MongooseCatalogueImportRepository implements CatalogueImportReposit
                   {
                     serviceId: existing._id,
                     latestVersion: 1,
-                    versions: [{ version: 1, fields: sourceForm.fields, createdAt: new Date() }],
+                    versions: [
+                      {
+                        version: 1,
+                        fields: sourceForm.fields,
+                        published: false,
+                        createdAt: new Date(),
+                      },
+                    ],
                   },
                 ],
                 { session },
@@ -244,7 +264,12 @@ export class MongooseCatalogueImportRepository implements CatalogueImportReposit
                 {
                   $set: { latestVersion: version },
                   $push: {
-                    versions: { version, fields: sourceForm.fields, createdAt: new Date() },
+                    versions: {
+                      version,
+                      fields: sourceForm.fields,
+                      published: false,
+                      createdAt: new Date(),
+                    },
                   },
                 },
                 { session, runValidators: true },

@@ -1,0 +1,20 @@
+# SYNTHETIC M6-02 fixture only. Never copy into ops/catalogue/ or release data.
+key: synthetic_gst_registration
+name: Synthetic GST registration
+category:
+  key: synthetic_tax_services
+  name: Synthetic tax services
+  sortOrder: 990
+description: Synthetic engineering fixture for M6-02.
+requiredDocuments:
+  - synthetic_identity
+  - synthetic_authorization
+turnaroundHours: 72
+pricePaise: 100
+gstRateBps: 1800
+form:
+  fields:
+    - key: synthetic_business_name
+      label: Synthetic business name
+      type: text
+      required: true

@@ -592,6 +592,19 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Compose was rebuilt only for the API service with named volumes preserved. Eight health-checked services were healthy; Mongo Express has no healthcheck. Mongo `hello` reported writable `rs0` primary `db:27017`.
 - No browser, Playwright, responsive, or accessibility checks were run because M6-01 changes only the CLI/import path. A dedicated disposable real-Mongo importer integration suite remains an open follow-up; M6-02 is unstarted.
 
+### M6-02 synthetic GST registration authorization (2026-12-14)
+
+- The owner authorized only the synthetic GST-registration verification slice and explicitly excluded the remaining GST group and M6-03. The five criteria are recorded in `QUESTIONS.md` item 65.
+- M6-02 implementation is pending tests-first coverage. Production catalogue data and `ops/catalogue/` remain unchanged.
+
+### M6-02 synthetic GST registration evidence (2026-12-14)
+
+- Tests-first coverage passed 5/5: the synthetic fixture remains outside `ops/catalogue/`, the shared schema accepts its form/documents/integer-paise price/GST/turnaround, imports remain inactive and `needsReview`, forms remain unpublished, invalid input performs no writes, and repeated/changed imports preserve idempotency and order snapshots.
+- Forward migration `202612140034-synthetic-gst-review.js` passed `node --check` and applied successfully with `make migrate-dev`, adding fail-closed review metadata without deleting records.
+- The API health failure was diagnosed from Nest logs as missing `yaml` in the stale anonymous dependency volume. Recreating only the API service with a renewed anonymous volume restored startup; Compose then reported the API healthy. Named data volumes were preserved.
+- A synthetic import was attempted against a separate database derived in-process from local runtime configuration. Mongo correctly denied the application identity on that database, so no test-database import acceptance is claimed and no production database was used for the synthetic fixture.
+- Shared/API typecheck and focused tests passed. Browser, Playwright, responsive, and accessibility checks were not run; this slice has no UI changes. M6-03 and the remaining GST-group work remain unstarted.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.
