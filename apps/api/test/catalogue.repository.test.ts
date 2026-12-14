@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Permission } from '@franchise-crm/shared';
-import { CatalogueRepository } from '../src/modules/catalogue/catalogue.repository';
+import {
+  assertServiceActivationAllowed,
+  CatalogueRepository,
+} from '../src/modules/catalogue/catalogue.repository';
 import { CatalogueService } from '../src/modules/catalogue/catalogue.service';
 import type { Actor } from '../src/common/actor';
 
@@ -14,6 +17,11 @@ const actor = (kind: Actor['kind'], permissions: string[]): Actor => ({
   ...(kind === 'partner'
     ? { partnerId: '507f1f77bcf86cd799439012', partnerPath: ['507f1f77bcf86cd799439012'] }
     : {}),
+});
+
+test('synthetic services cannot activate before OA-03 owner terms', () => {
+  assert.throws(() => assertServiceActivationAllowed(true), /OA-03/);
+  assert.doesNotThrow(() => assertServiceActivationAllowed(false));
 });
 
 test('service management rejects a finance actor without services.manage before database access', async () => {

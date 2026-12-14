@@ -599,11 +599,11 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 
 ### M6-02 synthetic GST registration evidence (2026-12-14)
 
-- Tests-first coverage passed 5/5: the synthetic fixture remains outside `ops/catalogue/`, the shared schema accepts its form/documents/integer-paise price/GST/turnaround, imports remain inactive and `needsReview`, forms remain unpublished, invalid input performs no writes, and repeated/changed imports preserve idempotency and order snapshots.
+- Tests-first coverage passed 6/6: the synthetic fixture remains outside `ops/catalogue/`, the shared schema accepts its form/documents/integer-paise price/GST/turnaround, imports remain inactive and `needsReview`, forms remain unpublished, activation is refused without OA-03, invalid input performs no writes, and repeated/changed imports preserve idempotency and order snapshots.
 - Forward migration `202612140034-synthetic-gst-review.js` passed `node --check` and applied successfully with `make migrate-dev`, adding fail-closed review metadata without deleting records.
 - The API health failure was diagnosed from Nest logs as missing `yaml` in the stale anonymous dependency volume. Recreating only the API service with a renewed anonymous volume restored startup; Compose then reported the API healthy. Named data volumes were preserved.
 - A synthetic import was attempted against a separate database derived in-process from local runtime configuration. Mongo correctly denied the application identity on that database, so no test-database import acceptance is claimed and no production database was used for the synthetic fixture.
-- Shared/API typecheck and focused tests passed. Browser, Playwright, responsive, and accessibility checks were not run; this slice has no UI changes. M6-03 and the remaining GST-group work remain unstarted.
+- Shared/API typecheck, lint, build, and API tests passed (86 passed, 11 Mongo-only skipped). Browser, Playwright, responsive, and accessibility checks were not run; this slice has no UI changes. M6-03 and the remaining GST-group work remain unstarted.
 
 ## B6 follow-up check — 2026-12-03
 

@@ -108,10 +108,11 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 
 - [x] Owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 65; only this synthetic slice is authorized.
 - [ ] Tests and implementation pending; M6-03 and all other GST-group work remain unstarted.
-- [x] Tests-first coverage passed 5/5 for the synthetic fixture, fail-closed metadata, no-write validation, and idempotent form/category/service behavior.
+- [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
 - [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.
 - [ ] Separate-database Mongo import was attempted but denied by the local application identity; no real-Mongo M6-02 import pass is claimed. Browser, Playwright, responsive, and accessibility checks were not run.
+- [x] API typecheck, lint, build, and unit tests passed (86 passed, 11 Mongo-only skipped).
 
 ### Verification checklist from the latest completed task
 

@@ -20,6 +20,11 @@ import {
  * This repository therefore does not apply scopeToActor; every management
  * method repeats its permission check before any model access.
  */
+export function assertServiceActivationAllowed(needsReview: boolean): void {
+  if (needsReview)
+    throw new ConflictException('Owner-approved service terms (OA-03) are required.');
+}
+
 @Injectable()
 export class CatalogueRepository {
   async listPublicServices(page = 1, pageSize = 100) {
@@ -219,6 +224,13 @@ export class CatalogueRepository {
     session: ClientSession,
   ) {
     requireAdmin(actor, Permission.servicesManage);
+    if (patch.active === true) {
+      const current = await CatalogueServiceModel.findById(serviceId)
+        .select('needsReview')
+        .session(session)
+        .lean<Pick<CatalogueServiceRecord, 'needsReview'> | null>();
+      if (current) assertServiceActivationAllowed(current.needsReview);
+    }
     if (typeof patch.category === 'string')
       await this.ensureCategory(actor, patch.category, session);
     return CatalogueServiceModel.findOneAndUpdate(
