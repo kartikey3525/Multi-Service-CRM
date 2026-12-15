@@ -358,3 +358,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Focused model/migration tests, root lint/typecheck/tests, and local forward migration passed.
 - [x] Available Playwright route/responsive audit passed 4/4 across the supported viewport checks.
 - [ ] CSV import preview/export, real-Mongo customer API workflow, and comprehensive accessibility audit remain open; M7-03 was not started.
+
+## M7-03 lead pipeline slice — 2026-12-15
+
+- [x] Standing M7 authorization and five acceptance criteria recorded in `QUESTIONS.md`.
+- [x] Partner-scoped manual lead create/list with stage/search filters, ordered stage changes, and append-only activities implemented through repository/service/controller boundaries.
+- [ ] Full project checks and browser/responsive/accessibility evidence remain to be run; lead owner assignment, follow-ups, conversion, CSV, and M7-04 remain out of scope.

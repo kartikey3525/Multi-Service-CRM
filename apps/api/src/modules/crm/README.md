@@ -39,3 +39,12 @@ CRM records are partner-scoped; lead conversion is idempotent; reminders fire on
 Customer scope, GSTIN validation/uniqueness, append-only notes, service
 history ordering, import row errors, duplicate conversion, reminder delivery,
 and staff access.
+
+## M7-03 lead pipeline slice
+
+The bounded lead slice exposes partner-scoped manual create/list, stage changes,
+and append-only activities at `/v1/partner/leads`. `LeadRepository` applies
+`scopeToActor` to every partner query and enforces the ordered stage graph;
+terminal outcomes cannot be changed. List results are capped at 100 and may
+filter by stage or normalized text search. Owner assignment, follow-ups,
+conversion, CSV, notifications, and production integrations remain deferred.

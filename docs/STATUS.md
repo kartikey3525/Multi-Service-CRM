@@ -661,6 +661,13 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Focused model/migration tests passed 3/3. Root lint, typecheck, and test suites passed (shared 37/37, API 97 passed with 11 Mongo-only tests skipped, web 41/41). The migration applied locally with `make migrate-dev`.
 - Docker Compose and writable Mongo primary were verified before implementation and after migration. Both forward migrations applied locally with `make migrate-dev`. The available Playwright route/responsive audit passed 4/4, including supported viewport widths; this is not a comprehensive accessibility audit. No real-Mongo customer API workflow was run. CSV import/export remains deferred; M7-03 was not started.
 
+### M7-03 lead pipeline slice — 2026-12-15
+
+- The owner’s standing M7 authorization and five bounded acceptance criteria are recorded in `QUESTIONS.md`.
+- Tests-first implementation adds partner-scoped manual lead create/list, stage transitions, and append-only activity endpoints. All repository queries use `scopeToActor`; the stage graph is fail-closed for terminal outcomes and list results are bounded.
+- Focused lead model/transition tests passed 2/2. API lint and typecheck passed. Full project tests and browser checks are pending after final documentation.
+- Compose services were healthy and Mongo reported a writable `rs0` primary before changes. No migration or data seed was needed because M7-01 already created the lead/activity collections. M7-04 was not started.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.
