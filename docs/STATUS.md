@@ -643,8 +643,15 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 
 - The bounded owner-authorized scope and five acceptance criteria are recorded in `QUESTIONS.md` item 71.
 - Tests-first coverage adds one synthetic order per synthetic category through draft creation, approved-form submission/hold, assignment, processing, and completion in the existing isolated Mongo integration harness. Assertions cover integer-paise snapshots, private output documents, invoices, settled holds, immutable completion events, and idempotent replay.
-- The focused integration harness was run with `MONGODB_TEST_URI` explicitly removed and skipped safely because no supported isolated test-only URI was available. No application database or named volume was written.
+- The documented `make api-test` workflow passed 27/27 against the isolated `crm_test` replica set, including one synthetic order per category through draft creation, approved-form submission/hold, assignment, processing, and completion. No production database was used.
 - API test typechecking passed. Browser, Playwright, responsive, accessibility, and live Mongo workflow checks were not run. M7 was not started.
+
+### M7-01 CRM foundation models — 2026-12-15
+
+- The bounded partner-scoped Lead, Activity, and Reminder model/migration slice and five criteria are recorded in `QUESTIONS.md`.
+- Tests-first model and migration suite passed 3/3. API tests passed 94 with 11 Mongo-only tests skipped; repository lint and typecheck passed.
+- Migration `202612150035-crm-foundation.js` passed `node --check` and applied with `make migrate-dev`; it creates the three CRM collections and indexes without deleting existing records.
+- No HTTP endpoints, UI, CSV import, conversion, reminder worker, M7-02, browser, Playwright, responsive, or accessibility work was started.
 
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 

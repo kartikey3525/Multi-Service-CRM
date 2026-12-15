@@ -150,7 +150,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 
 - [x] Owner-authorized bounded scope and five acceptance criteria recorded in `QUESTIONS.md` item 71.
 - [x] Tests-first isolated workflow added for one synthetic order per category, covering draft creation, approved-form submission/hold, assignment, processing, completion, private output, invoice, settled hold, immutable event, and idempotent replay.
-- [ ] The focused workflow was run URI-free and skipped because no supported isolated test-only Mongo URI was available; no application database was touched.
+- [x] The documented `make api-test` workflow subsequently passed 27/27 against the isolated `crm_test` replica set, including the M6-08 category lifecycle workflow.
 - [ ] Browser, Playwright, responsive, accessibility, and M7 checks were not run; M7 remains unstarted.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
