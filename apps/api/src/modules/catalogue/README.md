@@ -72,6 +72,18 @@ document/form metadata, integer-paise placeholder handling, inactive and
 `needsReview` defaults, unpublished forms, idempotent re-import, and OA-03
 activation refusal. It does not deliver design work, hosting, or legal claims.
 
+## M6-07 needs-review report
+
+Incomplete or placeholder catalogue services are persisted with
+`needsReview: true` and remain fail-closed: public, partner, and orderable
+queries exclude them even if an accidental active/pricing/form state exists.
+`GET /v1/admin/services/review` is an admin-only, bounded report using the
+existing `services.manage` permission and returning only safe catalogue
+metadata. Catalogue collections are global configuration, so the repository
+documents the explicit global exception to `scopeToActor`; partner-owned order
+data remains actor-scoped through the OrdersRepository. No production prices,
+tax/legal, payment, or external integration behavior is introduced.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

@@ -25,6 +25,17 @@ export function assertServiceActivationAllowed(needsReview: boolean): void {
     throw new ConflictException('Owner-approved service terms (OA-03) are required.');
 }
 
+export interface NeedsReviewCatalogueRow {
+  key: string;
+  name: string;
+  category: string;
+  active: boolean;
+  needsReview: boolean;
+  priceConfigured: boolean;
+  requiredDocuments: string[];
+  turnaroundHours: number | null;
+}
+
 @Injectable()
 export class CatalogueRepository {
   async listPublicServices(page = 1, pageSize = 100) {
@@ -33,7 +44,7 @@ export class CatalogueRepository {
       items: CatalogueServiceRecord[];
       total: Array<{ value: number }>;
     }>([
-      { $match: { active: true } },
+      { $match: { active: true, needsReview: { $ne: true } } },
       {
         $lookup: {
           from: 'service_pricing_settings',
@@ -209,6 +220,34 @@ export class CatalogueRepository {
     return { items, total };
   }
 
+  async listNeedsReview(actor: Actor, page = 1, pageSize = 100) {
+    requireAdmin(actor, Permission.servicesManage);
+    const [items, total] = await Promise.all([
+      CatalogueServiceModel.find({ needsReview: true })
+        .select(
+          'key name category active needsReview basePricePaise requiredDocuments turnaroundHours',
+        )
+        .sort({ category: 1, key: 1 })
+        .skip((page - 1) * pageSize)
+        .limit(pageSize)
+        .lean<CatalogueServiceRecord[]>(),
+      CatalogueServiceModel.countDocuments({ needsReview: true }),
+    ]);
+    return {
+      items: items.map<NeedsReviewCatalogueRow>((service) => ({
+        key: service.key,
+        name: service.name,
+        category: service.category,
+        active: service.active,
+        needsReview: service.needsReview,
+        priceConfigured: service.basePricePaise !== null,
+        requiredDocuments: service.requiredDocuments ?? [],
+        turnaroundHours: service.turnaroundHours ?? null,
+      })),
+      total,
+    };
+  }
+
   async createService(actor: Actor, input: Record<string, unknown>, session: ClientSession) {
     requireAdmin(actor, Permission.servicesManage);
     await this.ensureCategory(actor, String(input.category), session);
@@ -270,6 +309,7 @@ export class CatalogueRepository {
     const service = await CatalogueServiceModel.findOne({
       _id: serviceId,
       active: true,
+      needsReview: { $ne: true },
     })
       .select('_id key name category')
       .lean<Pick<CatalogueServiceRecord, '_id' | 'key' | 'name' | 'category'> | null>();
@@ -288,7 +328,11 @@ export class CatalogueRepository {
   }
 
   async findOrderableServiceForm(serviceId: string, formVersion: number, session?: ClientSession) {
-    const service = await CatalogueServiceModel.findOne({ _id: serviceId, active: true })
+    const service = await CatalogueServiceModel.findOne({
+      _id: serviceId,
+      active: true,
+      needsReview: { $ne: true },
+    })
       .select('_id key name category requiredDocuments')
       .session(session ?? null)
       .lean();

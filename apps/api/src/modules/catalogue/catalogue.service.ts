@@ -19,7 +19,7 @@ import mongoose from 'mongoose';
 import type { Request } from 'express';
 import type { Actor } from '../../common/actor';
 import { AuditService } from '../identity/audit.service';
-import { CatalogueRepository } from './catalogue.repository';
+import { CatalogueRepository, type NeedsReviewCatalogueRow } from './catalogue.repository';
 import type { CatalogueServiceRecord } from './models';
 
 @Injectable()
@@ -53,6 +53,26 @@ export class CatalogueService {
       items: result.items.map((service) =>
         ServiceManagementRecordSchema.parse(toManagementService(service)),
       ),
+      total: result.total,
+      page,
+      pageSize,
+    };
+  }
+
+  async needsReviewReport(actor: Actor, pageValue?: string, pageSizeValue?: string) {
+    const { page, pageSize } = pagination(pageValue, pageSizeValue);
+    const result = await this.catalogue.listNeedsReview(actor, page, pageSize);
+    return {
+      items: result.items.map((row: NeedsReviewCatalogueRow) => ({
+        key: row.key,
+        name: row.name,
+        category: row.category,
+        active: row.active,
+        needsReview: row.needsReview,
+        priceConfigured: row.priceConfigured,
+        requiredDocuments: row.requiredDocuments,
+        turnaroundHours: row.turnaroundHours,
+      })),
       total: result.total,
       page,
       pageSize,

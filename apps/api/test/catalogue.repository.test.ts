@@ -73,3 +73,57 @@ test('catalogue list pages are bounded and preserve total count metadata', async
   await assert.rejects(() => service.publicServices('0', '25'), /Page must be positive/);
   await assert.rejects(() => service.publicServices('1', '101'), /Page must be positive/);
 });
+
+test('needs-review report is permissioned, paginated, and exposes safe metadata', async () => {
+  const service = new CatalogueService(
+    {
+      listNeedsReview: async (admin: Actor, page: number, pageSize: number) => {
+        assert.equal(admin.kind, 'admin');
+        assert.equal(page, 2);
+        assert.equal(pageSize, 25);
+        return {
+          items: [
+            {
+              key: 'synthetic-gst-registration',
+              name: 'SYNTHETIC GST registration',
+              category: 'synthetic',
+              active: false,
+              needsReview: true,
+              priceConfigured: false,
+              requiredDocuments: ['synthetic-id'],
+              turnaroundHours: 24,
+            },
+          ],
+          total: 26,
+        };
+      },
+    } as unknown as CatalogueRepository,
+    {} as never,
+  );
+  const result = await service.needsReviewReport(
+    actor('admin', [Permission.servicesManage]),
+    '2',
+    '25',
+  );
+  assert.deepEqual(result, {
+    items: [
+      {
+        key: 'synthetic-gst-registration',
+        name: 'SYNTHETIC GST registration',
+        category: 'synthetic',
+        active: false,
+        needsReview: true,
+        priceConfigured: false,
+        requiredDocuments: ['synthetic-id'],
+        turnaroundHours: 24,
+      },
+    ],
+    total: 26,
+    page: 2,
+    pageSize: 25,
+  });
+  await assert.rejects(
+    () => repository.listNeedsReview(actor('admin', [Permission.plansManage])),
+    /Permission denied/,
+  );
+});

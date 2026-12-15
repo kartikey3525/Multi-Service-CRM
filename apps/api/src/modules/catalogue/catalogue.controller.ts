@@ -59,6 +59,17 @@ export class AdminCatalogueController {
     return this.catalogue.adminServices(request.actor, page, pageSize);
   }
 
+  @Get('services/review')
+  @RequirePermission(Permission.servicesManage, 'admin')
+  needsReview(
+    @Req() request: CatalogueRequest,
+    @Query('page') page?: string,
+    @Query('pageSize') pageSize?: string,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.catalogue.needsReviewReport(request.actor, page, pageSize);
+  }
+
   @Post('services')
   @RequirePermission(Permission.servicesManage, 'admin')
   createService(@Body() body: unknown, @Req() request: CatalogueRequest) {

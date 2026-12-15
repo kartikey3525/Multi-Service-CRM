@@ -137,6 +137,14 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] Focused M6-06 suite passed 14/14 for the synthetic one-page-website fixture and fail-closed catalogue behavior.
 - [x] Implementation recorded locally; the follow-up evidence commit carries the required `M6-06:` task prefix.
 - [ ] No design or browser/UI evidence is in scope; M6-07 remains unstarted.
+
+### M6-07 synthetic needs-review report — 2026-12-15
+
+- [x] Standing owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 70.
+- [x] Tests-first report coverage passed for admin permission, bounded pagination, safe metadata, and fail-closed `needsReview` semantics.
+- [x] `GET /v1/admin/services/review` uses the existing `services.manage` permission; public, partner, and orderable repository paths exclude `needsReview` services.
+- [x] No production catalogue data, prices, tax/legal behavior, payment, or external integration was added; M6-08 remains unstarted.
+- [ ] Real-Mongo report workflow and browser/Playwright/responsive/accessibility checks were not run for this API-only slice.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
 - [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.

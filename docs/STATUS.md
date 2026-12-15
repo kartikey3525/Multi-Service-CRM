@@ -630,6 +630,15 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Focused tests passed 14/14, including schema/location, inactive/needs-review/unpublished defaults, idempotent website-fixture re-import, and OA-03 activation refusal.
 - No design delivery, hosting integration, production import, or UI change was added. Browser, Playwright, responsive, and accessibility checks were not run.
 
+### M6-07 synthetic needs-review report evidence (2026-12-15)
+
+- The bounded owner-authorized scope and five acceptance criteria are recorded in `QUESTIONS.md` item 70.
+- Tests-first API coverage passed 6/6 in the focused catalogue repository suite. The full API suite passed 91 tests with 11 Mongo-only tests skipped; typecheck, lint, and build passed.
+- `GET /v1/admin/services/review` requires the existing admin `services.manage` permission, applies bounded pagination and stable category/key sorting, and returns only safe catalogue metadata. Public, partner, and orderable queries now exclude `needsReview` services even if active, priced, or form-approved.
+- Catalogue configuration is global and the repository documents that explicit exception to `scopeToActor`; partner-owned order data remains repository-scoped. OA-03 activation refusal and idempotent synthetic imports remain unchanged.
+- Compose/Mongo preflight: nine services were running, all eight services with health checks were healthy, Mongo Express had no health check, and Mongo `hello` reported writable `rs0` primary `db:27017`.
+- No real-Mongo needs-review workflow, browser, Playwright, responsive, or accessibility checks were run for this API-only slice. M6-08 remains unstarted.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.
