@@ -145,6 +145,13 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] `GET /v1/admin/services/review` uses the existing `services.manage` permission; public, partner, and orderable repository paths exclude `needsReview` services.
 - [x] No production catalogue data, prices, tax/legal behavior, payment, or external integration was added; M6-08 remains unstarted.
 - [ ] Real-Mongo report workflow and browser/Playwright/responsive/accessibility checks were not run for this API-only slice.
+
+### M6-08 isolated category lifecycle — 2026-12-15
+
+- [x] Owner-authorized bounded scope and five acceptance criteria recorded in `QUESTIONS.md` item 71.
+- [x] Tests-first isolated workflow added for one synthetic order per category, covering draft creation, approved-form submission/hold, assignment, processing, completion, private output, invoice, settled hold, immutable event, and idempotent replay.
+- [ ] The focused workflow was run URI-free and skipped because no supported isolated test-only Mongo URI was available; no application database was touched.
+- [ ] Browser, Playwright, responsive, accessibility, and M7 checks were not run; M7 remains unstarted.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
 - [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.

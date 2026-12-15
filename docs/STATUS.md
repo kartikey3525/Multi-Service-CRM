@@ -639,6 +639,13 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Compose/Mongo preflight: nine services were running, all eight services with health checks were healthy, Mongo Express had no health check, and Mongo `hello` reported writable `rs0` primary `db:27017`.
 - No real-Mongo needs-review workflow, browser, Playwright, responsive, or accessibility checks were run for this API-only slice. M6-08 remains unstarted.
 
+### M6-08 isolated category lifecycle evidence (2026-12-15)
+
+- The bounded owner-authorized scope and five acceptance criteria are recorded in `QUESTIONS.md` item 71.
+- Tests-first coverage adds one synthetic order per synthetic category through draft creation, approved-form submission/hold, assignment, processing, and completion in the existing isolated Mongo integration harness. Assertions cover integer-paise snapshots, private output documents, invoices, settled holds, immutable completion events, and idempotent replay.
+- The focused integration harness was run with `MONGODB_TEST_URI` explicitly removed and skipped safely because no supported isolated test-only URI was available. No application database or named volume was written.
+- API test typechecking passed. Browser, Playwright, responsive, accessibility, and live Mongo workflow checks were not run. M7 was not started.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.

@@ -2059,6 +2059,172 @@ test(
         );
         assert.equal((await db.collection('wallets').findOne({ _id: wallet._id }))?.heldPaise, 0);
       });
+
+      await t.test(
+        'M6-08 completes one synthetic order per category in the isolated database',
+        async () => {
+          const { CommissionRuleModel } =
+            await import('../src/modules/commissions/commission.models');
+          const suffix = randomUUID().replaceAll('-', '').slice(0, 10);
+          const categories = [`m608-${suffix}-gst`, `m608-${suffix}-registration`];
+          const services = [] as Array<{ id: string; category: string; key: string }>;
+          for (const [index, category] of categories.entries()) {
+            const categoryKey = category.replaceAll('-', '_');
+            await ServiceCategoryModel.create({
+              key: categoryKey,
+              name: `SYNTHETIC M6-08 ${category}`,
+              active: true,
+              sortOrder: index,
+            });
+            const service = await CatalogueServiceModel.create({
+              key: `m608_${suffix}_${index}`,
+              name: `SYNTHETIC M6-08 service ${index}`,
+              category,
+              description: 'Synthetic isolated lifecycle fixture.',
+              basePricePaise: 1000 + index,
+              costPaise: 500,
+              gstRateBps: 0,
+              requiredDocuments: ['synthetic-id'],
+              turnaroundHours: 24,
+              active: true,
+              needsReview: false,
+            });
+            await ServiceFormModel.create({
+              serviceId: service._id,
+              latestVersion: 1,
+              versions: [
+                {
+                  version: 1,
+                  fields: [
+                    { key: 'customer_name', label: 'Customer name', type: 'text', required: true },
+                  ],
+                  published: true,
+                  createdAt: new Date(),
+                },
+              ],
+            });
+            await ServicePricingModel.create({
+              serviceId: service._id,
+              revision: 1,
+              pricePaise: 1000 + index,
+              gstRateBps: 0,
+              taxTreatmentCode: 'SYNTHETIC_M608',
+              effectiveFrom: new Date('2026-01-01T00:00:00.000Z'),
+              pricingApproved: true,
+              approvedBy: pricingApprover._id,
+              approvedAt: new Date(),
+              approvedFormVersion: 1,
+              formApprovedBy: pricingApprover._id,
+              formApprovedAt: new Date(),
+              createdBy: manager._id,
+            });
+            services.push({ id: String(service._id), category, key: service.key });
+          }
+
+          const lifecycleWallets = db.collection('wallets');
+          await lifecycleWallets.updateOne(
+            { partnerId: partner._id },
+            { $set: { balancePaise: 1_000_000, heldPaise: 0, status: 'active', currency: 'INR' } },
+            { upsert: true },
+          );
+          const completedIds: string[] = [];
+          for (const [index, service] of services.entries()) {
+            const idempotencyKey = `m608-${suffix}-${index}`;
+            const draft = await request(http)
+              .post('/api/v1/partner/orders/drafts')
+              .set('x-test-session', 'catalogue-partner')
+              .send({
+                serviceId: service.id,
+                formVersion: 1,
+                idempotencyKey,
+                customer: { name: `SYNTHETIC M6-08 ${service.category}` },
+                answers: { customer_name: `SYNTHETIC M6-08 ${service.category}` },
+              })
+              .expect(201);
+            assert.equal(draft.body.status, 'draft');
+            assert.equal(draft.body.formSnapshot.version, 1);
+            const orderId = draft.body.id as string;
+            const submit = await request(http)
+              .post(`/api/v1/partner/orders/drafts/${orderId}/submit`)
+              .set('x-test-session', 'catalogue-partner')
+              .expect(200);
+            assert.equal(submit.body.status, 'submitted');
+            assert.equal(submit.body.totalPaise, 1000 + index);
+            await request(http)
+              .post(`/api/v1/admin/orders/${orderId}/assign`)
+              .set('x-test-session', 'catalogue-manager')
+              .send({ processorId: String(manager._id), reason: 'Synthetic processing' })
+              .expect(200);
+            await request(http)
+              .post(`/api/v1/admin/orders/${orderId}/start`)
+              .set('x-test-session', 'catalogue-manager')
+              .expect(200);
+            await CommissionRuleModel.create({
+              serviceId: new mongoose.Types.ObjectId(service.id),
+              partnerId: partner._id,
+              rateBps: 100,
+              effectiveFrom: new Date('2026-01-01'),
+              approvedAt: new Date('2026-01-01'),
+              version: 1,
+              active: true,
+            });
+            const output = await db.collection('order_documents').insertOne({
+              orderId: new mongoose.Types.ObjectId(orderId),
+              partnerId: partner._id,
+              visibility: 'private',
+              status: 'completed',
+            });
+            const completed = await request(http)
+              .post(`/api/v1/admin/orders/${orderId}/complete`)
+              .set('x-test-session', 'catalogue-manager')
+              .send({ documentIds: [String(output.insertedId)] })
+              .expect(200);
+            assert.equal(completed.body.status, 'completed');
+            assert.equal(
+              await db.collection('order_holds').countDocuments({
+                orderId: new mongoose.Types.ObjectId(orderId),
+                status: 'active',
+              }),
+              0,
+            );
+            assert.equal(
+              await OrderEventModel.countDocuments({
+                orderId: new mongoose.Types.ObjectId(orderId),
+                event: 'order_completed',
+              }),
+              1,
+            );
+            assert.equal(
+              await db.collection('invoices').countDocuments({
+                orderId: new mongoose.Types.ObjectId(orderId),
+                kind: 'order',
+              }),
+              1,
+            );
+            const replay = await request(http)
+              .post('/api/v1/partner/orders/drafts')
+              .set('x-test-session', 'catalogue-partner')
+              .send({
+                serviceId: service.id,
+                formVersion: 1,
+                idempotencyKey,
+                customer: { name: `SYNTHETIC M6-08 ${service.category}` },
+                answers: { customer_name: `SYNTHETIC M6-08 ${service.category}` },
+              })
+              .expect(200);
+            assert.equal(replay.body.id, orderId);
+            completedIds.push(orderId);
+          }
+          assert.equal(new Set(completedIds).size, categories.length);
+          assert.equal(
+            await OrderModel.countDocuments({
+              _id: { $in: completedIds.map((id) => new mongoose.Types.ObjectId(id)) },
+              status: 'completed',
+            }),
+            categories.length,
+          );
+        },
+      );
     } finally {
       if (previousEnvironment === undefined) delete process.env.NODE_ENV;
       else process.env.NODE_ENV = previousEnvironment;

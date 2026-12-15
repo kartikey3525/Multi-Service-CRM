@@ -84,6 +84,17 @@ documents the explicit global exception to `scopeToActor`; partner-owned order
 data remains actor-scoped through the OrdersRepository. No production prices,
 tax/legal, payment, or external integration behavior is introduced.
 
+## M6-08 isolated category lifecycle
+
+The isolated M6-08 integration fixture creates one synthetic order per
+synthetic category and advances each order through the existing draft,
+submission/hold, assignment, processing, and completion endpoints. It uses
+synthetic approvals only inside a disposable test database; no release
+catalogue or local application data is enabled. The workflow asserts integer-
+paise snapshots, private output documents, settled holds, invoices,
+immutable completion events, and idempotent draft replay. Existing billing,
+commission, permission, and actor-scoping boundaries remain authoritative.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

@@ -1,16 +1,18 @@
 # Open questions for the owner
 
-11. **Screenshot tracking:** Should generated demo screenshots under `docs/screenshots/` stay tracked in Git, or should they be ignored and regenerated locally/on demand?
+71. **M6-08 isolated category lifecycle — owner-authorized and bounded 2026-12-15.** Scope: in one disposable test database only, create one synthetic order for each synthetic catalogue category and advance each order through draft creation, approved-form submission/hold, assignment, processing, and completion. Acceptance: (1) every synthetic category has exactly one order and each order snapshots its service/form and integer-paise amount; (2) the transition sequence reaches `completed` only through existing permissioned endpoints and the assigned processor; (3) each completion has one private output document, one immutable completion event, one invoice, and one settled hold with no active hold remaining; (4) rerunning the isolated workflow is idempotent and creates no duplicate order or lifecycle side effects; (5) synthetic activation/approval flags exist only in the disposable database and no local release catalogue or production data changes. Assumptions: synthetic categories and prices are test fixtures only, existing invoice/GST and commission services are authoritative, and no M7 work or new payment/tax/legal behavior is introduced.
 
-1. **GST rounding convention — decided 2026-11-24.** Round half-up per line to the nearest paise. For intra-state tax, allocate any odd paise to SGST.
+72. **Screenshot tracking:** Should generated demo screenshots under `docs/screenshots/` stay tracked in Git, or should they be ignored and regenerated locally/on demand?
 
-1. **Confirm account lockout defaults.** Implemented defaults: lock after 5 failed login attempts for 15 minutes. Both are environment-configurable.
+73. **GST rounding convention — decided 2026-11-24.** Round half-up per line to the nearest paise. For intra-state tax, allocate any odd paise to SGST.
 
-1. **Confirm session duration defaults.** Implemented defaults: 4 hours for administrators and 12 hours for partners. Both are environment-configurable.
+74. **Confirm account lockout defaults.** Implemented defaults: lock after 5 failed login attempts for 15 minutes. Both are environment-configurable.
 
-1. **Production MongoDB authorization.** Atlas roles are provisioned out of band. Migrations only verify required roles and prepare collections/indexes. Local MongoDB mirrors the `crm`/`crm_immutable` database split; staging authorization probes remain deferred until release preparation.
+75. **Confirm session duration defaults.** Implemented defaults: 4 hours for administrators and 12 hours for partners. Both are environment-configurable.
 
-1. **M1 security threshold review.** Login and password-reset IP/account limits now use Redis expiring counters, in addition to account lockout. Review the configurable defaults against production traffic and the trusted one-hop proxy before staging.
+76. **Production MongoDB authorization.** Atlas roles are provisioned out of band. Migrations only verify required roles and prepare collections/indexes. Local MongoDB mirrors the `crm`/`crm_immutable` database split; staging authorization probes remain deferred until release preparation.
+
+77. **M1 security threshold review.** Login and password-reset IP/account limits now use Redis expiring counters, in addition to account lockout. Review the configurable defaults against production traffic and the trusted one-hop proxy before staging.
 
 The stack is settled in `docs/DECISIONS.md`: Next.js, NestJS, MongoDB/Mongoose, Redis for sessions and queues only, and RustFS for local S3-compatible object storage. The S3 endpoint can be replaced with another provider. The roadmap's full text is preserved in `docs/SPEC.md` and `docs/ARCHITECTURE.md`; where source extracts conflict with the recorded project decision, the project decision governs implementation.
 
