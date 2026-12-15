@@ -64,6 +64,14 @@ document/form metadata, integer-paise placeholder handling, inactive and
 activation refusal. It does not perform bookkeeping calculations or assert
 accounting/legal outcomes.
 
+## M6-06 synthetic one-page website
+
+`apps/api/test/fixtures/synthetic-one-page-website.yaml` is a clearly marked
+fixture outside `ops/catalogue/`. It verifies only the shared catalogue schema,
+document/form metadata, integer-paise placeholder handling, inactive and
+`needsReview` defaults, unpublished forms, idempotent re-import, and OA-03
+activation refusal. It does not deliver design work, hosting, or legal claims.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

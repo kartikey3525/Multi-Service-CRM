@@ -620,6 +620,16 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Standing owner authorization covers M6-05 through M6-08; this task is limited to the synthetic monthly-accounting fixture and five criteria in `QUESTIONS.md` item 68.
 - No bookkeeping calculations, legal/accounting interpretation, production catalogue import, or M6-06 work is included.
 
+### M6-06 synthetic one-page website authorization (2026-12-15)
+
+- Standing owner authorization covers M6-06 through M6-08; this task is limited to the synthetic one-page-website fixture and five criteria in `QUESTIONS.md` item 69.
+- No design delivery, external hosting, production catalogue import, or M6-07 work is included.
+
+### M6-06 synthetic one-page website evidence (2026-12-15)
+
+- Focused tests passed 14/14, including schema/location, inactive/needs-review/unpublished defaults, idempotent website-fixture re-import, and OA-03 activation refusal.
+- No design delivery, hosting integration, production import, or UI change was added. Browser, Playwright, responsive, and accessibility checks were not run.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.

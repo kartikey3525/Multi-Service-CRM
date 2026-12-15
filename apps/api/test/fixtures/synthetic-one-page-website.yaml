@@ -1,0 +1,24 @@
+# SYNTHETIC M6-06 fixture only. Never copy into ops/catalogue/ or release data.
+key: synthetic_one_page_website
+name: Synthetic one-page website
+category:
+  key: synthetic_web_design
+  name: Synthetic web design
+  sortOrder: 994
+description: Synthetic engineering fixture for M6-06.
+requiredDocuments:
+  - synthetic_brand_brief
+  - synthetic_contact_details
+turnaroundHours: 144
+pricePaise: 100
+gstRateBps: 1800
+form:
+  fields:
+    - key: synthetic_site_title
+      label: Synthetic site title
+      type: text
+      required: true
+    - key: synthetic_sections
+      label: Synthetic sections
+      type: number
+      required: true
