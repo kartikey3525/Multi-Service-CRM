@@ -3,6 +3,7 @@ import mongoose, { Schema, Types } from 'mongoose';
 export interface CustomerRecord {
   _id: Types.ObjectId;
   partnerId: Types.ObjectId;
+  sourceLeadId?: Types.ObjectId;
   fullName: string;
   mobile: string;
   email?: string;
@@ -33,6 +34,7 @@ export interface CustomerNoteRecord {
 const customerSchema = new Schema<CustomerRecord>(
   {
     partnerId: { type: Schema.Types.ObjectId, required: true, index: true },
+    sourceLeadId: Schema.Types.ObjectId,
     fullName: { type: String, required: true, trim: true, minlength: 1, maxlength: 160 },
     mobile: { type: String, required: true, trim: true, maxlength: 24 },
     email: { type: String, trim: true, lowercase: true, maxlength: 254 },
@@ -43,6 +45,10 @@ const customerSchema = new Schema<CustomerRecord>(
 customerSchema.index(
   { partnerId: 1, createdAt: -1, _id: -1 },
   { name: 'crm_customers_partner_created' },
+);
+customerSchema.index(
+  { sourceLeadId: 1 },
+  { unique: true, sparse: true, name: 'crm_customers_source_lead_unique' },
 );
 
 const businessSchema = new Schema<CustomerBusinessRecord>(

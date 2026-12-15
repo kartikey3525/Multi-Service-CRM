@@ -61,4 +61,11 @@ export class LeadController {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.leads.activity(request.actor, leadId, body);
   }
+
+  @Post(':leadId/convert')
+  @RequirePermission(Permission.leadsManage, 'partner')
+  convert(@Param('leadId') leadId: string, @Req() request: LeadRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.leads.convert(request.actor, leadId);
+  }
 }

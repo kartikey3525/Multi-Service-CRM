@@ -1,9 +1,11 @@
 import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
-import { Types } from 'mongoose';
+import mongoose, { Types } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { ActivityModel, LeadModel, type LeadStage } from './models';
 import { canTransitionLead } from './lead.transitions';
+import { CustomerModel } from './customer.models';
+import { canConvertLead } from './lead.conversion';
 
 @Injectable()
 export class LeadRepository {
@@ -95,5 +97,65 @@ export class LeadRepository {
     ]);
     if (!activity) throw new Error('Activity creation failed.');
     return activity.toObject();
+  }
+
+  async convert(actor: Actor, leadId: string) {
+    this.require(actor, Permission.leadsManage);
+    if (!Types.ObjectId.isValid(leadId)) return null;
+    const session = await mongoose.startSession();
+    try {
+      let converted: unknown;
+      try {
+        await session.withTransaction(async () => {
+          const lead = await LeadModel.findOne(scopeToActor(actor, { _id: leadId }, 'partnerId'))
+            .session(session)
+            .lean();
+          if (!lead) return;
+          if (!canConvertLead(lead.stage))
+            throw new ConflictException('Only won leads can be converted.');
+          const existing = await CustomerModel.findOne(
+            scopeToActor(actor, { sourceLeadId: lead._id }, 'partnerId'),
+          )
+            .session(session)
+            .lean();
+          if (existing) {
+            converted = existing;
+            return;
+          }
+          const [customer] = await CustomerModel.create(
+            [
+              {
+                partnerId: lead.partnerId,
+                sourceLeadId: lead._id,
+                fullName: lead.name,
+                mobile: lead.mobile,
+                ...(lead.email ? { email: lead.email } : {}),
+                consent: Boolean(lead.consentAt),
+              },
+            ],
+            { session },
+          );
+          if (!customer) throw new Error('Customer conversion failed.');
+          await LeadModel.updateOne(
+            scopeToActor(
+              actor,
+              { _id: lead._id, stage: 'won', customerId: { $exists: false } },
+              'partnerId',
+            ),
+            { $set: { customerId: customer._id } },
+            { session },
+          );
+          converted = customer.toObject();
+        });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 11000) throw error;
+        converted = await CustomerModel.findOne(
+          scopeToActor(actor, { sourceLeadId: new Types.ObjectId(leadId) }, 'partnerId'),
+        ).lean();
+      }
+      return converted ?? null;
+    } finally {
+      await session.endSession();
+    }
   }
 }

@@ -48,3 +48,10 @@ and append-only activities at `/v1/partner/leads`. `LeadRepository` applies
 terminal outcomes cannot be changed. List results are capped at 100 and may
 filter by stage or normalized text search. Owner assignment, follow-ups,
 conversion, CSV, notifications, and production integrations remain deferred.
+
+## M7-04 conversion slice
+
+The bounded conversion endpoint accepts only a partner-scoped `won` lead and
+creates one customer linked by `sourceLeadId` in a Mongo transaction. A unique
+sparse source-lead index makes retries and concurrent requests return the same
+customer; no draft order or contact-field deduplication is performed.

@@ -668,6 +668,13 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Focused lead model/transition tests passed 2/2. API lint and typecheck passed. Full project tests and browser checks are pending after final documentation.
 - Compose services were healthy and Mongo reported a writable `rs0` primary before changes. No migration or data seed was needed because M7-01 already created the lead/activity collections. M7-04 was not started.
 
+### M7-04 lead conversion slice — 2026-12-15
+
+- The owner’s standing M7 authorization and five bounded acceptance criteria are recorded in `QUESTIONS.md`.
+- Tests-first implementation adds a transaction-backed `POST /v1/partner/leads/:leadId/convert` path. Only scoped `won` leads with `leads.manage` may convert; `sourceLeadId` is unique and concurrent/replayed requests return the same customer.
+- Migration `202612150038-crm-lead-conversion.js` extends the existing lead validator without deleting records. Focused conversion/migration tests passed 3/3; API typecheck passed.
+- Compose and Mongo writable-primary checks passed before changes. Full project checks and browser/responsive/accessibility checks are pending; draft-order creation and M7-05 were not started.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.

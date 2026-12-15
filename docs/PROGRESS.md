@@ -364,3 +364,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Standing M7 authorization and five acceptance criteria recorded in `QUESTIONS.md`.
 - [x] Partner-scoped manual lead create/list with stage/search filters, ordered stage changes, and append-only activities implemented through repository/service/controller boundaries.
 - [ ] Full project checks and browser/responsive/accessibility evidence remain to be run; lead owner assignment, follow-ups, conversion, CSV, and M7-04 remain out of scope.
+
+## M7-04 lead conversion slice — 2026-12-15
+
+- [x] Standing M7 authorization and five acceptance criteria recorded in `QUESTIONS.md`.
+- [x] Scoped `won` lead conversion creates one linked customer transactionally with unique source-lead idempotency.
+- [ ] Full project checks, real-Mongo conversion workflow, and browser/accessibility evidence remain open; draft-order creation and M7-05 are not started.

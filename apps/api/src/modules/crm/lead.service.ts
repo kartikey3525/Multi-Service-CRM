@@ -78,4 +78,10 @@ export class LeadService {
     if (!activity) throw new NotFoundException('Lead not found.');
     return activity;
   }
+
+  async convert(actor: Actor, id: string) {
+    const customer = await this.leads.convert(actor, id);
+    if (!customer) throw new NotFoundException('Lead not found.');
+    return customer;
+  }
 }
