@@ -594,7 +594,7 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 
 ### M6-02 synthetic GST registration authorization (2026-12-14)
 
-- The owner authorized only the synthetic GST-registration verification slice and explicitly excluded the remaining GST group and M6-03. The five criteria are recorded in `QUESTIONS.md` item 65.
+- The owner authorized the synthetic GST-registration verification slice under the M6-02 standing authorization. The five criteria are recorded in `QUESTIONS.md` item 65.
 - M6-02 implementation is pending tests-first coverage. Production catalogue data and `ops/catalogue/` remain unchanged.
 
 ### M6-02 synthetic GST registration evidence (2026-12-14)
@@ -604,6 +604,16 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - The API health failure was diagnosed from Nest logs as missing `yaml` in the stale anonymous dependency volume. Recreating only the API service with a renewed anonymous volume restored startup; Compose then reported the API healthy. Named data volumes were preserved.
 - A synthetic import was attempted against a separate database derived in-process from local runtime configuration. Mongo correctly denied the application identity on that database, so no test-database import acceptance is claimed and no production database was used for the synthetic fixture.
 - Shared/API typecheck, lint, build, and API tests passed (86 passed, 11 Mongo-only skipped). Browser, Playwright, responsive, and accessibility checks were not run; this slice has no UI changes. M6-03 and the remaining GST-group work remain unstarted.
+
+### M6-03 synthetic salaried ITR authorization (2026-12-15)
+
+- Standing owner authorization covers M6-03 through M6-08; this task is limited to the synthetic salaried-ITR fixture and five criteria in `QUESTIONS.md` item 66.
+- No real ITR rules, tax calculations, production prices, external filing integration, or M6-04 work are included.
+
+### M6-03 synthetic salaried ITR evidence (2026-12-15)
+
+- Tests-first focused suite passed 11/11, covering the synthetic fixture's schema, location outside `ops/catalogue/`, inactive/`needsReview`/unpublished defaults, idempotent re-import, and OA-03 activation refusal.
+- No runtime tax calculation, filing workflow, production catalogue import, or external service was added. Browser, Playwright, responsive, and accessibility checks were not run because this slice has no UI changes.
 
 ## B6 follow-up check — 2026-12-03
 

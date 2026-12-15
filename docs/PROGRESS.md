@@ -107,7 +107,14 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 ### M6-02 synthetic GST registration — 2026-12-14
 
 - [x] Owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 65; only this synthetic slice is authorized.
-- [ ] Tests and implementation pending; M6-03 and all other GST-group work remain unstarted.
+- [x] M6-02 completed its authorized synthetic GST slice; M6-03 is now the active task under standing authorization.
+
+### M6-03 synthetic salaried ITR — 2026-12-15
+
+- [x] Standing owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 66.
+- [ ] Tests and implementation pending; M6-04 remains unstarted.
+- [x] Focused M6-03 suite passed 11/11; the synthetic salaried-ITR fixture remains outside `ops/catalogue/`, inactive, needs review, unpublished, idempotent, and OA-03-gated.
+- [ ] No real ITR computation, filing integration, or browser/UI evidence is in scope; M6-04 remains unstarted.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
 - [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.

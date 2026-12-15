@@ -37,6 +37,15 @@ provisioned with an authorized test identity before claiming real-Mongo import
 acceptance; the local application identity is intentionally not granted access
 to arbitrary databases.
 
+## M6-03 synthetic salaried ITR
+
+`apps/api/test/fixtures/synthetic-salaried-itr.yaml` is a clearly marked
+synthetic fixture outside `ops/catalogue/`. It verifies only catalogue schema,
+documents/form metadata, integer-paise placeholder handling, inactive and
+`needsReview` defaults, unpublished forms, idempotent re-import, and the OA-03
+activation guard. It does not calculate income tax, interpret filing law, or
+connect to an external filing service.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

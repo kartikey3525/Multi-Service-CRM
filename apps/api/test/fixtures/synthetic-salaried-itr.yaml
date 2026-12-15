@@ -1,0 +1,24 @@
+# SYNTHETIC M6-03 fixture only. Never copy into ops/catalogue/ or release data.
+key: synthetic_salaried_itr
+name: Synthetic salaried ITR
+category:
+  key: synthetic_income_tax
+  name: Synthetic income tax
+  sortOrder: 991
+description: Synthetic engineering fixture for M6-03.
+requiredDocuments:
+  - synthetic_pan
+  - synthetic_salary_summary
+turnaroundHours: 96
+pricePaise: 100
+gstRateBps: 1800
+form:
+  fields:
+    - key: synthetic_taxpayer_name
+      label: Synthetic taxpayer name
+      type: text
+      required: true
+    - key: synthetic_salary_amount
+      label: Synthetic salary amount
+      type: number
+      required: true
