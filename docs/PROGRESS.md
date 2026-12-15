@@ -135,6 +135,7 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [x] Standing owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 69.
 - [ ] Tests and implementation pending; M6-07 remains unstarted.
 - [x] Focused M6-06 suite passed 14/14 for the synthetic one-page-website fixture and fail-closed catalogue behavior.
+- [x] Implementation recorded locally; the follow-up evidence commit carries the required `M6-06:` task prefix.
 - [ ] No design or browser/UI evidence is in scope; M6-07 remains unstarted.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
