@@ -1,0 +1,24 @@
+# SYNTHETIC M6-05 fixture only. Never copy into ops/catalogue/ or release data.
+key: synthetic_monthly_accounting
+name: Synthetic monthly accounting package
+category:
+  key: synthetic_accounting
+  name: Synthetic accounting
+  sortOrder: 993
+description: Synthetic engineering fixture for M6-05.
+requiredDocuments:
+  - synthetic_trial_balance
+  - synthetic_bank_statement
+turnaroundHours: 120
+pricePaise: 100
+gstRateBps: 1800
+form:
+  fields:
+    - key: synthetic_period
+      label: Synthetic accounting period
+      type: text
+      required: true
+    - key: synthetic_records_count
+      label: Synthetic records count
+      type: number
+      required: true

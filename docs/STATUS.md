@@ -615,6 +615,16 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Standing owner authorization covers M6-04 through M6-08; this task is limited to the synthetic Udyam fixture and five criteria in `QUESTIONS.md` item 67.
 - No government filing, legal interpretation, production catalogue import, or M6-05 work is included.
 
+### M6-05 synthetic monthly accounting authorization (2026-12-15)
+
+- Standing owner authorization covers M6-05 through M6-08; this task is limited to the synthetic monthly-accounting fixture and five criteria in `QUESTIONS.md` item 68.
+- No bookkeeping calculations, legal/accounting interpretation, production catalogue import, or M6-06 work is included.
+
+### M6-05 synthetic monthly accounting evidence (2026-12-15)
+
+- Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.
+- No bookkeeping calculations, accounting/legal behavior, production import, or UI change was added. Browser, Playwright, responsive, and accessibility checks were not run.
+
 ### M6-04 synthetic Udyam registration evidence (2026-12-15)
 
 - Focused tests passed 12/12, including schema/location, inactive/needs-review/unpublished defaults, idempotent Udyam re-import, and OA-03 activation refusal.

@@ -55,6 +55,15 @@ document/form metadata, integer-paise placeholder handling, inactive and
 activation refusal. It does not perform a government filing or assert legal
 eligibility.
 
+## M6-05 synthetic monthly accounting
+
+`apps/api/test/fixtures/synthetic-monthly-accounting.yaml` is a clearly marked
+fixture outside `ops/catalogue/`. It verifies only the shared catalogue schema,
+document/form metadata, integer-paise placeholder handling, inactive and
+`needsReview` defaults, unpublished forms, idempotent re-import, and OA-03
+activation refusal. It does not perform bookkeeping calculations or assert
+accounting/legal outcomes.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,

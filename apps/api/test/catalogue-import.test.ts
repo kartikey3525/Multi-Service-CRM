@@ -141,6 +141,20 @@ test('synthetic Udyam fixture imports fail-closed and idempotently', async () =>
   assert.equal(repository.state.forms[0]!.published, false);
 });
 
+test('synthetic monthly accounting fixture imports fail-closed and idempotently', async () => {
+  const fixture = join(dirname(__filename), 'fixtures/synthetic-monthly-accounting.yaml');
+  const repository = new MemoryImportRepository();
+  const directory = await fixtureDirectory(await readFile(fixture, 'utf8'));
+  const first = await importCatalogue(directory, repository);
+  const second = await importCatalogue(directory, repository);
+
+  assert.equal(first.changed, 1);
+  assert.equal(second.changed, 0);
+  assert.equal(repository.state.services[0]!.active, false);
+  assert.equal(repository.state.services[0]!.needsReview, true);
+  assert.equal(repository.state.forms[0]!.published, false);
+});
+
 test('unchanged imports are idempotent and changed forms append one version', async () => {
   const repository = new MemoryImportRepository();
   const directory = await fixtureDirectory(validDocument);
