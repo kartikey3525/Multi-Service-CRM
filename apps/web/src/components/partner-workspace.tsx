@@ -130,6 +130,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
     customer: Row;
     serviceHistory: Row[];
     reminders: Row[];
+    businesses?: Row[];
+    notes?: Row[];
   }>();
   const [selectedCustomerId, setSelectedCustomerId] = useState('');
   const [search, setSearch] = useState('');
@@ -400,9 +402,13 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setCustomerDetailLoading(true);
     try {
       setSelectedCustomer(
-        await apiGet<{ customer: Row; serviceHistory: Row[]; reminders: Row[] }>(
-          `/v1/partner/customers/${id}`,
-        ),
+        await apiGet<{
+          customer: Row;
+          serviceHistory: Row[];
+          reminders: Row[];
+          businesses?: Row[];
+          notes?: Row[];
+        }>(`/v1/partner/customers/${id}`),
       );
     } catch (cause) {
       setCustomerDetailError(
@@ -1190,6 +1196,32 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     </div>
                   ) : (
                     <p className="empty-state">{messages.partner.customers.noHistory}</p>
+                  )}
+                  <h3>{messages.partner.customers.businesses}</h3>
+                  {selectedCustomer.businesses?.length ? (
+                    <ul className="customer-reminders">
+                      {selectedCustomer.businesses.map((business) => (
+                        <li key={String(business._id)}>
+                          <strong>{String(business.legalName)}</strong>
+                          <span>{String(business.gstin)}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="empty-state">{messages.partner.customers.noBusinesses}</p>
+                  )}
+                  <h3>{messages.partner.customers.notes}</h3>
+                  {selectedCustomer.notes?.length ? (
+                    <ul className="customer-reminders">
+                      {selectedCustomer.notes.map((note) => (
+                        <li key={String(note._id)}>
+                          <span>{String(note.body)}</span>
+                          <small>{when(note.createdAt)}</small>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="empty-state">{messages.partner.customers.noNotes}</p>
                   )}
                   <h3>{messages.partner.customers.reminders}</h3>
                   {selectedCustomer.reminders.length ? (

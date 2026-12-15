@@ -653,6 +653,14 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Migration `202612150035-crm-foundation.js` passed `node --check` and applied with `make migrate-dev`; it creates the three CRM collections and indexes without deleting existing records.
 - No HTTP endpoints, UI, CSV import, conversion, reminder worker, M7-02, browser, Playwright, responsive, or accessibility work was started.
 
+### M7-02 customer detail slice — 2026-12-15
+
+- The owner’s standing M7 authorization and five bounded acceptance criteria are recorded in `QUESTIONS.md`.
+- Tests-first implementation adds partner-scoped customer, business/GSTIN, and append-only note models, repository/service/controller boundaries, optional order `customerId` linkage, and forward migrations `202612150036-crm-customers.js` and `202612150037-crm-customer-order-link.js`.
+- The customer API applies `scopeToActor`; GSTINs are normalized and validated with a unique customer/GSTIN index; service history is limited to linked orders and sorted newest first. The existing customer workspace now displays businesses and notes with existing loading, empty, retry, and responsive panel behavior.
+- Focused model/migration tests passed 3/3. Root lint, typecheck, and test suites passed (shared 37/37, API 97 passed with 11 Mongo-only tests skipped, web 41/41). The migration applied locally with `make migrate-dev`.
+- Docker Compose and writable Mongo primary were verified before implementation. Both forward migrations applied locally with `make migrate-dev`. No browser, Playwright, dedicated responsive, accessibility audit, or real-Mongo customer API workflow was run. CSV import/export remains deferred; M7-03 was not started.
+
 ### M6-05 synthetic monthly accounting evidence (2026-12-15)
 
 - Focused tests passed 13/13, including schema/location, inactive/needs-review/unpublished defaults, idempotent accounting-fixture re-import, and OA-03 activation refusal.

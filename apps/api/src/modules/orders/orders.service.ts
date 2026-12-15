@@ -116,6 +116,9 @@ export class OrdersService {
                 ...(parsed.data.customer.mobile ? { mobile: parsed.data.customer.mobile } : {}),
                 ...(parsed.data.customer.email ? { email: parsed.data.customer.email } : {}),
               },
+              ...(parsed.data.customer.customerId
+                ? { customerId: new mongoose.Types.ObjectId(parsed.data.customer.customerId) }
+                : {}),
               formSnapshot: {
                 version: orderable.version.version,
                 fields: orderable.version.fields,

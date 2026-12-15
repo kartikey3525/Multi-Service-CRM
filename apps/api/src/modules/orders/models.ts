@@ -8,6 +8,7 @@ export interface OrderRecord {
   serviceId: Types.ObjectId;
   serviceSnapshot: { key: string; name: string; category: string };
   customer: { name: string; email?: string; mobile?: string };
+  customerId?: Types.ObjectId;
   formSnapshot: {
     version: number;
     fields: unknown[];
@@ -56,6 +57,7 @@ const orderSchema = new Schema<OrderRecord>(
       email: { type: String, trim: true, lowercase: true, default: undefined },
       mobile: { type: String, trim: true },
     },
+    customerId: Schema.Types.ObjectId,
     formSnapshot: {
       version: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
       fields: { type: [Schema.Types.Mixed], required: true },

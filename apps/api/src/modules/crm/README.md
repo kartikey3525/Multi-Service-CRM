@@ -13,6 +13,19 @@ record carries `partnerId`; future repository reads and writes must apply
 be idempotent. This slice adds no HTTP endpoints, UI, CSV import, conversion,
 notification worker, or production data.
 
+## M7-02 customer detail slice
+
+The bounded M7-02 slice adds synthetic/local partner-scoped customers,
+businesses with validated GSTINs, and append-only notes. `CustomerRepository`
+is the only API layer that imports these models; every read and write applies
+`scopeToActor` to the partner hierarchy. Customer detail also reads only
+orders carrying the optional `customerId`, ordered newest first. The forward
+forward migrations `202612150036-crm-customers.js` and
+`202612150037-crm-customer-order-link.js` are idempotent and create a unique
+customer/GSTIN index plus the optional order link without deleting records on rollback. CSV import/export,
+lead conversion, production customer data, and external integrations remain
+out of scope for this slice.
+
 ## Public functions
 
 Defined by the module service and controller APIs documented in `docs/API.md`.
@@ -23,4 +36,6 @@ CRM records are partner-scoped; lead conversion is idempotent; reminders fire on
 
 ## Tests that protect this module
 
-Import row errors, duplicate conversion, reminder delivery, and staff access.
+Customer scope, GSTIN validation/uniqueness, append-only notes, service
+history ordering, import row errors, duplicate conversion, reminder delivery,
+and staff access.

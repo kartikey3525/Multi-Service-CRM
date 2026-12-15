@@ -331,6 +331,7 @@ export const OrderDraftInputSchema = z
     formVersion: z.number().int().positive().safe(),
     customer: z
       .object({
+        customerId: id.optional(),
         name: z.string().trim().min(1).max(120),
         email: z.union([z.string().trim().email().max(254), z.literal('')]).optional(),
         mobile: z.string().trim().min(7).max(24).optional(),

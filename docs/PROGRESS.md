@@ -350,3 +350,10 @@ Added the scoped admin assignment endpoint, SLA start timestamp, and transaction
 ## M5-16 start order work
 
 Added the assigned-processor transition from `assigned` to `in_process` with an immutable event and the original SLA timestamp. See STATUS for verification.
+
+## M7-02 customer detail slice — 2026-12-15
+
+- [x] Owner standing authorization covers M7-02 through M7-08; the bounded M7-02 scope and five acceptance criteria are recorded in `QUESTIONS.md`.
+- [x] Partner-scoped synthetic customer, multiple validated GSTIN businesses, append-only notes, optional order linkage, newest-first service history, and customer detail rendering implemented.
+- [x] Focused model/migration tests, root lint/typecheck/tests, and local forward migration passed.
+- [ ] CSV import preview/export, real-Mongo customer API workflow, browser/Playwright, dedicated responsive, and comprehensive accessibility checks remain open; M7-03 was not started.
