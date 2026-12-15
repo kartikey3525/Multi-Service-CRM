@@ -610,6 +610,16 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Standing owner authorization covers M6-03 through M6-08; this task is limited to the synthetic salaried-ITR fixture and five criteria in `QUESTIONS.md` item 66.
 - No real ITR rules, tax calculations, production prices, external filing integration, or M6-04 work are included.
 
+### M6-04 synthetic Udyam registration authorization (2026-12-15)
+
+- Standing owner authorization covers M6-04 through M6-08; this task is limited to the synthetic Udyam fixture and five criteria in `QUESTIONS.md` item 67.
+- No government filing, legal interpretation, production catalogue import, or M6-05 work is included.
+
+### M6-04 synthetic Udyam registration evidence (2026-12-15)
+
+- Focused tests passed 12/12, including schema/location, inactive/needs-review/unpublished defaults, idempotent Udyam re-import, and OA-03 activation refusal.
+- No government filing, legal behavior, production import, or UI change was added. Browser, Playwright, responsive, and accessibility checks were not run.
+
 ### M6-03 synthetic salaried ITR evidence (2026-12-15)
 
 - Tests-first focused suite passed 11/11, covering the synthetic fixture's schema, location outside `ops/catalogue/`, inactive/`needsReview`/unpublished defaults, idempotent re-import, and OA-03 activation refusal.

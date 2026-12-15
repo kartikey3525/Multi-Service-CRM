@@ -115,6 +115,13 @@ Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Hist
 - [ ] Tests and implementation pending; M6-04 remains unstarted.
 - [x] Focused M6-03 suite passed 11/11; the synthetic salaried-ITR fixture remains outside `ops/catalogue/`, inactive, needs review, unpublished, idempotent, and OA-03-gated.
 - [ ] No real ITR computation, filing integration, or browser/UI evidence is in scope; M6-04 remains unstarted.
+
+### M6-04 synthetic Udyam registration — 2026-12-15
+
+- [x] Standing owner authorization and five bounded acceptance criteria recorded in `QUESTIONS.md` item 67.
+- [ ] Tests and implementation pending; M6-05 remains unstarted.
+- [x] Focused M6-04 suite passed 12/12 for the synthetic Udyam fixture and fail-closed catalogue behavior.
+- [ ] No government filing or browser/UI evidence is in scope; M6-05 remains unstarted.
 - [x] Tests-first coverage passed 6/6 for the synthetic fixture, fail-closed metadata, OA-03 activation refusal, no-write validation, and idempotent form/category/service behavior.
 - [x] Migration `202612140034-synthetic-gst-review.js` passed syntax validation and applied with `make migrate-dev`.
 - [x] API unhealthy state was fixed by renewing only its anonymous dependency volume; Compose API health recovered. Named volumes were preserved.

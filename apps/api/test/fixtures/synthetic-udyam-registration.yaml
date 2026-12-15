@@ -1,0 +1,26 @@
+# SYNTHETIC M6-04 fixture only. Never copy into ops/catalogue/ or release data.
+key: synthetic_udyam_registration
+name: Synthetic Udyam registration
+category:
+  key: synthetic_registrations
+  name: Synthetic registrations
+  sortOrder: 992
+description: Synthetic engineering fixture for M6-04.
+requiredDocuments:
+  - synthetic_pan
+  - synthetic_business_address
+turnaroundHours: 120
+pricePaise: 100
+gstRateBps: 1800
+form:
+  fields:
+    - key: synthetic_enterprise_name
+      label: Synthetic enterprise name
+      type: text
+      required: true
+    - key: synthetic_activity_type
+      label: Synthetic activity type
+      type: select
+      required: true
+      options:
+        - synthetic_services

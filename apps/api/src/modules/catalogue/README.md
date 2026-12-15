@@ -46,6 +46,15 @@ documents/form metadata, integer-paise placeholder handling, inactive and
 activation guard. It does not calculate income tax, interpret filing law, or
 connect to an external filing service.
 
+## M6-04 synthetic Udyam registration
+
+`apps/api/test/fixtures/synthetic-udyam-registration.yaml` is a clearly marked
+fixture outside `ops/catalogue/`. It verifies only the shared catalogue schema,
+document/form metadata, integer-paise placeholder handling, inactive and
+`needsReview` defaults, unpublished forms, idempotent re-import, and OA-03
+activation refusal. It does not perform a government filing or assert legal
+eligibility.
+
 ## API
 
 - `GET /v1/services` and `GET /v1/services/categories` are public, active-only,
