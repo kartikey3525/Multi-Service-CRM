@@ -376,3 +376,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 71.
 - [x] Partner-scoped recurring offer model, validation rules, repository/service/controller, idempotent source-order uniqueness, and forward migration added.
 - [ ] Focused tests, full lint/typecheck/build, real-Mongo workflow, and any available runtime evidence remain to be run. No UI or M7-07 work started.
+
+## M7-07 dashboard widgets — 2026-12-16
+
+- [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 72.
+- [x] Partner-scoped lead funnel and due-this-week reminder counts implemented through repository/service/controller boundaries.
+- [ ] Full project checks, real-Mongo workflow, and runtime evidence remain to be run. No UI, notification, money, or M7-08 work started.

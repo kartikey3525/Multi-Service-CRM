@@ -766,3 +766,9 @@ attachment, and customer-link update. The bounded review and mutable agent
 authorization are recorded in `docs/LEDGER_REVIEW_M5-19.md`; this is not human
 approval and does not accept Gate C. Implementation remains a separate M5-19
 execution pass. No M6 work was started.
+
+### M7-07 dashboard widgets (2026-12-16)
+
+- Standing owner authorization covers M7-07 and M7-08. The bounded scope and five acceptance criteria are recorded in `QUESTIONS.md` item 72.
+- Added the partner-scoped dashboard widget endpoint for lead-funnel counts and open reminders due this week. No writes, money, customer PII, notifications, or external integrations were added.
+- Focused tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain pending; this is an API-only slice. M7-08 was not started.

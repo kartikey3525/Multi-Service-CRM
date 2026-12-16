@@ -12,10 +12,19 @@ import { ReminderService } from './reminder.service';
 import { RecurringController } from './recurring.controller';
 import { RecurringRepository } from './recurring.repository';
 import { RecurringService } from './recurring.service';
+import { DashboardController } from './dashboard.controller';
+import { DashboardRepository } from './dashboard.repository';
+import { DashboardService } from './dashboard.service';
 
 @Module({
   imports: [IdentityModule],
-  controllers: [CustomerController, LeadController, ReminderController, RecurringController],
+  controllers: [
+    CustomerController,
+    LeadController,
+    ReminderController,
+    RecurringController,
+    DashboardController,
+  ],
   providers: [
     CustomerRepository,
     CustomerService,
@@ -25,6 +34,8 @@ import { RecurringService } from './recurring.service';
     ReminderService,
     RecurringRepository,
     RecurringService,
+    DashboardRepository,
+    DashboardService,
   ],
   exports: [
     CustomerRepository,
@@ -35,6 +46,8 @@ import { RecurringService } from './recurring.service';
     ReminderService,
     RecurringRepository,
     RecurringService,
+    DashboardRepository,
+    DashboardService,
   ],
 })
 export class CrmModule {}

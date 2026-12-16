@@ -50,6 +50,13 @@ is introduced. `RecurringRepository` is the only model access boundary and
 applies `scopeToActor` for every partner read and write. Migration
 `202612160039-crm-recurring-offers.js` creates the unique source-order index.
 
+## M7-07 dashboard widgets
+
+`GET /v1/partner/dashboard/widgets` returns a scoped lead funnel and open
+reminders due in the current server calendar week. It exposes counts and week
+boundaries only; no customer PII, money, IDs, notifications, or writes are
+included. `DashboardRepository` applies `scopeToActor` to both queries.
+
 ## M7-03 lead pipeline slice
 
 The bounded lead slice exposes partner-scoped manual create/list, stage changes,
