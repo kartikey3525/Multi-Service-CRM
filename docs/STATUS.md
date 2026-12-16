@@ -772,3 +772,9 @@ execution pass. No M6 work was started.
 - Standing owner authorization covers M7-07 and M7-08. The bounded scope and five acceptance criteria are recorded in `QUESTIONS.md` item 72.
 - Added the partner-scoped dashboard widget endpoint for lead-funnel counts and open reminders due this week. No writes, money, customer PII, notifications, or external integrations were added.
 - Focused tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain pending; this is an API-only slice. M7-08 was not started.
+
+### M7-08 restricted staff permission tests (2026-12-16)
+
+- Standing owner authorization covers M7-08. The bounded scope and five acceptance criteria are recorded in `QUESTIONS.md` item 73.
+- Added CRM regression tests proving staff without lead/customer read permissions are rejected and permitted staff retain actor hierarchy scope. No runtime role or data behavior changed.
+- Focused tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain pending. M8 was not started.

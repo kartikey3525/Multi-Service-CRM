@@ -382,3 +382,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 72.
 - [x] Partner-scoped lead funnel and due-this-week reminder counts implemented through repository/service/controller boundaries.
 - [ ] Full project checks, real-Mongo workflow, and runtime evidence remain to be run. No UI, notification, money, or M7-08 work started.
+
+## M7-08 restricted staff permission tests — 2026-12-16
+
+- [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 73.
+- [x] Restricted lead/customer reads are denied before model access; permitted staff retain `scopeToActor` hierarchy boundaries.
+- [ ] Full project checks, real-Mongo workflow, and runtime evidence remain to be run. M8 remains unstarted.

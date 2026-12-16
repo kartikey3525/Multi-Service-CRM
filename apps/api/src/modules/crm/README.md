@@ -57,6 +57,13 @@ reminders due in the current server calendar week. It exposes counts and week
 boundaries only; no customer PII, money, IDs, notifications, or writes are
 included. `DashboardRepository` applies `scopeToActor` to both queries.
 
+## M7-08 restricted staff permissions
+
+Regression coverage verifies that staff without `leads.read` or
+`customers.read` are rejected before model access, while permitted staff remain
+limited to their actor `partnerPath`. No new role, permission, or data model is
+introduced.
+
 ## M7-03 lead pipeline slice
 
 The bounded lead slice exposes partner-scoped manual create/list, stage changes,
