@@ -370,3 +370,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Standing M7 authorization and five acceptance criteria recorded in `QUESTIONS.md`.
 - [x] Scoped `won` lead conversion creates one linked customer transactionally with unique source-lead idempotency.
 - [ ] Full project checks, real-Mongo conversion workflow, and browser/accessibility evidence remain open; draft-order creation and M7-05 are not started.
+
+## M7-06 recurring-service follow-up offers — 2026-12-16
+
+- [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 71.
+- [x] Partner-scoped recurring offer model, validation rules, repository/service/controller, idempotent source-order uniqueness, and forward migration added.
+- [ ] Focused tests, full lint/typecheck/build, real-Mongo workflow, and any available runtime evidence remain to be run. No UI or M7-07 work started.

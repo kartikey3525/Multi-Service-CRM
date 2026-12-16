@@ -40,6 +40,16 @@ Customer scope, GSTIN validation/uniqueness, append-only notes, service
 history ordering, import row errors, duplicate conversion, reminder delivery,
 and staff access.
 
+## M7-06 recurring-service follow-up offers
+
+Completed orders with a linked customer can receive one partner-scoped synthetic
+follow-up offer. The offer records a supplied monthly, quarterly, or annual
+cadence and future due date; retries are idempotent on the source order. No
+automatic order, payment, notification, tax, or production catalogue behavior
+is introduced. `RecurringRepository` is the only model access boundary and
+applies `scopeToActor` for every partner read and write. Migration
+`202612160039-crm-recurring-offers.js` creates the unique source-order index.
+
 ## M7-03 lead pipeline slice
 
 The bounded lead slice exposes partner-scoped manual create/list, stage changes,

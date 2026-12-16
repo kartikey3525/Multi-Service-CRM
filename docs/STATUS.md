@@ -690,6 +690,12 @@ Current backlog count for these reviewed screens: **0 Fair/Poor findings**. The 
 - Tests-first focused suite passed 11/11, covering the synthetic fixture's schema, location outside `ops/catalogue/`, inactive/`needsReview`/unpublished defaults, idempotent re-import, and OA-03 activation refusal.
 - No runtime tax calculation, filing workflow, production catalogue import, or external service was added. Browser, Playwright, responsive, and accessibility checks were not run because this slice has no UI changes.
 
+### M7-06 recurring-service follow-up offers (2026-12-16)
+
+- Standing owner authorization covers M7-06 through M7-08. The bounded scope and five acceptance criteria are recorded in `QUESTIONS.md` item 71.
+- Added partner-scoped offers for completed customer-linked orders with validated cadence and future due date. A unique `(partnerId, sourceOrderId)` index makes retries and concurrent submissions return one offer; no order, payment, notification, tax, or ledger behavior is added.
+- Focused tests and full project checks are pending until the local dependency/runtime preflight completes. Browser, Playwright, responsive, and accessibility checks are not applicable to this API-only slice and were not run. Gate C remains owner-approved; M7-07 was not started.
+
 ## B6 follow-up check — 2026-12-03
 
 - Verified `frontend-demo` at `2111824` (`M5-13: filter and page the live partner order book`) with a clean worktree before documentation changes. The roadmap confirms M5-13 was the last listed B6 task and Gate C remains open.
