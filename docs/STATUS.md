@@ -778,3 +778,9 @@ execution pass. No M6 work was started.
 - Standing owner authorization covers M7-08. The bounded scope and five acceptance criteria are recorded in `QUESTIONS.md` item 73.
 - Added CRM regression tests proving staff without lead/customer read permissions are rejected and permitted staff retain actor hierarchy scope. No runtime role or data behavior changed.
 - Focused tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain pending. M8 was not started.
+
+### M8-01 commission/payout data foundation (2026-12-17)
+
+- Owner authorization is recorded in `QUESTIONS.md` item 74 for this foundation only; M8-02 and later remain unauthorized. B7 remains open and is not changed.
+- Added validated payout request, payout batch, and unique batch-membership models, an idempotent forward migration, and actor-scoped commission/payout repository reads. No endpoints, rule resolution, payout processing, ledger posting, or UI changes were added.
+- Focused model/migration tests, API lint, and API typecheck passed. Docker, Mongo migration/application workflow, browser, Playwright, responsive, and accessibility checks were not run yet. Implementation remains awaiting the owner's line-by-line review.

@@ -17,3 +17,11 @@ M5-19 registers `CommissionEngineService` through `ORDER_COMPLETION_COMMISSION`.
 ## Tests that protect this module
 
 Rule precedence and integer calculation are covered by unit tests; the focused real-Mongo HTTP workflow verifies one persisted commission credit and ledger entry under concurrent completion retries, rollback, and partner/processor authorization. Wallet reconciliation now has focused real-Mongo evidence for synthetic mismatch alerts, repeat-run deduplication, and no automatic repair. Reversals and payout limits remain out of scope.
+
+## M8-01 commission/payout data foundation
+
+The bounded foundation adds validated payout requests, payout batches, and
+unique batch-membership records with integer-paise fields. `CommissionFoundationRepository`
+exposes actor-scoped commission, payout-request, and batch-entry reads; no
+endpoints, rule resolution, payout processing, or ledger posting are included.
+Migration `202612170040-commission-payout-foundation.js` is idempotent.

@@ -388,3 +388,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Standing owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 73.
 - [x] Restricted lead/customer reads are denied before model access; permitted staff retain `scopeToActor` hierarchy boundaries.
 - [ ] Full project checks, real-Mongo workflow, and runtime evidence remain to be run. M8 remains unstarted.
+
+## M8-01 commission/payout data foundation — 2026-12-17
+
+- [x] Owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 74.
+- [x] Commission/payout models, idempotent migration, unique batch membership, and actor-scoped repository reads implemented.
+- [ ] Owner line-by-line review, full project checks, real-Mongo migration/workflow, and runtime evidence remain open. M8-02 was not started.
