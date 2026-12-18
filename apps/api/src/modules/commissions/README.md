@@ -25,3 +25,11 @@ unique batch-membership records with integer-paise fields. `CommissionFoundation
 exposes actor-scoped commission, payout-request, and batch-entry reads; no
 endpoints, rule resolution, payout processing, or ledger posting are included.
 Migration `202612170040-commission-payout-foundation.js` is idempotent.
+
+## M8-03 rule resolution
+
+`commission-resolution.ts` is a pure resolver for active candidates at an
+explicit evaluation date. It applies specificity, priority, newest-creation,
+and stable-ID tie breaks without database, clock, HTTP, ledger, or entry side
+effects. Percentage calculations use shared integer basis-point half-up
+rounding; M8-04 engine integration is not included.

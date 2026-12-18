@@ -790,3 +790,10 @@ execution pass. No M6 work was started.
 - Owner authorization and bounded scope/criteria are recorded in `QUESTIONS.md` item 75. M8-01 review is recorded in `docs/LEDGER_REVIEW_M8-01.md` as an agent review under delegation, not human approval.
 - Added permissioned admin rule create/list/update/activate/deactivate endpoints and a read-only integer-safe preview. Priority, plan scope, basis-point/flat validation, date-range checks, overlap protection, and audit before/after records are included. M8-03 resolution work is not started.
 - Focused rule-admin tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain to be run. Commission behavior remains awaiting owner line-by-line review.
+
+### M8-03 commission rule resolution (2026-12-18)
+
+- Bounded scope and criteria are recorded in `QUESTIONS.md` item 76. M8-02's delegated review is recorded in `docs/LEDGER_REVIEW_M8-02.md`; its real-Mongo route workflow remains open.
+- Added a pure resolver with 23 table-driven cases for specificity, plan/tier/partner matching, priority, validity boundaries, deterministic ties, and inactive/future/expired rules. Integer-safe flat and percentage calculation uses shared half-up basis-point math with overflow rejection.
+- Focused resolver tests passed 23/23. `make check` passed before this slice (lint, typecheck, unit tests, build, API integration 27/27, Mongo authorization probe). Compose health and Mongo writable-primary were verified. Browser, Playwright, responsive, accessibility, and real-Mongo M8-02 route workflow were not run.
+- M8-04 engine integration remains out of scope and unauthorized.
