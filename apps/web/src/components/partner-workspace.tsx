@@ -111,6 +111,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [topups, setTopups] = useState<Row[]>([]);
   const [payoutRows, setPayoutRows] = useState<Row[]>([]);
   const [commissionSummary, setCommissionSummary] = useState<CommissionSummary>();
+  const [commissionPage, setCommissionPage] = useState(1);
+  const [commissionTotal, setCommissionTotal] = useState(0);
   const [financeLoading, setFinanceLoading] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -238,10 +240,19 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setRows(result.items);
       } else if (view === 'commissions') {
         const [commissionResult, payoutResult] = await Promise.all([
-          apiGet<Rows & { summary: CommissionSummary }>('/v1/partner/commissions'),
+          apiGet<Rows & { summary: CommissionSummary }>(
+            `/v1/partner/commissions?page=${commissionPage}&pageSize=25`,
+          ),
           apiGet<Rows>('/v1/partner/payouts'),
         ]);
-        setRows(commissionResult.items);
+        setRows(
+          commissionResult.items.map((item) => ({
+            ...item,
+            orderReference: item.orderReference ?? item.orderNumber,
+            entryReference: item.entryReference ?? item._id,
+          })),
+        );
+        setCommissionTotal(commissionResult.total);
         setPayoutRows(payoutResult.items);
         setCommissionSummary(commissionResult.summary);
       } else if (config?.endpoint) {
@@ -261,7 +272,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       if (view === 'team') setTeamLoading(false);
       if (view === 'commissions') setFinanceLoading(false);
     }
-  }, [config, view, orderPage, orderStatus]);
+  }, [config, view, orderPage, orderStatus, commissionPage]);
 
   useEffect(() => {
     setDemoMode(isDemoMode());
@@ -1668,8 +1679,33 @@ export function PartnerWorkspace({ view }: { view: string }) {
                 </div>
                 <GenericTable
                   rows={rows}
-                  columns={['orderNumber', 'serviceName', 'amountPaise', 'status', 'createdAt']}
+                  columns={[
+                    'orderReference',
+                    'entryReference',
+                    'amountPaise',
+                    'status',
+                    'createdAt',
+                  ]}
                 />
+                {commissionTotal > 25 ? (
+                  <div className="section-actions" aria-label="Commission pagination">
+                    <button
+                      className="text-button"
+                      disabled={commissionPage <= 1}
+                      onClick={() => setCommissionPage((page) => page - 1)}
+                    >
+                      Previous
+                    </button>
+                    <span>Page {commissionPage}</span>
+                    <button
+                      className="text-button"
+                      disabled={commissionPage * 25 >= commissionTotal}
+                      onClick={() => setCommissionPage((page) => page + 1)}
+                    >
+                      Next
+                    </button>
+                  </div>
+                ) : null}
                 {!rows.length && !financeLoading && !error ? (
                   <div className="empty-state">
                     <strong>{messages.partner.commissions.empty}</strong>

@@ -3,6 +3,7 @@ import { Permission } from '@franchise-crm/shared';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { CommissionEntryModel } from './commission.models';
 import { PayoutBatchEntryModel, PayoutBatchModel, PayoutRequestModel } from './payout.models';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class CommissionFoundationRepository {
@@ -11,12 +12,67 @@ export class CommissionFoundationRepository {
       throw new ForbiddenException('Commission permission is required.');
   }
 
-  listCommissions(actor: Actor) {
+  listCommissions(
+    actor: Actor,
+    options: { page: number; pageSize: number; from?: Date | undefined; to?: Date | undefined },
+  ) {
     this.require(actor, Permission.commissionsRead);
-    return CommissionEntryModel.find(scopeToActor(actor, {}, 'partnerId') as never)
-      .sort({ createdAt: -1 })
-      .limit(100)
-      .lean();
+    const filter = scopeToActor(
+      actor,
+      {
+        ...(actor.partnerId ? { partnerId: new Types.ObjectId(actor.partnerId) } : {}),
+        ...(options.from || options.to
+          ? {
+              createdAt: {
+                ...(options.from ? { $gte: options.from } : {}),
+                ...(options.to ? { $lt: options.to } : {}),
+              },
+            }
+          : {}),
+      },
+      'partnerId',
+    );
+    return this.page(filter, options);
+  }
+
+  listDownlineCommissions(
+    actor: Actor,
+    options: { page: number; pageSize: number; from?: Date | undefined; to?: Date | undefined },
+  ) {
+    this.require(actor, Permission.commissionsRead);
+    const own = actor.partnerId;
+    const downline = (actor.partnerPath ?? []).filter((id) => id !== own);
+    const filter = scopeToActor(
+      actor,
+      {
+        partnerId: { $in: downline.map((id) => new Types.ObjectId(id)) },
+        ...(options.from || options.to
+          ? {
+              createdAt: {
+                ...(options.from ? { $gte: options.from } : {}),
+                ...(options.to ? { $lt: options.to } : {}),
+              },
+            }
+          : {}),
+      },
+      'partnerId',
+    );
+    return this.page(filter, options);
+  }
+
+  private async page(
+    filter: Record<string, unknown>,
+    options: { page: number; pageSize: number; from?: Date | undefined; to?: Date | undefined },
+  ) {
+    const [items, total] = await Promise.all([
+      CommissionEntryModel.find(filter as never)
+        .sort({ createdAt: -1, _id: 1 })
+        .skip((options.page - 1) * options.pageSize)
+        .limit(options.pageSize)
+        .lean(),
+      CommissionEntryModel.countDocuments(filter as never),
+    ]);
+    return { items, total, page: options.page, pageSize: options.pageSize };
   }
 
   listPayoutRequests(actor: Actor) {

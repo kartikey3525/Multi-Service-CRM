@@ -412,3 +412,10 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Owner authorization, bounded scope, and six acceptance criteria recorded in `QUESTIONS.md` item 77.
 - [x] Completion provider applies resolved partner/upline rules with integer-paise credits and per-partner idempotency; compound unique index migration added.
 - [ ] Line-by-line review, dedicated upline/concurrent commission and reconciliation workflows, and browser/accessibility evidence remain open. Root lint/typecheck/unit checks passed; existing M5-19 real-Mongo workflow passed 1/1 and catalogue workflow passed 17/17. M8-05 is not authorized.
+
+## M8-05 partner commission read pages — 2026-12-18
+
+- [x] Owner authorization, bounded scope, and five criteria recorded in `QUESTIONS.md` item 78.
+- [x] Partner own/downline read endpoints and live-mode screen wiring implemented with safe metadata, pagination, date filters, loading/error/empty states, and responsive controls.
+- [x] Focused response tests 2/2, isolated Mongo workflow 1/1, root lint/typecheck/unit tests (API 119/130 with 11 skips; web 41/41), and Playwright 1/1 passed.
+- [ ] M8-04 and M8-05 line-by-line reviews remain agent-review evidence; comprehensive manual accessibility audit is open. M8-06 is not authorized.

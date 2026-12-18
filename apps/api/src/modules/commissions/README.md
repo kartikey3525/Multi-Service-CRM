@@ -43,3 +43,12 @@ wallets receive one integer-paise commission entry and ledger credit per
 credit. Migration `202612180041-commission-upline-unique.js` replaces the old
 order-only unique index so upline credits can coexist. Refund reversal and
 payout processing remain out of scope.
+
+## M8-05 partner commission reads
+
+`CommissionPartnerController` exposes read-only own and permitted-downline
+views. Repositories apply `scopeToActor`, cap pages at 100, sort by creation
+date plus stable ID, and accept date bounds. Responses use redacted references,
+integer-paise amounts, level, status, and date; downline rows add only partner
+code and business name. No payout, statement, calculation, ledger, or write
+operation is performed.

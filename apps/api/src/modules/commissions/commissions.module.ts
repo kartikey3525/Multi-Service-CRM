@@ -9,16 +9,19 @@ import { CommissionFoundationRepository } from './commission-foundation.reposito
 import { CommissionAdminController } from './commission-admin.controller';
 import { CommissionAdminRepository } from './commission-admin.repository';
 import { CommissionAdminService } from './commission-admin.service';
+import { CommissionPartnerController } from './commission-partner.controller';
+import { CommissionPartnerService } from './commission-partner.service';
 
 @Module({
   imports: [WalletModule, PartnerDataModule, IdentityModule],
-  controllers: [CommissionAdminController],
+  controllers: [CommissionAdminController, CommissionPartnerController],
   providers: [
     CommissionEngineRepository,
     CommissionEngineService,
     CommissionFoundationRepository,
     CommissionAdminRepository,
     CommissionAdminService,
+    CommissionPartnerService,
     { provide: ORDER_COMPLETION_COMMISSION, useExisting: CommissionEngineService },
   ],
   exports: [ORDER_COMPLETION_COMMISSION, CommissionFoundationRepository, CommissionAdminService],

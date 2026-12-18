@@ -51,6 +51,14 @@ export class PartnersRepository {
     });
   }
 
+  async listCommissionPartnerSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
+    if (actor.kind !== 'partner' || !actor.permissions.has(Permission.commissionsRead))
+      throw new ForbiddenException('Commission permission is required.');
+    return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))
+      .select('_id code businessName')
+      .lean();
+  }
+
   listOrderQueueSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
     this.requireAdminBypass(actor, Permission.ordersRead);
     return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))
