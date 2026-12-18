@@ -784,3 +784,9 @@ execution pass. No M6 work was started.
 - Owner authorization is recorded in `QUESTIONS.md` item 74 for this foundation only; M8-02 and later remain unauthorized. B7 remains open and is not changed.
 - Added validated payout request, payout batch, and unique batch-membership models, an idempotent forward migration, and actor-scoped commission/payout repository reads. No endpoints, rule resolution, payout processing, ledger posting, or UI changes were added.
 - Focused model/migration tests, API lint, and API typecheck passed. Docker, Mongo migration/application workflow, browser, Playwright, responsive, and accessibility checks were not run yet. Implementation remains awaiting the owner's line-by-line review.
+
+### M8-02 commission rule administration and preview (2026-12-18)
+
+- Owner authorization and bounded scope/criteria are recorded in `QUESTIONS.md` item 75. M8-01 review is recorded in `docs/LEDGER_REVIEW_M8-01.md` as an agent review under delegation, not human approval.
+- Added permissioned admin rule create/list/update/activate/deactivate endpoints and a read-only integer-safe preview. Priority, plan scope, basis-point/flat validation, date-range checks, overlap protection, and audit before/after records are included. M8-03 resolution work is not started.
+- Focused rule-admin tests and API lint/typecheck passed. Full project checks, real-Mongo workflow, browser, Playwright, responsive, and accessibility checks remain to be run. Commission behavior remains awaiting owner line-by-line review.

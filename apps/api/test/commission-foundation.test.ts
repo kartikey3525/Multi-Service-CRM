@@ -6,6 +6,7 @@ import {
   PayoutBatchModel,
   PayoutRequestModel,
 } from '../src/modules/commissions/payout.models';
+import { CommissionRuleModel } from '../src/modules/commissions/commission.models';
 
 test('payout foundation models validate statuses, references and integer paise', () => {
   const partnerId = new mongoose.Types.ObjectId();
@@ -29,6 +30,27 @@ test('payout foundation models validate statuses, references and integer paise',
   );
   assert.ok(
     new PayoutRequestModel({ partnerId, amountPaise: 1, status: 'unknown' }).validateSync(),
+  );
+});
+
+test('commission rules persist a bounded priority for later admin rule management', () => {
+  const rule = new CommissionRuleModel({
+    priority: 10,
+    rateBps: 500,
+    effectiveFrom: new Date('2026-01-01'),
+    approvedAt: new Date('2026-01-01'),
+    version: 1,
+    active: true,
+  });
+  assert.equal(rule.validateSync(), undefined);
+  assert.ok(
+    new CommissionRuleModel({
+      priority: -1,
+      rateBps: 500,
+      effectiveFrom: new Date('2026-01-01'),
+      approvedAt: new Date('2026-01-01'),
+      version: 1,
+    }).validateSync(),
   );
 });
 

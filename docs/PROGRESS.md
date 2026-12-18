@@ -394,3 +394,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 74.
 - [x] Commission/payout models, idempotent migration, unique batch membership, and actor-scoped repository reads implemented.
 - [ ] Owner line-by-line review, full project checks, real-Mongo migration/workflow, and runtime evidence remain open. M8-02 was not started.
+
+## M8-02 commission rule administration and preview — 2026-12-18
+
+- [x] Owner authorization, M8-01 delegated review, and bounded criteria recorded in `QUESTIONS.md` items 74–75 and `docs/LEDGER_REVIEW_M8-01.md`.
+- [x] Permissioned admin rule CRUD/activation and read-only integer-safe preview implemented; M8-03 resolution is out of scope.
+- [ ] Owner line-by-line review, full project checks, real-Mongo workflow, browser/accessibility evidence, and any UI API switch remain open. M8-03 was not started.

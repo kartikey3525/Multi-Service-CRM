@@ -3,10 +3,12 @@ import mongoose, { Schema, Types } from 'mongoose';
 export interface CommissionRuleRecord {
   _id: Types.ObjectId;
   serviceId?: Types.ObjectId;
+  planId?: Types.ObjectId;
   partnerId?: Types.ObjectId;
   tier?: 'master_distributor' | 'distributor' | 'retailer';
   rateBps?: number;
   flatPaise?: number;
+  priority: number;
   effectiveFrom: Date;
   effectiveTo?: Date;
   approvedAt: Date;
@@ -36,10 +38,12 @@ const paise = { type: Number, min: 0, validate: Number.isSafeInteger };
 const ruleSchema = new Schema<CommissionRuleRecord>(
   {
     serviceId: Schema.Types.ObjectId,
+    planId: Schema.Types.ObjectId,
     partnerId: Schema.Types.ObjectId,
     tier: { type: String, enum: ['master_distributor', 'distributor', 'retailer'] },
     rateBps: { ...paise, max: 100000 },
     flatPaise: paise,
+    priority: { type: Number, required: true, default: 0, min: 0, validate: Number.isSafeInteger },
     effectiveFrom: { type: Date, required: true },
     effectiveTo: Date,
     approvedAt: { type: Date, required: true },

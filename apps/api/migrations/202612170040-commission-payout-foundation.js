@@ -1,5 +1,13 @@
 module.exports = {
   async up(db) {
+    if ((await db.listCollections({ name: 'commission_rules' }).toArray()).length) {
+      await db
+        .collection('commission_rules')
+        .createIndex(
+          { priority: -1, effectiveFrom: -1 },
+          { name: 'commission_rules_priority_effective' },
+        );
+    }
     const create = async (name, validator) => {
       if (!(await db.listCollections({ name }).toArray()).length)
         await db.createCollection(name, {
@@ -60,6 +68,11 @@ module.exports = {
       .createIndex({ batchId: 1, partnerId: 1 }, { name: 'payout_batch_entries_batch_partner' });
   },
   async down(db) {
+    if ((await db.listCollections({ name: 'commission_rules' }).toArray()).length)
+      await db
+        .collection('commission_rules')
+        .dropIndex('commission_rules_priority_effective')
+        .catch(() => undefined);
     for (const name of ['payout_batch_entries', 'payout_batches', 'payout_requests']) {
       if ((await db.listCollections({ name }).toArray()).length) await db.collection(name).drop();
     }
