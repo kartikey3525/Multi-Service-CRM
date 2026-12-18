@@ -2,7 +2,12 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { CommissionEntryModel } from './commission.models';
-import { PayoutBatchEntryModel, PayoutBatchModel, PayoutRequestModel } from './payout.models';
+import {
+  PayoutBatchEntryModel,
+  PayoutBatchModel,
+  PayoutRequestModel,
+  PayoutSettingsModel,
+} from './payout.models';
 import { Types } from 'mongoose';
 
 @Injectable()
@@ -81,6 +86,36 @@ export class CommissionFoundationRepository {
       .sort({ createdAt: -1 })
       .limit(100)
       .lean();
+  }
+
+  listOwnPayoutRequests(actor: Actor, options: { page: number; pageSize: number }) {
+    this.require(actor, Permission.payoutsRead);
+    const filter = scopeToActor(actor, {}, 'partnerId');
+    return Promise.all([
+      PayoutRequestModel.find(filter as never)
+        .select('amountPaise status createdAt idempotencyKey')
+        .sort({ createdAt: -1, _id: 1 })
+        .skip((options.page - 1) * options.pageSize)
+        .limit(options.pageSize)
+        .lean(),
+      PayoutRequestModel.countDocuments(filter as never),
+    ]).then(([items, total]) => ({ items, total, page: options.page, pageSize: options.pageSize }));
+  }
+
+  async createPayoutRequest(
+    actor: Actor,
+    input: { amountPaise: number; idempotencyKey: string; partnerId: Types.ObjectId },
+    session: import('mongoose').ClientSession,
+  ) {
+    this.require(actor, Permission.payoutsRead);
+    const [created] = await PayoutRequestModel.create([{ ...input, status: 'pending' }], {
+      session,
+    });
+    return created?.toObject();
+  }
+
+  getPayoutSettings() {
+    return PayoutSettingsModel.findOne().where('approved').equals(true).lean();
   }
 
   listBatchEntries(actor: Actor, batchId: string) {

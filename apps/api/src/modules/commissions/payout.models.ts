@@ -9,6 +9,7 @@ export interface PayoutRequestRecord {
   status: 'pending' | 'batched' | 'cancelled' | 'paid';
   createdAt: Date;
   updatedAt: Date;
+  idempotencyKey: string;
 }
 export interface PayoutBatchRecord {
   _id: Types.ObjectId;
@@ -26,6 +27,12 @@ export interface PayoutBatchEntryRecord {
   amountPaise: number;
   createdAt: Date;
 }
+export interface PayoutSettingsRecord {
+  _id: Types.ObjectId;
+  minimumPayoutPaise: number;
+  approved: boolean;
+  requestSequence: number;
+}
 
 const requestSchema = new Schema<PayoutRequestRecord>(
   {
@@ -37,12 +44,32 @@ const requestSchema = new Schema<PayoutRequestRecord>(
       required: true,
       default: 'pending',
     },
+    idempotencyKey: { type: String, required: true, trim: true },
   },
   { collection: 'payout_requests', timestamps: true, strict: 'throw' },
 );
 requestSchema.index(
   { partnerId: 1, status: 1, createdAt: -1 },
   { name: 'payout_requests_partner_status_created' },
+);
+requestSchema.index(
+  { partnerId: 1, idempotencyKey: 1 },
+  { unique: true, name: 'payout_requests_partner_idempotency_unique' },
+);
+
+const settingsSchema = new Schema(
+  {
+    minimumPayoutPaise: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    approved: { type: Boolean, required: true, default: false },
+    requestSequence: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+      validate: Number.isSafeInteger,
+    },
+  },
+  { collection: 'payout_settings', timestamps: true, strict: 'throw' },
 );
 
 const batchSchema = new Schema<PayoutBatchRecord>(
@@ -82,3 +109,9 @@ export const PayoutBatchModel =
 export const PayoutBatchEntryModel =
   (mongoose.models.PayoutBatchEntry as mongoose.Model<PayoutBatchEntryRecord> | undefined) ??
   mongoose.model('PayoutBatchEntry', entrySchema);
+export const PayoutSettingsModel = ((mongoose.models.PayoutSettings as
+  mongoose.Model<PayoutSettingsRecord> | undefined) ??
+  mongoose.model<PayoutSettingsRecord>(
+    'PayoutSettings',
+    settingsSchema,
+  )) as unknown as mongoose.Model<PayoutSettingsRecord>;

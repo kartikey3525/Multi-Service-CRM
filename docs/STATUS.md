@@ -810,3 +810,10 @@ execution pass. No M6 work was started.
 - Added partner-scoped own and downline commission read endpoints with permission checks, bounded pagination, date filters, deterministic sorting, redacted references, and no-write behavior. Connected the existing partner commissions screen to the live API while preserving mock mode, loading/error/empty states, and pagination controls.
 - Focused response tests passed 2/2. Isolated real-Mongo partner read workflow passed 1/1, proving permission denial, own/downline isolation, safe records, and no writes. Root lint/typecheck/unit tests passed (API 119/130 with 11 Mongo-only skips; web 41/41). Focused Playwright passed 1/1 with 375/768/1280 responsive overflow checks.
 - Accessibility evidence is automated semantic/control coverage only; no manual accessibility audit was run. M8-05 awaits line-by-line review; M8-06 is not authorized.
+
+### M8-06 partner payout request (2026-12-18)
+
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 79; M8-07 and later remain unauthorized.
+- Partner payout create/list boundaries now require approved settings, fresh 2FA, active partner bank/PAN presence, safe integer-paise amount, actor scope and idempotency; writes include audit and existing outbox notice transactionally and do not mutate wallet/ledger balances.
+- API lint/typecheck and focused payout/foundation tests passed. Real-Mongo concurrency/rollback workflow, browser, Playwright, responsive, accessibility, and full-stack checks remain unrun.
+- Docker inspection found the existing legacy `franchise-crm-api-1` container unhealthy because its running image lacked the newly exported `AuthService`; source was corrected, but no rebuild/restart was performed in this acceptance pass. Mongo `hello` reported a writable primary.

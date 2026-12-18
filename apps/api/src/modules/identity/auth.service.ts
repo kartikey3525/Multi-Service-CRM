@@ -194,6 +194,28 @@ export class AuthService {
     };
   }
 
+  async verifyPartnerStepUp(userId: string, code: string) {
+    const user = await UserModel.findById(userId).select('+totpSecretEnc +recoveryCodeHashes');
+    if (!user || user.kind !== 'partner' || user.status !== 'active' || !user.totpEnabled)
+      throw new UnauthorizedException('A fresh two-factor check is required.');
+    let valid = false;
+    if (user.totpSecretEnc)
+      valid = authenticator.check(
+        code.trim(),
+        decryptField(user.totpSecretEnc, config.FIELD_ENCRYPTION_KEY),
+      );
+    if (!valid) {
+      for (const hash of user.recoveryCodeHashes) {
+        if (await verifyPassword(hash, code.trim().toLowerCase())) {
+          valid = true;
+          break;
+        }
+      }
+    }
+    if (!valid) throw new UnauthorizedException('Invalid authenticator code.');
+    return true;
+  }
+
   async currentUser(userId: string) {
     const user = await UserModel.findById(userId)
       .select('email name mobile kind status roleIds totpEnabled lastLoginAt')

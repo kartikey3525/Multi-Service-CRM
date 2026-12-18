@@ -475,7 +475,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
       return;
     setBusy(true);
     try {
-      await apiPost('/v1/partner/payouts', { amountPaise });
+      const code = String(form.get('code') ?? '').trim();
+      const idempotencyKey = `payout-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      await apiPost(
+        '/v1/partner/payouts',
+        isDemoMode() ? { amountPaise } : { amountPaise, code, idempotencyKey },
+      );
       setNotice(messages.partner.commissions.requestSent);
       formElement.reset();
       await refresh();
@@ -800,6 +805,17 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     <span>Amount (₹)</span>
                     <input name="amount" type="number" min="1" step="0.01" required />
                   </label>
+                  {!isDemoMode() ? (
+                    <label className="field">
+                      <span>Fresh 2FA code</span>
+                      <input
+                        name="code"
+                        inputMode="numeric"
+                        autoComplete="one-time-code"
+                        required
+                      />
+                    </label>
+                  ) : null}
                   <label className="field">
                     <span>{messages.partner.wallet.paymentDate}</span>
                     <input name="paymentDate" type="date" required />

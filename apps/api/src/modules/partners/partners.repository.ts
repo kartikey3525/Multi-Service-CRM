@@ -59,6 +59,17 @@ export class PartnersRepository {
       .lean();
   }
 
+  async payoutEligibility(actor: Actor) {
+    if (actor.kind !== 'partner' || !actor.permissions.has(Permission.payoutsRead))
+      throw new ForbiddenException('Payout permission is required.');
+    if (!actor.partnerId) return null;
+    return PartnerModel.findOne(
+      scopeToActor(actor, { _id: new Types.ObjectId(actor.partnerId) }, '_id'),
+    )
+      .select('status panEnc bankAccountEnc bankIfscEnc email')
+      .lean();
+  }
+
   listOrderQueueSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
     this.requireAdminBypass(actor, Permission.ordersRead);
     return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))

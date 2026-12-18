@@ -419,3 +419,11 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Partner own/downline read endpoints and live-mode screen wiring implemented with safe metadata, pagination, date filters, loading/error/empty states, and responsive controls.
 - [x] Focused response tests 2/2, isolated Mongo workflow 1/1, root lint/typecheck/unit tests (API 119/130 with 11 skips; web 41/41), and Playwright 1/1 passed.
 - [ ] M8-04 and M8-05 line-by-line reviews remain agent-review evidence; comprehensive manual accessibility audit is open. M8-06 is not authorized.
+
+## M8-06 partner payout request — 2026-12-18
+
+- [x] Owner authorization and bounded criteria recorded in `QUESTIONS.md` item 79; M8-07 remains unauthorized.
+- [x] Added partner-scoped pending payout create/list boundaries with approved-setting fail-closed behavior, fresh 2FA, bank/PAN presence checks, integer-paise validation, idempotency index, audit and optional outbox transaction writes.
+- [x] Added forward migration `202612180042-payout-request-idempotency.js` for legacy request keys, unique idempotency index, and payout settings validation.
+- [x] Focused payout validation and existing foundation tests passed; API lint/typecheck passed. Real-Mongo payout concurrency/rollback, browser, Playwright, responsive, accessibility, and full-stack checks remain to run.
+- [ ] M8-05/M8-06 line-by-line review evidence remains required; no ledger balance mutation or M8-07 work was started.

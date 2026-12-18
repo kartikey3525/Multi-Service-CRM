@@ -23,7 +23,7 @@ import { PartnerDataModule } from '../partners/partner-data.module';
     PermissionGuard,
     { provide: APP_GUARD, useClass: PermissionGuard },
   ],
-  exports: [AuditService, SessionService, RateLimitService],
+  exports: [AuthService, AuditService, SessionService, RateLimitService],
 })
 export class IdentityModule implements OnModuleInit {
   constructor(@Inject(AuthService) private readonly auth: AuthService) {}

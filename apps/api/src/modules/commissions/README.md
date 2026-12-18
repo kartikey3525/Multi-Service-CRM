@@ -52,3 +52,14 @@ date plus stable ID, and accept date bounds. Responses use redacted references,
 integer-paise amounts, level, status, and date; downline rows add only partner
 code and business name. No payout, statement, calculation, ledger, or write
 operation is performed.
+
+## M8-06 partner payout requests
+
+`PayoutPartnerController` exposes actor-scoped pending payout creation and
+pagination. Creation is fail-closed until an approved minimum setting exists,
+requires an active partner with bank/PAN presence and fresh 2FA, validates
+integer paise against available commission credits, and uses a partner
+idempotency key. The request, audit record, and existing email outbox notice
+share one Mongo transaction; wallet balances and ledger entries are unchanged.
+Responses redact bank/PAN and internal identifiers. Batch building, TDS,
+settlement, payout ledger entries, and M8-07 remain out of scope.

@@ -11,10 +11,12 @@ import { CommissionAdminRepository } from './commission-admin.repository';
 import { CommissionAdminService } from './commission-admin.service';
 import { CommissionPartnerController } from './commission-partner.controller';
 import { CommissionPartnerService } from './commission-partner.service';
+import { PayoutPartnerController } from './payout-partner.controller';
+import { PayoutPartnerService } from './payout-partner.service';
 
 @Module({
   imports: [WalletModule, PartnerDataModule, IdentityModule],
-  controllers: [CommissionAdminController, CommissionPartnerController],
+  controllers: [CommissionAdminController, CommissionPartnerController, PayoutPartnerController],
   providers: [
     CommissionEngineRepository,
     CommissionEngineService,
@@ -22,6 +24,7 @@ import { CommissionPartnerService } from './commission-partner.service';
     CommissionAdminRepository,
     CommissionAdminService,
     CommissionPartnerService,
+    PayoutPartnerService,
     { provide: ORDER_COMPLETION_COMMISSION, useExisting: CommissionEngineService },
   ],
   exports: [ORDER_COMPLETION_COMMISSION, CommissionFoundationRepository, CommissionAdminService],

@@ -10,7 +10,12 @@ import { CommissionRuleModel } from '../src/modules/commissions/commission.model
 
 test('payout foundation models validate statuses, references and integer paise', () => {
   const partnerId = new mongoose.Types.ObjectId();
-  const request = new PayoutRequestModel({ partnerId, amountPaise: 5000, status: 'pending' });
+  const request = new PayoutRequestModel({
+    partnerId,
+    amountPaise: 5000,
+    status: 'pending',
+    idempotencyKey: 'fixture-1',
+  });
   const batch = new PayoutBatchModel({
     createdBy: new mongoose.Types.ObjectId(),
     status: 'draft',
@@ -19,7 +24,12 @@ test('payout foundation models validate statuses, references and integer paise',
   assert.equal(request.validateSync(), undefined);
   assert.equal(batch.validateSync(), undefined);
   assert.ok(
-    new PayoutRequestModel({ partnerId, amountPaise: 1.5, status: 'pending' }).validateSync(),
+    new PayoutRequestModel({
+      partnerId,
+      amountPaise: 1.5,
+      status: 'pending',
+      idempotencyKey: 'fixture-2',
+    }).validateSync(),
   );
   assert.ok(
     new PayoutBatchModel({
@@ -29,7 +39,12 @@ test('payout foundation models validate statuses, references and integer paise',
     }).validateSync(),
   );
   assert.ok(
-    new PayoutRequestModel({ partnerId, amountPaise: 1, status: 'unknown' }).validateSync(),
+    new PayoutRequestModel({
+      partnerId,
+      amountPaise: 1,
+      status: 'unknown',
+      idempotencyKey: 'fixture-3',
+    }).validateSync(),
   );
 });
 
@@ -69,5 +84,10 @@ test('payout request indexes enforce actor scope and single batch membership', (
     PayoutBatchEntryModel.schema
       .indexes()
       .some(([, options]) => options?.name === 'payout_batch_entries_request_unique'),
+  );
+  assert.ok(
+    PayoutRequestModel.schema
+      .indexes()
+      .some(([, options]) => options?.name === 'payout_requests_partner_idempotency_unique'),
   );
 });
