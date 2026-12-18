@@ -9,10 +9,10 @@ import type { OrderRecord } from '../orders/models';
 import { CommissionEngineRepository } from './commission-engine.repository';
 import type { CommissionEntryRecord } from './commission.models';
 import {
-  calculateCommissionPaise,
-  chooseCommissionRule,
-  type CommissionRuleCandidate,
-} from './commission-engine';
+  calculateResolvedCommissionPaise,
+  resolveCommissionRule,
+  type ResolutionRule,
+} from './commission-resolution';
 import type { CompletionCommission } from '../orders/completion-commission';
 
 @Injectable()
@@ -33,113 +33,128 @@ export class CommissionEngineService implements CompletionCommission {
   ) {
     if (!walletId) throw new ConflictException('Commission wallet is unavailable.');
     const orderId = new Types.ObjectId(order._id);
-    const existing = await this.rules.findEntry(actor, orderId, session);
-    if (existing) return existing;
     const approvedAt = order.approvedAt ?? order.createdAt;
     const partner = await this.partners.findTierForOrder(actor, order.partnerId, session);
+    const uplines = await this.partners.listCommissionUplines(actor, order.partnerId, session);
+    const targets = [
+      { partnerId: order.partnerId, tier: partner?.tier, level: 0, walletId },
+      ...(
+        await Promise.all(
+          uplines.map(async (upline) => ({
+            ...upline,
+            wallet: await this.wallets.findCommissionWallet(actor, upline.partnerId, session),
+          })),
+        )
+      ).flatMap((target) => (target.wallet ? [{ ...target, walletId: target.wallet._id }] : [])),
+    ];
     const candidates = await this.rules.findRules(
       actor,
       { serviceId: order.serviceId, partnerId: order.partnerId },
       session,
     );
-    const rule = chooseCommissionRule(
-      candidates.map((candidate): CommissionRuleCandidate => ({
-        id: String(candidate._id),
-        ...(candidate.serviceId ? { serviceId: String(candidate.serviceId) } : {}),
-        ...(candidate.partnerId ? { partnerId: String(candidate.partnerId) } : {}),
-        ...(candidate.tier ? { tier: candidate.tier } : {}),
-        ...(candidate.approvedAt ? { approvedAt: candidate.approvedAt } : {}),
-        effectiveFrom: candidate.effectiveFrom,
-        ...(candidate.effectiveTo ? { effectiveTo: candidate.effectiveTo } : {}),
-        ...(candidate.rateBps !== undefined ? { rateBps: candidate.rateBps } : {}),
-        ...(candidate.flatPaise !== undefined ? { flatPaise: candidate.flatPaise } : {}),
-        version: candidate.version,
-        active: candidate.active,
-      })),
-      {
-        serviceId: String(order.serviceId),
-        partnerId: String(order.partnerId),
-        ...(partner?.tier ? { tier: partner.tier } : {}),
-        at: approvedAt,
-      },
-    );
-    const amount =
-      rule?.flatPaise !== undefined
-        ? rule.flatPaise
-        : rule?.rateBps !== undefined
-          ? calculateCommissionPaise(amountPaise, rule.rateBps)
-          : 0;
-    if (amount === 0)
-      return { amountPaise: 0, ruleId: rule ? String(rule.id) : null, replayed: false };
-    let entry: CommissionEntryRecord;
-    try {
-      entry = await this.rules.createEntry(
+    let totalPaise = 0;
+    let replayedOnly = true;
+    for (const target of targets) {
+      const rule = resolveCommissionRule(
+        candidates.map((candidate): ResolutionRule => ({
+          id: String(candidate._id),
+          ...(candidate.serviceId ? { serviceId: String(candidate.serviceId) } : {}),
+          ...(candidate.planId ? { planId: String(candidate.planId) } : {}),
+          ...(candidate.partnerId ? { partnerId: String(candidate.partnerId) } : {}),
+          ...(candidate.tier ? { tier: candidate.tier } : {}),
+          priority: candidate.priority,
+          validFrom: candidate.effectiveFrom,
+          ...(candidate.effectiveTo ? { validTo: candidate.effectiveTo } : {}),
+          createdAt: candidate.createdAt ?? candidate.approvedAt ?? candidate.effectiveFrom,
+          version: candidate.version,
+          active: candidate.active,
+          ...(candidate.rateBps !== undefined
+            ? { rateBps: candidate.rateBps, type: 'percentage' }
+            : {}),
+          ...(candidate.flatPaise !== undefined
+            ? { flatPaise: candidate.flatPaise, type: 'flat' }
+            : {}),
+        })),
+        {
+          serviceId: String(order.serviceId),
+          partnerId: String(target.partnerId),
+          ...(target.tier ? { tier: target.tier } : {}),
+          at: approvedAt,
+        },
+      );
+      if (!rule) continue;
+      const amount = calculateResolvedCommissionPaise(
+        amountPaise,
+        rule.rateBps,
+        rule.type ?? 'flat',
+        rule.flatPaise,
+      );
+      if (amount === 0) continue;
+      const idempotencyKey =
+        target.level === 0
+          ? `order-commission:${orderId.toHexString()}`
+          : `commission:${orderId.toHexString()}:${target.partnerId.toHexString()}:${target.level}`;
+      const existing = await this.rules.findEntry(actor, orderId, session, target.partnerId);
+      if (existing) {
+        totalPaise += existing.amountPaise;
+        continue;
+      }
+      let entry: CommissionEntryRecord;
+      try {
+        entry = await this.rules.createEntry(
+          actor,
+          {
+            walletId: target.walletId,
+            partnerId: target.partnerId,
+            orderId,
+            type: 'commission',
+            direction: 'credit',
+            amountPaise: amount,
+            sourcePaise: amountPaise,
+            ...(rule.rateBps !== undefined ? { rateBps: rule.rateBps } : {}),
+            ...(rule.flatPaise !== undefined ? { flatPaise: rule.flatPaise } : {}),
+            ruleId: new Types.ObjectId(rule.id),
+            ruleVersion: rule.version ?? 0,
+            idempotencyKey,
+            createdBy: new Types.ObjectId(actor.userId),
+          },
+          session,
+        );
+      } catch (error) {
+        if ((error as { code?: number })?.code === 11000) continue;
+        throw error;
+      }
+      replayedOnly = false;
+      const wallet = await this.wallets.creditCommission(
+        actor,
+        target.partnerId,
+        target.walletId,
+        amount,
+        session,
+      );
+      if (!wallet) throw new ConflictException('Commission wallet credit failed.');
+      await this.ledger.appendCommissionCredit(
         actor,
         {
-          walletId,
-          partnerId: order.partnerId,
-          orderId,
+          partnerId: target.partnerId,
+          walletId: target.walletId,
           type: 'commission',
           direction: 'credit',
           amountPaise: amount,
-          sourcePaise: amountPaise,
-          ...(rule?.rateBps !== undefined ? { rateBps: rule.rateBps } : {}),
-          ...(rule?.flatPaise !== undefined ? { flatPaise: rule.flatPaise } : {}),
-          ...(rule
-            ? { ruleId: new Types.ObjectId(rule.id), ruleVersion: rule.version }
-            : { ruleVersion: 0 }),
-          idempotencyKey: `order-commission:${orderId.toHexString()}`,
+          balanceAfterPaise: wallet.balancePaise,
+          referenceType: 'commission',
+          referenceId: orderId,
+          idempotencyKey,
+          description: `Commission for order ${orderId.toHexString()}`,
           createdBy: new Types.ObjectId(actor.userId),
+          sourcePaise: amountPaise,
+          ruleId: new Types.ObjectId(rule.id),
+          ruleVersion: rule.version ?? 0,
         },
         session,
       );
-    } catch (error) {
-      if ((error as { code?: number })?.code === 11000) {
-        const replay = await this.rules.findEntry(actor, orderId, session);
-        if (replay)
-          return {
-            commissionId: String(replay._id),
-            amountPaise: replay.amountPaise,
-            ruleId: replay.ruleId ? String(replay.ruleId) : null,
-            replayed: true,
-          };
-      }
-      throw error;
+      totalPaise += entry.amountPaise;
     }
-    const wallet = await this.wallets.creditCommission(
-      actor,
-      order.partnerId,
-      walletId,
-      amount,
-      session,
-    );
-    if (!wallet) throw new ConflictException('Commission wallet credit failed.');
-    await this.ledger.appendCommissionCredit(
-      actor,
-      {
-        partnerId: order.partnerId,
-        walletId,
-        type: 'commission',
-        direction: 'credit',
-        amountPaise: amount,
-        balanceAfterPaise: wallet.balancePaise,
-        referenceType: 'commission',
-        referenceId: orderId,
-        idempotencyKey: `order-commission:${orderId.toHexString()}`,
-        description: `Commission for order ${orderId.toHexString()}`,
-        createdBy: new Types.ObjectId(actor.userId),
-        sourcePaise: amountPaise,
-        ...(rule
-          ? { ruleId: new Types.ObjectId(rule.id), ruleVersion: rule.version }
-          : { ruleVersion: 0 }),
-      },
-      session,
-    );
-    return {
-      commissionId: String(entry._id),
-      amountPaise: amount,
-      ruleId: rule ? String(rule.id) : null,
-      replayed: false,
-    };
+    return { amountPaise: totalPaise, ...(replayedOnly ? {} : { replayed: false }) };
   }
 }

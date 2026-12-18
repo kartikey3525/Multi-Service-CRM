@@ -32,6 +32,25 @@ export class PartnersRepository {
       .lean<{ tier?: string }>();
   }
 
+  async listCommissionUplines(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    this.requireAdminBypass(actor, Permission.ordersProcess);
+    const partner = await PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('path')
+      .session(session)
+      .lean<{ path: Types.ObjectId[] }>();
+    if (!partner?.path?.length) return [];
+    const ids = partner.path.slice(0, -1);
+    const rows = await PartnerModel.find(scopeToActor(actor, { _id: { $in: ids } }, '_id'))
+      .select('_id tier')
+      .session(session)
+      .lean<{ _id: Types.ObjectId; tier?: string }[]>();
+    const byId = new Map(rows.map((row) => [String(row._id), row]));
+    return ids.flatMap((id, index) => {
+      const row = byId.get(String(id));
+      return row ? [{ partnerId: row._id, tier: row.tier, level: ids.length - index }] : [];
+    });
+  }
+
   listOrderQueueSummaries(actor: Actor, partnerIds: Types.ObjectId[]) {
     this.requireAdminBypass(actor, Permission.ordersRead);
     return PartnerModel.find(scopeToActor(actor, { _id: { $in: partnerIds } }, '_id'))

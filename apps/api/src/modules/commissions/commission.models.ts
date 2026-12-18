@@ -14,6 +14,8 @@ export interface CommissionRuleRecord {
   approvedAt: Date;
   version: number;
   active: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export interface CommissionEntryRecord {
@@ -73,8 +75,8 @@ const entrySchema = new Schema<CommissionEntryRecord>(
   { collection: 'commission_entries', versionKey: false, timestamps: false, strict: 'throw' },
 );
 entrySchema.index(
-  { orderId: 1, type: 1 },
-  { unique: true, name: 'commission_entries_order_type_unique' },
+  { orderId: 1, partnerId: 1, type: 1 },
+  { unique: true, name: 'commission_entries_order_partner_type_unique' },
 );
 entrySchema.index({ partnerId: 1, createdAt: -1 }, { name: 'commission_entries_partner_created' });
 

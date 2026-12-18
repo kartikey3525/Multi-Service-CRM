@@ -797,3 +797,9 @@ execution pass. No M6 work was started.
 - Added a pure resolver with 23 table-driven cases for specificity, plan/tier/partner matching, priority, validity boundaries, deterministic ties, and inactive/future/expired rules. Integer-safe flat and percentage calculation uses shared half-up basis-point math with overflow rejection.
 - Focused resolver tests passed 23/23. `make check` passed before this slice (lint, typecheck, unit tests, build, API integration 27/27, Mongo authorization probe). Compose health and Mongo writable-primary were verified. Browser, Playwright, responsive, accessibility, and real-Mongo M8-02 route workflow were not run.
 - M8-04 engine integration remains out of scope and unauthorized.
+
+### M8-04 commission engine completion integration (2026-12-18)
+
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 77. The M8-03 line-by-line review is recorded as an agent review under owner delegation in `docs/LEDGER_REVIEW_M8-03.md`, not human approval.
+- Added completion-provider integration for the completing partner and persisted upline ancestors. Matching rules create integer-paise commission entries and wallet ledger credits with deterministic per-partner idempotency keys. The forward migration changes uniqueness to `(orderId, partnerId, type)`.
+- Focused M8-04 unit/resolver tests passed (24/24). Root lint, typecheck, and unit tests passed (API 119/130 with 11 Mongo-only skips); migration syntax passed. The existing real-Mongo M5-19 provider workflow passed 1/1 and the catalogue workflow passed 17/17 against an isolated replica, covering existing completion rollback/concurrency paths. A dedicated upline/concurrent commission workflow and commission reconciliation mismatch workflow were not run. Browser, Playwright, responsive, and accessibility checks were not run. M8-04 awaits line-by-line review; M8-05 is not authorized.

@@ -33,3 +33,13 @@ explicit evaluation date. It applies specificity, priority, newest-creation,
 and stable-ID tie breaks without database, clock, HTTP, ledger, or entry side
 effects. Percentage calculations use shared integer basis-point half-up
 rounding; M8-04 engine integration is not included.
+
+## M8-04 completion engine
+
+The completion provider now applies the resolver to the completing partner and
+persisted upline ancestors inside the caller's transaction. Matching active
+wallets receive one integer-paise commission entry and ledger credit per
+`(orderId, partnerId, type)` key; no matching rule or wallet produces no upline
+credit. Migration `202612180041-commission-upline-unique.js` replaces the old
+order-only unique index so upline credits can coexist. Refund reversal and
+payout processing remain out of scope.

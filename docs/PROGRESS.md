@@ -406,3 +406,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Owner authorization, bounded scope, and five acceptance criteria recorded in `QUESTIONS.md` item 76.
 - [x] Pure resolver and 23 table-driven tests cover specificity, priority, validity, deterministic ties, and integer-safe calculation.
 - [ ] M8-02 real-Mongo route workflow and delegated review open items remain unresolved; browser/Playwright/responsive/accessibility checks were not run. M8-04 is not authorized.
+
+## M8-04 commission engine completion integration — 2026-12-18
+
+- [x] Owner authorization, bounded scope, and six acceptance criteria recorded in `QUESTIONS.md` item 77.
+- [x] Completion provider applies resolved partner/upline rules with integer-paise credits and per-partner idempotency; compound unique index migration added.
+- [ ] Line-by-line review, dedicated upline/concurrent commission and reconciliation workflows, and browser/accessibility evidence remain open. Root lint/typecheck/unit checks passed; existing M5-19 real-Mongo workflow passed 1/1 and catalogue workflow passed 17/17. M8-05 is not authorized.

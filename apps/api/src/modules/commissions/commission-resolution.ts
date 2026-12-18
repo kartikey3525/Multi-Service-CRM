@@ -10,6 +10,7 @@ export type ResolutionRule = {
   validFrom: Date;
   validTo?: Date;
   createdAt: Date;
+  version?: number;
   active: boolean;
   type?: 'flat' | 'percentage';
   rateBps?: number;

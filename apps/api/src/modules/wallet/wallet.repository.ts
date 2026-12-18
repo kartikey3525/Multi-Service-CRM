@@ -130,6 +130,15 @@ export class WalletRepository {
       { returnDocument: 'after', runValidators: true, session },
     ).lean();
   }
+
+  async findCommissionWallet(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    requirePermission(actor, Permission.ordersProcess);
+    if (actor.kind !== 'admin')
+      throw new ForbiddenException('Order processing access is required.');
+    return WalletModel.findOne(scopeToActor(actor, { partnerId, status: 'active' }, 'partnerId'))
+      .session(session)
+      .lean();
+  }
   async reserveForOrder(
     actor: Actor,
     partnerId: Types.ObjectId,

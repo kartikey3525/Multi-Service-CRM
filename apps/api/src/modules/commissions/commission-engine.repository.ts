@@ -24,6 +24,7 @@ export class CommissionEngineRepository {
           $or: [
             { serviceId: input.serviceId },
             { partnerId: input.partnerId },
+            { tier: { $exists: true } },
             { serviceId: { $exists: false }, partnerId: { $exists: false } },
           ],
         },
@@ -34,9 +35,18 @@ export class CommissionEngineRepository {
       .lean<CommissionRuleRecord[]>();
   }
 
-  findEntry(actor: Actor, orderId: Types.ObjectId, session: ClientSession) {
+  findEntry(
+    actor: Actor,
+    orderId: Types.ObjectId,
+    session: ClientSession,
+    partnerId?: Types.ObjectId,
+  ) {
     return CommissionEntryModel.findOne(
-      scopeToActor(actor, { orderId, type: 'commission' }, 'partnerId'),
+      scopeToActor(
+        actor,
+        { orderId, type: 'commission', ...(partnerId ? { partnerId } : {}) },
+        'partnerId',
+      ),
     )
       .session(session)
       .lean<CommissionEntryRecord>();
