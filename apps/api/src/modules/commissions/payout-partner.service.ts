@@ -4,9 +4,7 @@ import { AuditModel, EmailOutboxModel } from '../identity/models';
 import { AuthService } from '../identity/auth.service';
 import type { Actor } from '../../common/actor';
 import { PartnersRepository } from '../partners/partners.repository';
-import { CommissionEntryModel } from './commission.models';
 import { CommissionFoundationRepository } from './commission-foundation.repository';
-import { PayoutRequestModel, PayoutSettingsModel, type PayoutRequestRecord } from './payout.models';
 import { availableCommissionPaise, validatePayoutAmount } from './payout-rules';
 import mongoose from 'mongoose';
 
@@ -52,51 +50,36 @@ export class PayoutPartnerService {
     const session = await mongoose.startSession();
     try {
       return await session.withTransaction(async () => {
-        const requestModel = PayoutRequestModel as unknown as mongoose.Model<PayoutRequestRecord>;
-        const existing = await requestModel
-          .findOne({ partnerId: new Types.ObjectId(actor.partnerId), idempotencyKey })
-          .session(session)
-          .lean();
+        const existing = await this.foundation.findOwnPayoutByIdempotency(
+          actor,
+          idempotencyKey,
+          session,
+        );
         if (existing) {
           if (existing.amountPaise !== amountPaise)
             throw new ConflictException('Idempotency key was already used with different data.');
           return this.safe(existing);
         }
-        const credits = await CommissionEntryModel.find({
-          partnerId: new Types.ObjectId(actor.partnerId),
-          type: 'commission',
-        })
-          .session(session)
-          .select('amountPaise')
-          .lean();
-        const requests = await requestModel
-          .find({
-            partnerId: new Types.ObjectId(actor.partnerId),
-            status: { $in: ['pending', 'batched', 'paid'] },
-          })
-          .session(session)
-          .select('amountPaise')
-          .lean();
+        const credits = await this.foundation.commissionAmountsForPartner(actor, session);
+        const requests = await this.foundation.payoutAmountsForPartner(
+          actor,
+          ['pending', 'batched', 'paid'],
+          session,
+        );
         const available = availableCommissionPaise(
           credits.map((row) => row.amountPaise),
           requests.map((row) => row.amountPaise),
         );
         validatePayoutAmount(amountPaise, settings.minimumPayoutPaise, available);
-        await PayoutSettingsModel.updateOne(
-          { _id: settings._id },
-          { $inc: { requestSequence: 1 } },
-          { session },
-        );
-        const [created] = await requestModel.create(
-          [
-            {
-              partnerId: new Types.ObjectId(actor.partnerId),
-              amountPaise,
-              idempotencyKey,
-              status: 'pending',
-            },
-          ],
-          { session },
+        await this.foundation.incrementPayoutSequence(settings._id, session);
+        const created = await this.foundation.createPayoutRequest(
+          actor,
+          {
+            partnerId: new Types.ObjectId(actor.partnerId),
+            amountPaise,
+            idempotencyKey,
+          },
+          session,
         );
         if (!created) throw new ConflictException('Payout request could not be created.');
         await AuditModel.create(
@@ -125,7 +108,7 @@ export class PayoutPartnerService {
           ],
           { session },
         );
-        return this.safe(created.toObject());
+        return this.safe(created);
       });
     } finally {
       await session.endSession();

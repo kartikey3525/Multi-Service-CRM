@@ -114,6 +114,50 @@ export class CommissionFoundationRepository {
     return created?.toObject();
   }
 
+  async findOwnPayoutByIdempotency(
+    actor: Actor,
+    idempotencyKey: string,
+    session: import('mongoose').ClientSession,
+  ) {
+    this.require(actor, Permission.payoutsRead);
+    return PayoutRequestModel.findOne(scopeToActor(actor, { idempotencyKey }, 'partnerId') as never)
+      .session(session)
+      .lean();
+  }
+
+  async payoutAmountsForPartner(
+    actor: Actor,
+    statuses: string[],
+    session: import('mongoose').ClientSession,
+  ) {
+    this.require(actor, Permission.payoutsRead);
+    return PayoutRequestModel.find(
+      scopeToActor(actor, { status: { $in: statuses } }, 'partnerId') as never,
+    )
+      .session(session)
+      .select('amountPaise')
+      .lean();
+  }
+
+  async commissionAmountsForPartner(actor: Actor, session: import('mongoose').ClientSession) {
+    this.require(actor, Permission.payoutsRead);
+    return CommissionEntryModel.find(scopeToActor(actor, { type: 'commission' }, 'partnerId'))
+      .session(session)
+      .select('amountPaise')
+      .lean();
+  }
+
+  async incrementPayoutSequence(
+    settingsId: Types.ObjectId,
+    session: import('mongoose').ClientSession,
+  ) {
+    return PayoutSettingsModel.updateOne(
+      { _id: settingsId },
+      { $inc: { requestSequence: 1 } },
+      { session },
+    );
+  }
+
   getPayoutSettings() {
     return PayoutSettingsModel.findOne().where('approved').equals(true).lean();
   }
