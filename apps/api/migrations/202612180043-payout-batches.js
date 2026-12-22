@@ -2,7 +2,7 @@ module.exports = {
   async up(db) {
     const requests = db.collection('payout_requests');
     await db
-      .runCommand({
+      .command({
         collMod: 'payout_requests',
         validator: {
           $jsonSchema: {
@@ -32,7 +32,7 @@ module.exports = {
         tdsPaise: { bsonType: 'int', minimum: 0 },
         netPaise: { bsonType: 'int', minimum: 0 },
       };
-      await db.runCommand({
+      await db.command({
         collMod: 'payout_batch_entries',
         validator: { $jsonSchema: schema },
         validationLevel: 'strict',
@@ -55,7 +55,7 @@ module.exports = {
         ...(schema.properties ?? {}),
         referenceType: { enum: ['topup', 'order', 'adjustment', 'commission', 'payout'] },
       };
-      await db.runCommand({
+      await db.command({
         collMod: 'ledger_entries',
         validator: { $jsonSchema: schema },
         validationLevel: 'strict',

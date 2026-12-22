@@ -35,7 +35,7 @@ module.exports = {
       tdsRateBps: { bsonType: 'int', minimum: 0, maximum: 10000 },
       tdsThresholdPaise: { bsonType: 'int', minimum: 0 },
     };
-    await db.runCommand({
+    await db.command({
       collMod: 'payout_settings',
       validator: { $jsonSchema: schema },
       validationLevel: 'strict',

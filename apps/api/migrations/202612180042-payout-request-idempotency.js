@@ -5,7 +5,7 @@ module.exports = {
       { $set: { idempotencyKey: { $concat: ['legacy-', { $toString: '$_id' }] } } },
     ]);
     await db
-      .runCommand({
+      .command({
         collMod: 'payout_requests',
         validator: {
           $jsonSchema: {
