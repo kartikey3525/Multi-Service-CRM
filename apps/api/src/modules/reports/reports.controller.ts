@@ -8,6 +8,10 @@ type R = Request & { actor?: Actor };
 @Controller('v1/admin/reports')
 export class ReportsController {
   constructor(private readonly service: ReportsService) {}
+  @Get() @RequirePermission(Permission.reportsRead, 'admin') dashboard(@Req() req: R) {
+    if (!req.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.service.dashboard(req.actor);
+  }
   @Get('orders-by-status') @RequirePermission(Permission.reportsRead, 'admin') async byStatus(
     @Query() query: Record<string, unknown>,
     @Req() req: R,

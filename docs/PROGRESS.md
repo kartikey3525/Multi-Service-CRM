@@ -465,6 +465,11 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Bounded scope and six criteria recorded in `QUESTIONS.md` item 86.
 - [x] Added permissioned admin status/count report with half-open date filters and redacted CSV export; no writes or financial mutations.
 - [x] M9-04 remains next; Gate D is not crossed.
+
+## M9-04 real dashboard data — 2026-12-22
+
+- [x] Added the live admin `/v1/admin/reports` payload from persisted orders and scoped partner summaries.
+- [x] No financial mutations or external integrations were added; M9-05 remains next and Gate D is not crossed.
 - [x] Added Mongo-backed partner ticket create/list/detail with category, bounded description, optional order link, permission checks, actor-scoped repository reads, and audited creation.
 - [x] Added forward support-ticket migration and model validation; no wallet, ledger, commission or payout data changes.
 - [ ] Real-Mongo ticket workflow, browser, Playwright, responsive, accessibility and deployed HTTP evidence remain open.

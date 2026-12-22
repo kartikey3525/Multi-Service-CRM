@@ -9,4 +9,7 @@ export class ReportsService {
     const rows = await this.repo.byStatus(actor, parseReportRange(query));
     return { rows, csv: reportCsv(rows) };
   }
+  dashboard(actor: Actor) {
+    return this.repo.dashboard(actor);
+  }
 }
