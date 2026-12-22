@@ -11,6 +11,7 @@ import { OrdersModule } from './modules/orders/orders.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { SupportModule } from './modules/support/support.module';
 import { NotificationModule } from './modules/notifications/notification.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { NotificationModule } from './modules/notifications/notification.module'
     CrmModule,
     SupportModule,
     NotificationModule,
+    ReportsModule,
   ],
   controllers: [HealthController],
   providers: [StructuredLoggerMiddleware, DatabaseLifecycle],

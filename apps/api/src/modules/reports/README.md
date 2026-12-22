@@ -15,3 +15,6 @@ Financial totals reconcile to ledger/order sources; queries enforce actor scope.
 ## Tests that protect this module
 
 Seeded totals, filters, CSV shape, and isolation.
+
+M9-03 adds the bounded admin `GET /v1/admin/reports/orders-by-status` read,
+with half-open date filters and a redacted status/count/integer-paise CSV.
