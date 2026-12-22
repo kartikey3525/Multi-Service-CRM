@@ -466,6 +466,12 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added permissioned admin status/count report with half-open date filters and redacted CSV export; no writes or financial mutations.
 - [x] M9-04 remains next; Gate D is not crossed.
 
+## M9-05 content lesson slice — 2026-12-22
+
+- [x] Bounded scope and six criteria recorded in `QUESTIONS.md` item 87.
+- [x] Added admin text-lesson create/list and partner published-content reads with validation and audit logging.
+- [x] M9-06 remains next; Gate D is not crossed.
+
 ## M9-04 real dashboard data — 2026-12-22
 
 - [x] Added the live admin `/v1/admin/reports` payload from persisted orders and scoped partner summaries.

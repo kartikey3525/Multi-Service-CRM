@@ -856,6 +856,11 @@ execution pass. No M6 work was started.
 
 - Added live admin dashboard data from persisted order aggregates and safe partner business-name summaries; mock mode remains unchanged.
 - Permission and actor-scoped repository checks passed. M9-05 remains next and Gate D remains open.
+
+### M9-05 content lesson slice (2026-12-22)
+
+- Added Mongo-backed admin text-lesson create/list and partner published-content reads. Drafts remain hidden and mock behavior is unchanged.
+- No financial or external integration behavior changed; M9-06 remains next and Gate D remains open.
 - Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
 - Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
 - API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.
