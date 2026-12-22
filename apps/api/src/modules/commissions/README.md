@@ -84,3 +84,12 @@ only. The accountant note in the admin settings screen makes clear that these
 values are not production tax advice. Existing payout requests and batches read
 the settings through the existing repository boundary; no wallet or ledger
 behavior is changed.
+
+## M8-09 annual commission summary
+
+`GET /v1/partner/commissions/annual.csv?year=YYYY` is a read-only,
+`commissions.read`-guarded export for the authenticated partner's April–March
+financial year. It uses `scopeToActor`, emits integer-paise credit/reversal/net
+totals without order-level PII, and records an export audit event. Downline data,
+refund behavior, commission schema changes, payouts, wallet and ledger writes
+remain out of scope.

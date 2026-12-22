@@ -830,3 +830,10 @@ execution pass. No M6 work was started.
 - Added settings-permission payout settings endpoints for minimum payout, TDS basis points, threshold, and approval state, with fail-closed defaults, integer validation, and audited before/after updates.
 - Added the accountant decision note and fields to the existing admin settings UI and mock adapter. No wallet or ledger behavior changed.
 - API typecheck and focused settings tests are the current evidence. Real-Mongo migration/API, browser, Playwright, responsive, and accessibility checks remain unrun.
+
+### M8-09 annual commission summary export (2026-12-22)
+
+- Standing owner authorization applies to this read-only B8 task; bounded scope and criteria are in `QUESTIONS.md` item 82. M8-10 and B9 are not authorized.
+- Added `GET /v1/partner/commissions/annual.csv?year=YYYY`, restricted to `commissions.read`, using actor-scoped repository reads and April–March financial-year totals in integer paise.
+- The CSV reports credits, existing reversal-shaped debits, and net totals, writes an export audit event, and deliberately excludes downline data and order-level PII. No commission, payout, wallet, or ledger behavior changed.
+- Focused annual-summary tests, API typecheck/lint, and existing API tests passed. Real-Mongo isolation, browser, Playwright, responsive, and accessibility checks remain unrun.

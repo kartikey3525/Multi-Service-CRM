@@ -40,6 +40,23 @@ export class CommissionFoundationRepository {
     return this.page(filter, options);
   }
 
+  annualCommissionEntries(actor: Actor, from: Date, to: Date) {
+    this.require(actor, Permission.commissionsRead);
+    const filter = scopeToActor(
+      actor,
+      {
+        ...(actor.partnerId ? { partnerId: new Types.ObjectId(actor.partnerId) } : {}),
+        createdAt: { $gte: from, $lt: to },
+      },
+      'partnerId',
+    );
+    return CommissionEntryModel.find(filter as never)
+      .select('amountPaise direction createdAt')
+      .sort({ createdAt: 1, _id: 1 })
+      .limit(10_000)
+      .lean();
+  }
+
   listDownlineCommissions(
     actor: Actor,
     options: { page: number; pageSize: number; from?: Date | undefined; to?: Date | undefined },

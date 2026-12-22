@@ -442,3 +442,10 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added settings-permission payout settings API, fail-closed defaults, integer-paise/basis-point validation, transactional before/after audit, and forward validator migration.
 - [x] Added the accountant note and payout minimum/TDS fields to the existing admin settings screen and mock adapter without changing wallet or ledger behavior.
 - [ ] Real-Mongo migration/API workflow, browser, Playwright, responsive, accessibility and owner line-by-line M8-07 review remain open.
+
+## M8-09 annual commission summary export — 2026-12-22
+
+- [x] Standing owner authorization and bounded criteria recorded in `QUESTIONS.md` item 82; M8-10 and B9 remain unauthorized.
+- [x] Added a partner-permissioned annual CSV summary using April–March financial years, actor-scoped repository reads, integer-paise credit/reversal/net totals, and an export audit event.
+- [x] The export is read-only and excludes order-level PII and downline data; no commission, payout, wallet, or ledger records are changed.
+- [ ] Real-Mongo summary/isolation workflow, browser, Playwright, responsive, accessibility, and deployed HTTP evidence remain open.

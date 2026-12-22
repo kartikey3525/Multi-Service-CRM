@@ -3,12 +3,16 @@ import type { Actor } from '../../common/actor';
 import { PartnersRepository } from '../partners/partners.repository';
 import { CommissionFoundationRepository } from './commission-foundation.repository';
 import { parseCommissionQuery, toSafeCommissionItem } from './commission-views';
+import { financialYearRange, summarizeAnnualCommission } from './annual-summary.rules';
+import { AuditService } from '../identity/audit.service';
+import type { Request } from 'express';
 
 @Injectable()
 export class CommissionPartnerService {
   constructor(
     private readonly commissions: CommissionFoundationRepository,
     private readonly partners: PartnersRepository,
+    private readonly audit: AuditService,
   ) {}
 
   async own(actor: Actor, query: Record<string, unknown>) {
@@ -51,5 +55,22 @@ export class CommissionPartnerService {
         businessName: byId.get(String(entry.partnerId))?.businessName ?? '—',
       })),
     };
+  }
+
+  async annualCsv(actor: Actor, request: Request, yearValue: unknown) {
+    const range = financialYearRange(yearValue);
+    const rows = await this.commissions.annualCommissionEntries(actor, range.from, range.to);
+    const totals = summarizeAnnualCommission(rows);
+    await this.audit.record(request, {
+      action: 'commission.annual_exported',
+      entity: 'commission_summary',
+      entityId: `FY${range.year}`,
+      after: { financialYear: range.year, ...totals },
+    });
+    const lines = [
+      'financial_year,partner_reference,credits_paise,reversals_paise,net_paise',
+      `FY${range.year},partner-${String(actor.partnerId ?? '').slice(-7)},${totals.creditsPaise},${totals.reversalsPaise},${totals.netPaise}`,
+    ];
+    return `${lines.join('\n')}\n`;
   }
 }
