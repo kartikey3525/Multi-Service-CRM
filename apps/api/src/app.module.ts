@@ -10,6 +10,7 @@ import { CatalogueModule } from './modules/catalogue/catalogue.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { CrmModule } from './modules/crm/crm.module';
 import { SupportModule } from './modules/support/support.module';
+import { NotificationModule } from './modules/notifications/notification.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { SupportModule } from './modules/support/support.module';
     OrdersModule,
     CrmModule,
     SupportModule,
+    NotificationModule,
   ],
   controllers: [HealthController],
   providers: [StructuredLoggerMiddleware, DatabaseLifecycle],

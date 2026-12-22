@@ -841,6 +841,11 @@ execution pass. No M6 work was started.
 ### M9-01 partner ticket intake (2026-12-22)
 
 - The owner’s standing authorization covers M9-01 through M9-06; bounded scope and criteria are in `QUESTIONS.md` item 84. M9-02 is not started and Gate D remains ahead.
+
+### M9-02 notification centre (2026-12-22)
+
+- Implemented the bounded API slice from `QUESTIONS.md` item 85: partner-scoped notification list/unread count, idempotent mark-read, and per-type email preferences with audit logging.
+- M9-03 remains next. Gate D is not crossed; delivery workers and UI are not claimed as complete.
 - Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
 - Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
 - API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.

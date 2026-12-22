@@ -19,3 +19,11 @@ integer-paise amount as plain text and does not expose proof-storage URLs.
 
 Retry behavior, idempotent delivery, recipient scoping, and the wallet top-up
 rejection email's integer-paise amount and single-line reason rendering.
+
+## M9-02 bounded slice
+
+The notification centre API lists partner-scoped notifications with a bounded
+page and unread count, marks one or all read idempotently, and stores one
+per-partner preference per notification type. `identity.me` is required;
+repositories apply `scopeToActor`. Delivery workers and email sending remain
+out of scope.

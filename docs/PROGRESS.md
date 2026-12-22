@@ -453,6 +453,12 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 ## M9-01 partner ticket intake — 2026-12-22
 
 - [x] Standing owner authorization and bounded criteria recorded in `QUESTIONS.md` items 83–84; M9-02 remains next and B10/Phase C are unauthorized.
+
+## M9-02 notification centre — 2026-12-22
+
+- [x] Bounded scope and six acceptance criteria recorded in `QUESTIONS.md` item 85 under the standing owner authorization.
+- [x] Mongo-backed partner notification list/unread count, idempotent mark-read, and per-type email preference API implemented with actor-scoped repositories and audit records.
+- [x] No email delivery, wallet, ledger, commission, payout, or external integration behavior was added; M9-03 remains next.
 - [x] Added Mongo-backed partner ticket create/list/detail with category, bounded description, optional order link, permission checks, actor-scoped repository reads, and audited creation.
 - [x] Added forward support-ticket migration and model validation; no wallet, ledger, commission or payout data changes.
 - [ ] Real-Mongo ticket workflow, browser, Playwright, responsive, accessibility and deployed HTTP evidence remain open.
