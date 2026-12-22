@@ -6,10 +6,13 @@ export interface PayoutRequestRecord {
   _id: Types.ObjectId;
   partnerId: Types.ObjectId;
   amountPaise: number;
+  tdsPaise: number;
+  netPaise: number;
   status: 'pending' | 'batched' | 'cancelled' | 'paid';
   createdAt: Date;
   updatedAt: Date;
   idempotencyKey: string;
+  batchId?: Types.ObjectId;
 }
 export interface PayoutBatchRecord {
   _id: Types.ObjectId;
@@ -18,6 +21,10 @@ export interface PayoutBatchRecord {
   status: 'draft' | 'exported' | 'paid' | 'cancelled';
   createdAt: Date;
   updatedAt: Date;
+  tdsPaise: number;
+  netPaise: number;
+  bankReference?: string;
+  paidAt?: Date;
 }
 export interface PayoutBatchEntryRecord {
   _id: Types.ObjectId;
@@ -25,6 +32,8 @@ export interface PayoutBatchEntryRecord {
   requestId: Types.ObjectId;
   partnerId: Types.ObjectId;
   amountPaise: number;
+  tdsPaise: number;
+  netPaise: number;
   createdAt: Date;
 }
 export interface PayoutSettingsRecord {
@@ -32,6 +41,8 @@ export interface PayoutSettingsRecord {
   minimumPayoutPaise: number;
   approved: boolean;
   requestSequence: number;
+  tdsRateBps?: number;
+  tdsThresholdPaise?: number;
 }
 
 const requestSchema = new Schema<PayoutRequestRecord>(
@@ -45,6 +56,7 @@ const requestSchema = new Schema<PayoutRequestRecord>(
       default: 'pending',
     },
     idempotencyKey: { type: String, required: true, trim: true },
+    batchId: { type: Schema.Types.ObjectId },
   },
   { collection: 'payout_requests', timestamps: true, strict: 'throw' },
 );
@@ -68,6 +80,8 @@ const settingsSchema = new Schema(
       min: 0,
       validate: Number.isSafeInteger,
     },
+    tdsRateBps: { type: Number, min: 0, max: 10000, validate: Number.isSafeInteger },
+    tdsThresholdPaise: { ...paise, validate: Number.isSafeInteger },
   },
   { collection: 'payout_settings', timestamps: true, strict: 'throw' },
 );
@@ -82,6 +96,10 @@ const batchSchema = new Schema<PayoutBatchRecord>(
       required: true,
       default: 'draft',
     },
+    tdsPaise: { ...paise, required: true, default: 0 },
+    netPaise: { ...paise, required: true, default: 0 },
+    bankReference: { type: String, trim: true, maxlength: 120 },
+    paidAt: { type: Date },
   },
   { collection: 'payout_batches', timestamps: true, strict: 'throw' },
 );
@@ -93,6 +111,8 @@ const entrySchema = new Schema<PayoutBatchEntryRecord>(
     requestId: { type: Schema.Types.ObjectId, required: true },
     partnerId: { type: Schema.Types.ObjectId, required: true },
     amountPaise: { ...paise, required: true },
+    tdsPaise: { ...paise, required: true, default: 0 },
+    netPaise: { ...paise, required: true, default: 0 },
     createdAt: { type: Date, required: true, default: Date.now },
   },
   { collection: 'payout_batch_entries', versionKey: false, strict: 'throw' },

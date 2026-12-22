@@ -131,6 +131,47 @@ export class WalletRepository {
     ).lean();
   }
 
+  async debitForPayout(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    walletId: Types.ObjectId,
+    amountPaise: number,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.payoutsManage))
+      throw new ForbiddenException('Payout management permission is required.');
+    if (!Number.isSafeInteger(amountPaise) || amountPaise <= 0)
+      throw new ConflictException('Payout amount must be positive integer paise.');
+    const wallet = await WalletModel.findOneAndUpdate(
+      scopeToActor(
+        actor,
+        {
+          _id: walletId,
+          partnerId,
+          status: 'active',
+          $expr: { $gte: [{ $subtract: ['$balancePaise', '$heldPaise'] }, amountPaise] },
+        },
+        'partnerId',
+      ),
+      { $inc: { balancePaise: -amountPaise } },
+      { returnDocument: 'after', session },
+    ).lean();
+    if (!wallet) throw new ConflictException('Payout exceeds available wallet balance.');
+    return wallet;
+  }
+
+  async findActiveWalletForPayout(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.payoutsManage))
+      throw new ForbiddenException('Payout management permission is required.');
+    const wallet = await WalletModel.findOne(
+      scopeToActor(actor, { partnerId, status: 'active' }, 'partnerId'),
+    )
+      .session(session)
+      .lean();
+    if (!wallet) throw new NotFoundException('Active partner wallet not found.');
+    return wallet;
+  }
+
   async findCommissionWallet(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
     requirePermission(actor, Permission.ordersProcess);
     if (actor.kind !== 'admin')

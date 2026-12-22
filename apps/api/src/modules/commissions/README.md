@@ -63,3 +63,13 @@ idempotency key. The request, audit record, and existing email outbox notice
 share one Mongo transaction; wallet balances and ledger entries are unchanged.
 Responses redact bank/PAN and internal identifiers. Batch building, TDS,
 settlement, payout ledger entries, and M8-07 remain out of scope.
+
+## M8-07 admin payout batches
+
+`PayoutAdminController` is restricted to `payouts.manage`. Finance admins can
+select pending requests once, compute approved-settings TDS with integer
+half-up paise math, export a redacted CSV, and mark a batch paid with a required
+bank reference. Payment debits each partner wallet and appends one immutable
+`payout` ledger entry per request in the same transaction, with idempotent
+replay and an existing outbox notice. No bank gateway, refund, TDS policy
+defaults, or M8-08 settings administration is added.

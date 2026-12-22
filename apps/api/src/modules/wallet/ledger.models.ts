@@ -7,7 +7,7 @@ export interface LedgerEntryRecord {
   direction?: 'credit';
   amountPaise: number;
   balanceAfterPaise: number;
-  referenceType: 'topup' | 'order' | 'adjustment' | 'commission';
+  referenceType: 'topup' | 'order' | 'adjustment' | 'commission' | 'payout';
   sourcePaise?: number;
   ruleId?: Types.ObjectId;
   ruleVersion?: number;
@@ -41,7 +41,7 @@ const ledgerEntrySchema = new Schema<LedgerEntryRecord>(
     balanceAfterPaise: { type: Number, required: true, validate: nonNegativePaise },
     referenceType: {
       type: String,
-      enum: ['topup', 'order', 'adjustment', 'commission'],
+      enum: ['topup', 'order', 'adjustment', 'commission', 'payout'],
       required: true,
     },
     sourcePaise: { type: Number, min: 0, validate: Number.isSafeInteger },

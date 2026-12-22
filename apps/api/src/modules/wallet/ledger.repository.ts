@@ -203,6 +203,27 @@ export class LedgerRepository {
     return entry.toObject();
   }
 
+  async appendPayoutDebit(
+    actor: Actor,
+    input: Omit<LedgerEntryRecord, 'createdAt'>,
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.payoutsManage))
+      throw new ForbiddenException('Payout management permission is required for ledger posting.');
+    scopeToActor(actor, { partnerId: input.partnerId }, 'partnerId');
+    const existing = await LedgerEntryModel.findOne(
+      scopeToActor(actor, { idempotencyKey: input.idempotencyKey }, 'partnerId'),
+    )
+      .session(session)
+      .lean();
+    if (existing) return existing;
+    const [entry] = await LedgerEntryModel.create([{ ...input, createdAt: new Date() }], {
+      session,
+    });
+    if (!entry) throw new Error('Payout ledger entry was not persisted.');
+    return entry.toObject();
+  }
+
   walletAdjustmentIdempotencyKey(adjustmentId: Types.ObjectId | string) {
     return `wallet-adjustment:${String(adjustmentId)}`;
   }

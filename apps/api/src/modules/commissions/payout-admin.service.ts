@@ -1,0 +1,208 @@
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { Permission } from '@franchise-crm/shared';
+import { Types } from 'mongoose';
+import type { Actor } from '../../common/actor';
+import { LedgerRepository } from '../wallet/ledger.repository';
+import { WalletRepository } from '../wallet/wallet.repository';
+import { payoutCsv, computePayoutTax, validateBankReference } from './payout-batch-rules';
+import { PayoutAdminRepository } from './payout-admin.repository';
+
+@Injectable()
+export class PayoutAdminService {
+  constructor(
+    private readonly repo: PayoutAdminRepository,
+    private readonly wallets: WalletRepository,
+    private readonly ledger: LedgerRepository,
+  ) {}
+  private require(actor: Actor) {
+    if (actor.kind !== 'admin' || !actor.permissions.has(Permission.payoutsManage))
+      throw new ConflictException('Payout management permission is required.');
+  }
+  async list(actor: Actor) {
+    this.require(actor);
+    return { items: await this.repo.pending(actor) };
+  }
+  async createBatch(actor: Actor, body: unknown) {
+    this.require(actor);
+    const ids =
+      body &&
+      typeof body === 'object' &&
+      Array.isArray((body as { requestIds?: unknown }).requestIds)
+        ? (body as { requestIds: unknown[] }).requestIds
+        : [];
+    if (
+      !ids.length ||
+      ids.length > 500 ||
+      !ids.every((id) => typeof id === 'string' && Types.ObjectId.isValid(id))
+    )
+      throw new BadRequestException('requestIds must contain 1-500 valid IDs.');
+    const settings = await this.repo.settings();
+    if (
+      !settings ||
+      !Number.isSafeInteger(settings.tdsRateBps) ||
+      !Number.isSafeInteger(settings.tdsThresholdPaise)
+    )
+      throw new ConflictException({
+        code: 'PAYOUTS_NOT_ENABLED',
+        message: 'Approved TDS settings are required.',
+      });
+    const session = await (await import('mongoose')).default.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const requests = await this.repo.requests(
+          actor,
+          (ids as string[]).map((id) => new Types.ObjectId(id)),
+          session,
+        );
+        if (requests.length !== ids.length)
+          throw new ConflictException('Only pending unbatched payout requests may be selected.');
+        const rows = requests.map((request) => ({
+          request,
+          ...computePayoutTax(
+            request.amountPaise,
+            settings.tdsRateBps!,
+            settings.tdsThresholdPaise!,
+          ),
+        }));
+        const totals = rows.reduce(
+          (sum, row) => ({
+            grossPaise: sum.grossPaise + row.grossPaise,
+            tdsPaise: sum.tdsPaise + row.tdsPaise,
+            netPaise: sum.netPaise + row.netPaise,
+          }),
+          { grossPaise: 0, tdsPaise: 0, netPaise: 0 },
+        );
+        if (![totals.grossPaise, totals.tdsPaise, totals.netPaise].every(Number.isSafeInteger))
+          throw new ConflictException('Payout totals exceed safe integer paise.');
+        const batch = await this.repo.createBatch(
+          actor,
+          {
+            createdBy: new Types.ObjectId(actor.userId),
+            totalPaise: totals.grossPaise,
+            tdsPaise: totals.tdsPaise,
+            netPaise: totals.netPaise,
+            status: 'draft',
+          },
+          session,
+        );
+        await this.repo.createEntries(
+          actor,
+          rows.map((row) => ({
+            batchId: batch._id,
+            requestId: row.request._id,
+            partnerId: row.request.partnerId,
+            amountPaise: row.grossPaise,
+            tdsPaise: row.tdsPaise,
+            netPaise: row.netPaise,
+          })),
+          session,
+        );
+        await this.repo.markBatched(
+          actor,
+          requests.map((r) => r._id),
+          batch._id,
+          session,
+        );
+        await this.repo.audit(
+          actor,
+          'payout.batch_created',
+          String(batch._id),
+          { totalPaise: totals.grossPaise, tdsPaise: totals.tdsPaise, requestCount: rows.length },
+          session,
+        );
+        return { id: String(batch._id), ...totals, status: 'draft' };
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+  async csv(actor: Actor, id: string) {
+    this.require(actor);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Batch ID is invalid.');
+    const batch = await this.repo.findBatch(actor, new Types.ObjectId(id));
+    const entries = await this.repo.entries(actor, new Types.ObjectId(id));
+    return {
+      filename: `payout-${id}.csv`,
+      csv: payoutCsv(
+        entries.map((entry) => ({
+          reference: `payout-${String(entry.requestId).slice(-7)}`,
+          amountPaise: entry.amountPaise,
+          tdsPaise: entry.tdsPaise,
+          netPaise: entry.netPaise,
+          status: batch.status,
+        })),
+      ),
+    };
+  }
+  async pay(actor: Actor, id: string, body: unknown) {
+    this.require(actor);
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Batch ID is invalid.');
+    const reference = validateBankReference(
+      body && typeof body === 'object'
+        ? (body as { bankReference?: unknown }).bankReference
+        : undefined,
+    );
+    const session = await (await import('mongoose')).default.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const batch = await this.repo.findBatch(actor, new Types.ObjectId(id), session);
+        if (batch.status === 'paid')
+          return { id, status: 'paid', bankReference: batch.bankReference };
+        const entries = await this.repo.entries(actor, batch._id, session);
+        for (const entry of entries) {
+          const wallet = await this.wallets.findActiveWalletForPayout(
+            actor,
+            entry.partnerId,
+            session,
+          );
+          const updated = await this.wallets.debitForPayout(
+            actor,
+            entry.partnerId,
+            wallet._id,
+            entry.amountPaise,
+            session,
+          );
+          await this.ledger.appendPayoutDebit(
+            actor,
+            {
+              partnerId: entry.partnerId,
+              walletId: wallet._id,
+              type: 'debit',
+              amountPaise: entry.amountPaise,
+              balanceAfterPaise: updated.balancePaise,
+              referenceType: 'payout',
+              referenceId: batch._id,
+              idempotencyKey: `payout:${batch._id}:${entry.requestId}`,
+              description: 'Payout batch settlement',
+              createdBy: new Types.ObjectId(actor.userId),
+            },
+            session,
+          );
+        }
+        const paid = await this.repo.markPaid(actor, batch._id, reference, session);
+        if (!paid) throw new ConflictException('Payout batch was already paid.');
+        await this.repo.markRequestsPaid(
+          actor,
+          entries.map((e) => e.requestId),
+          session,
+        );
+        await this.repo.audit(
+          actor,
+          'payout.batch_paid',
+          String(batch._id),
+          { bankReference: reference, totalPaise: batch.totalPaise },
+          session,
+        );
+        await this.repo.notify(
+          actor,
+          'payout_paid',
+          { batchReference: String(batch._id).slice(-7) },
+          session,
+        );
+        return { id, status: 'paid', bankReference: reference };
+      });
+    } finally {
+      await session.endSession();
+    }
+  }
+}

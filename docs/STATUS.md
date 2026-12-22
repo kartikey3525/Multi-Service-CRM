@@ -816,4 +816,10 @@ execution pass. No M6 work was started.
 - Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 79; M8-07 and later remain unauthorized.
 - Partner payout create/list boundaries now require approved settings, fresh 2FA, active partner bank/PAN presence, safe integer-paise amount, actor scope and idempotency; writes include audit and existing outbox notice transactionally and do not mutate wallet/ledger balances.
 - API lint/typecheck and focused payout/foundation tests passed. Real-Mongo concurrency/rollback workflow, browser, Playwright, responsive, accessibility, and full-stack checks remain unrun.
+
+### M8-07 admin payout batches (2026-12-18)
+
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 80; M8-08 and later remain unauthorized.
+- Added payout batch creation from pending requests, approved-settings TDS in integer paise, safe CSV export, bank-reference payment, transactional wallet/ledger debit, audit and outbox notification. Endpoints require `payouts.manage`; partner and lower roles are denied.
+- Root lint/typecheck/unit/build passed. Real-Mongo batch concurrency/rollback, migration application, server HTTP, browser, Playwright, responsive, accessibility, and owner line-by-line review are not yet complete. M8-07 is awaiting owner review.
 - Docker inspection found the existing legacy `franchise-crm-api-1` container unhealthy because its running image lacked the newly exported `AuthService`; source was corrected, but no rebuild/restart was performed in this acceptance pass. Mongo `hello` reported a writable primary.

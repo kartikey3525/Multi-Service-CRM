@@ -427,3 +427,11 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added forward migration `202612180042-payout-request-idempotency.js` for legacy request keys, unique idempotency index, and payout settings validation.
 - [x] Focused payout validation and existing foundation tests passed; API lint/typecheck passed. Real-Mongo payout concurrency/rollback, browser, Playwright, responsive, accessibility, and full-stack checks remain to run.
 - [ ] M8-05/M8-06 line-by-line review evidence remains required; no ledger balance mutation or M8-07 work was started.
+
+## M8-07 admin payout batches — 2026-12-18
+
+- [x] Owner authorization and bounded criteria recorded in `QUESTIONS.md` item 80; M8-08 remains unauthorized.
+- [x] Added finance-admin-only pending-request selection, TDS calculation from approved settings, redacted CSV export, idempotent bank-reference payment, transactional wallet debit/immutable payout ledger entries, audit and outbox notification.
+- [x] Added forward migration `202612180043-payout-batches.js` for batch fields, request membership, TDS metadata and payout ledger reference validation.
+- [x] Root lint, typecheck, unit tests and build passed; API 119 passed with 12 Mongo-only skips, shared 37/37 and web 41/41. Focused TDS/CSV tests passed.
+- [ ] Real-Mongo batch concurrency/rollback, browser, Playwright, responsive, accessibility and owner line-by-line M8-07 review remain open. No M8-08 work started.
