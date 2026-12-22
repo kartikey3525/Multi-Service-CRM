@@ -826,7 +826,7 @@ execution pass. No M6 work was started.
 
 ### M8-08 payout settings (2026-12-18)
 
-- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 81. M8-07 remains explicitly awaiting owner line-by-line review; M8-09 is not authorized.
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 81. M8-07 remains explicitly awaiting owner line-by-line review; M8-09 is completed under the later standing authorization.
 - Added settings-permission payout settings endpoints for minimum payout, TDS basis points, threshold, and approval state, with fail-closed defaults, integer validation, and audited before/after updates.
 - Added the accountant decision note and fields to the existing admin settings UI and mock adapter. No wallet or ledger behavior changed.
 - API typecheck and focused settings tests are the current evidence. Real-Mongo migration/API, browser, Playwright, responsive, and accessibility checks remain unrun.
@@ -837,3 +837,10 @@ execution pass. No M6 work was started.
 - Added `GET /v1/partner/commissions/annual.csv?year=YYYY`, restricted to `commissions.read`, using actor-scoped repository reads and April–March financial-year totals in integer paise.
 - The CSV reports credits, existing reversal-shaped debits, and net totals, writes an export audit event, and deliberately excludes downline data and order-level PII. No commission, payout, wallet, or ledger behavior changed.
 - Focused annual-summary tests, API typecheck/lint, and existing API tests passed. Real-Mongo isolation, browser, Playwright, responsive, and accessibility checks remain unrun.
+
+### M9-01 partner ticket intake (2026-12-22)
+
+- The owner’s standing authorization covers M9-01 through M9-06; bounded scope and criteria are in `QUESTIONS.md` item 84. M9-02 is not started and Gate D remains ahead.
+- Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
+- Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
+- API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.

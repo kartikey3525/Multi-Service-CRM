@@ -438,7 +438,7 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 
 ## M8-08 payout settings — 2026-12-18
 
-- [x] Owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 81; M8-09 remains unauthorized and M8-07 remains awaiting owner review.
+- [x] Owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 81; M8-09 is completed under the later standing authorization and M8-07 remains awaiting owner review.
 - [x] Added settings-permission payout settings API, fail-closed defaults, integer-paise/basis-point validation, transactional before/after audit, and forward validator migration.
 - [x] Added the accountant note and payout minimum/TDS fields to the existing admin settings screen and mock adapter without changing wallet or ledger behavior.
 - [ ] Real-Mongo migration/API workflow, browser, Playwright, responsive, accessibility and owner line-by-line M8-07 review remain open.
@@ -449,3 +449,10 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added a partner-permissioned annual CSV summary using April–March financial years, actor-scoped repository reads, integer-paise credit/reversal/net totals, and an export audit event.
 - [x] The export is read-only and excludes order-level PII and downline data; no commission, payout, wallet, or ledger records are changed.
 - [ ] Real-Mongo summary/isolation workflow, browser, Playwright, responsive, accessibility, and deployed HTTP evidence remain open.
+
+## M9-01 partner ticket intake — 2026-12-22
+
+- [x] Standing owner authorization and bounded criteria recorded in `QUESTIONS.md` items 83–84; M9-02 remains next and B10/Phase C are unauthorized.
+- [x] Added Mongo-backed partner ticket create/list/detail with category, bounded description, optional order link, permission checks, actor-scoped repository reads, and audited creation.
+- [x] Added forward support-ticket migration and model validation; no wallet, ledger, commission or payout data changes.
+- [ ] Real-Mongo ticket workflow, browser, Playwright, responsive, accessibility and deployed HTTP evidence remain open.

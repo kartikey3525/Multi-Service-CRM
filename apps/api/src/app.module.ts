@@ -9,6 +9,7 @@ import { BillingModule } from './modules/billing/billing.module';
 import { CatalogueModule } from './modules/catalogue/catalogue.module';
 import { OrdersModule } from './modules/orders/orders.module';
 import { CrmModule } from './modules/crm/crm.module';
+import { SupportModule } from './modules/support/support.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { CrmModule } from './modules/crm/crm.module';
     CatalogueModule,
     OrdersModule,
     CrmModule,
+    SupportModule,
   ],
   controllers: [HealthController],
   providers: [StructuredLoggerMiddleware, DatabaseLifecycle],
