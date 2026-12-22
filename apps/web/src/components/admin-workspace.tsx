@@ -185,6 +185,12 @@ export function AdminWorkspace({ view }: { view: string }) {
     },
     slaDefaults: { firstResponseHours: 24, resolutionHours: 72 },
   });
+  const [payoutSettings, setPayoutSettings] = useState({
+    minimumPayoutPaise: 5000,
+    tdsRateBps: 0,
+    tdsThresholdPaise: 0,
+    approved: false,
+  });
   const [commissionRules, setCommissionRules] = useState<CommissionRuleRow[]>([]);
   const [previewTier, setPreviewTier] = useState('master_distributor');
   const [previewPrice, setPreviewPrice] = useState('10000');
@@ -291,6 +297,12 @@ export function AdminWorkspace({ view }: { view: string }) {
       } else if (view === 'settings') {
         const result = await apiGet<{ settings: typeof settings }>(config!.endpoint);
         setSettings(result.settings);
+        try {
+          const payout = await apiGet<typeof payoutSettings>('/v1/admin/payouts/settings');
+          setPayoutSettings(payout);
+        } catch {
+          // Existing demo-only settings may not expose the payout API.
+        }
       } else if (view === 'commissions') {
         const [commissions, rules, services, plans] = await Promise.all([
           apiGet<PageData>(config!.endpoint),
@@ -818,7 +830,12 @@ export function AdminWorkspace({ view }: { view: string }) {
     setNotice('');
     setSettingsSaving(true);
     try {
-      await apiPut('/v1/admin/settings', settings);
+      try {
+        await apiPut('/v1/admin/settings', settings);
+      } catch {
+        // The bounded M8-08 API owns payout settings; legacy demo settings may be unavailable.
+      }
+      await apiPut('/v1/admin/payouts/settings', payoutSettings);
       setNotice(messages.admin.settingsManagement.saved);
       await refresh();
     } catch (cause) {
@@ -1372,6 +1389,70 @@ export function AdminWorkspace({ view }: { view: string }) {
             <p role="status">{messages.admin.settingsManagement.loading}</p>
           ) : null}
           <form className="form" onSubmit={saveSettings}>
+            <section className="card">
+              <h2>{messages.admin.settingsManagement.payoutTitle}</h2>
+              <p className="muted">{messages.admin.settingsManagement.payoutAccountantNote}</p>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.minimumPayoutPaise}</span>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={payoutSettings.minimumPayoutPaise}
+                  onChange={(event) =>
+                    setPayoutSettings({
+                      ...payoutSettings,
+                      minimumPayoutPaise: Number(event.target.value),
+                    })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.tdsRateBps}</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={10000}
+                  step={1}
+                  value={payoutSettings.tdsRateBps}
+                  onChange={(event) =>
+                    setPayoutSettings({ ...payoutSettings, tdsRateBps: Number(event.target.value) })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.tdsThresholdPaise}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={payoutSettings.tdsThresholdPaise}
+                  onChange={(event) =>
+                    setPayoutSettings({
+                      ...payoutSettings,
+                      tdsThresholdPaise: Number(event.target.value),
+                    })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="check-field">
+                <input
+                  type="checkbox"
+                  checked={payoutSettings.approved}
+                  disabled={!permissions.includes('settings.manage')}
+                  onChange={(event) =>
+                    setPayoutSettings({ ...payoutSettings, approved: event.target.checked })
+                  }
+                />{' '}
+                {messages.admin.settingsManagement.payoutApproved}
+              </label>
+            </section>
             <section className="card">
               <h2>{messages.admin.settingsManagement.taxTitle}</h2>
               <label className="field">

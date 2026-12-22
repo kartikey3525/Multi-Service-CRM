@@ -19,6 +19,45 @@ export class PayoutAdminRepository {
   settings() {
     return PayoutSettingsModel.findOne().where('approved').equals(true).lean();
   }
+  private requireSettings(actor: Actor, permission: string = Permission.settingsRead) {
+    const allowed =
+      permission === Permission.settingsRead
+        ? actor.permissions.has(Permission.settingsRead) ||
+          actor.permissions.has(Permission.settingsManage)
+        : actor.permissions.has(permission);
+    if (actor.kind !== 'admin' || !allowed)
+      throw new ForbiddenException('Settings permission is required.');
+  }
+  async readSettings(actor: Actor) {
+    this.requireSettings(actor);
+    return PayoutSettingsModel.findOne().lean();
+  }
+  async upsertSettings(
+    actor: Actor,
+    input: {
+      minimumPayoutPaise: number;
+      tdsRateBps: number;
+      tdsThresholdPaise: number;
+      approved: boolean;
+    },
+    session: ClientSession,
+  ) {
+    this.requireSettings(actor, Permission.settingsManage);
+    const current = await PayoutSettingsModel.findOne().session(session);
+    if (current) {
+      current.minimumPayoutPaise = input.minimumPayoutPaise;
+      current.tdsRateBps = input.tdsRateBps;
+      current.tdsThresholdPaise = input.tdsThresholdPaise;
+      current.approved = input.approved;
+      await current.save({ session });
+      return current.toObject();
+    }
+    const [created] = await PayoutSettingsModel.create([{ ...input, requestSequence: 0 }], {
+      session,
+    });
+    if (!created) throw new Error('Payout settings were not persisted.');
+    return created.toObject();
+  }
   async pending(actor: Actor) {
     this.require(actor);
     return PayoutRequestModel.find(scopeToActor(actor, { status: 'pending' }, 'partnerId') as never)

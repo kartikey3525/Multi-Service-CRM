@@ -6,6 +6,9 @@ import { LedgerRepository } from '../wallet/ledger.repository';
 import { WalletRepository } from '../wallet/wallet.repository';
 import { payoutCsv, computePayoutTax, validateBankReference } from './payout-batch-rules';
 import { PayoutAdminRepository } from './payout-admin.repository';
+import { defaultPayoutSettings, parsePayoutSettings } from './payout-settings.rules';
+import { AuditService } from '../identity/audit.service';
+import type { Request } from 'express';
 
 @Injectable()
 export class PayoutAdminService {
@@ -13,6 +16,7 @@ export class PayoutAdminService {
     private readonly repo: PayoutAdminRepository,
     private readonly wallets: WalletRepository,
     private readonly ledger: LedgerRepository,
+    private readonly audit: AuditService,
   ) {}
   private require(actor: Actor) {
     if (actor.kind !== 'admin' || !actor.permissions.has(Permission.payoutsManage))
@@ -21,6 +25,34 @@ export class PayoutAdminService {
   async list(actor: Actor) {
     this.require(actor);
     return { items: await this.repo.pending(actor) };
+  }
+  async settings(actor: Actor) {
+    const current = await this.repo.readSettings(actor);
+    return current ?? defaultPayoutSettings;
+  }
+  async updateSettings(actor: Actor, request: Request, body: unknown) {
+    const input = parsePayoutSettings(body);
+    const session = await (await import('mongoose')).default.startSession();
+    try {
+      return await session.withTransaction(async () => {
+        const before = await this.repo.readSettings(actor);
+        const updated = await this.repo.upsertSettings(actor, input, session);
+        await this.audit.record(
+          request,
+          {
+            action: 'payout_settings_updated',
+            entity: 'payout_settings',
+            entityId: String(updated._id),
+            before: before ?? null,
+            after: updated,
+          },
+          session,
+        );
+        return updated;
+      });
+    } finally {
+      await session.endSession();
+    }
   }
   async createBatch(actor: Actor, body: unknown) {
     this.require(actor);

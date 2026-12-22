@@ -1179,17 +1179,55 @@ export async function mockApiFetch(
     return json({ entry, balancePaise: balanceAfterPaise }, 201);
   }
   if (path === '/v1/admin/payouts/settings' && method === 'GET')
-    return json({ minimumPayoutPaise: readMockData().settings.minimumPayoutPaise ?? 5_000 });
+    return json({
+      minimumPayoutPaise: readMockData().settings.minimumPayoutPaise ?? 5_000,
+      tdsRateBps: readMockData().settings.tdsRateBps ?? 0,
+      tdsThresholdPaise: readMockData().settings.tdsThresholdPaise ?? 0,
+      approved: readMockData().settings.payoutSettingsApproved ?? false,
+    });
   if (path === '/v1/admin/payouts/settings' && method === 'PUT') {
     const minimumPayoutPaise = Number(body.minimumPayoutPaise);
-    if (!Number.isSafeInteger(minimumPayoutPaise) || minimumPayoutPaise <= 0)
+    const currentSettings = readMockData().settings;
+    const tdsRateBps =
+      body.tdsRateBps === undefined
+        ? Number(currentSettings.tdsRateBps ?? 0)
+        : Number(body.tdsRateBps);
+    const tdsThresholdPaise =
+      body.tdsThresholdPaise === undefined
+        ? Number(currentSettings.tdsThresholdPaise ?? 0)
+        : Number(body.tdsThresholdPaise);
+    if (
+      !Number.isSafeInteger(minimumPayoutPaise) ||
+      minimumPayoutPaise <= 0 ||
+      !Number.isSafeInteger(tdsRateBps) ||
+      tdsRateBps < 0 ||
+      tdsRateBps > 10_000 ||
+      !Number.isSafeInteger(tdsThresholdPaise) ||
+      tdsThresholdPaise < 0
+    )
       return json({ message: 'Set a positive minimum payout amount in whole paise.' }, 400);
     updateMockData((data) => ({
       ...data,
-      settings: { ...data.settings, minimumPayoutPaise },
+      settings: {
+        ...data.settings,
+        minimumPayoutPaise,
+        tdsRateBps,
+        tdsThresholdPaise,
+        payoutSettingsApproved: body.approved === true,
+      },
     }));
-    writeAudit('payout.minimum_updated', 'payout_settings', 'minimum', { minimumPayoutPaise });
-    return json({ minimumPayoutPaise });
+    writeAudit('payout.settings_updated', 'payout_settings', 'global', {
+      minimumPayoutPaise,
+      tdsRateBps,
+      tdsThresholdPaise,
+      approved: body.approved === true,
+    });
+    return json({
+      minimumPayoutPaise,
+      tdsRateBps,
+      tdsThresholdPaise,
+      approved: body.approved === true,
+    });
   }
   if (path === '/v1/admin/payouts' && method === 'GET') {
     const data = readMockData();
@@ -1518,6 +1556,9 @@ export async function mockApiFetch(
       emailTemplates,
       slaDefaults,
       minimumPayoutPaise: current.minimumPayoutPaise ?? 5_000,
+      tdsRateBps: current.tdsRateBps ?? 0,
+      tdsThresholdPaise: current.tdsThresholdPaise ?? 0,
+      payoutSettingsApproved: current.payoutSettingsApproved ?? false,
     };
     updateMockData((data) => ({ ...data, settings }));
     writeAudit('settings.updated', 'settings', 'portal');
@@ -4004,6 +4045,9 @@ function initialMockData() {
       },
       slaDefaults: { firstResponseHours: 24, resolutionHours: 72 },
       minimumPayoutPaise: 5_000,
+      tdsRateBps: 0,
+      tdsThresholdPaise: 0,
+      payoutSettingsApproved: false,
     },
     adminUsers: seededAdminUsers(),
     partnerKycMasks: {} as Record<string, Record<string, string>>,

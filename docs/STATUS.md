@@ -819,7 +819,14 @@ execution pass. No M6 work was started.
 
 ### M8-07 admin payout batches (2026-12-18)
 
-- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 80; M8-08 and later remain unauthorized.
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 80; M8-08 is separately authorized, while M8-07 remains explicitly awaiting owner review.
 - Added payout batch creation from pending requests, approved-settings TDS in integer paise, safe CSV export, bank-reference payment, transactional wallet/ledger debit, audit and outbox notification. Endpoints require `payouts.manage`; partner and lower roles are denied.
 - Root lint/typecheck/unit/build passed. Real-Mongo batch concurrency/rollback, migration application, server HTTP, browser, Playwright, responsive, accessibility, and owner line-by-line review are not yet complete. M8-07 is awaiting owner review.
 - Docker inspection found the existing legacy `franchise-crm-api-1` container unhealthy because its running image lacked the newly exported `AuthService`; source was corrected, but no rebuild/restart was performed in this acceptance pass. Mongo `hello` reported a writable primary.
+
+### M8-08 payout settings (2026-12-18)
+
+- Owner authorization and bounded criteria are recorded in `QUESTIONS.md` item 81. M8-07 remains explicitly awaiting owner line-by-line review; M8-09 is not authorized.
+- Added settings-permission payout settings endpoints for minimum payout, TDS basis points, threshold, and approval state, with fail-closed defaults, integer validation, and audited before/after updates.
+- Added the accountant decision note and fields to the existing admin settings UI and mock adapter. No wallet or ledger behavior changed.
+- API typecheck and focused settings tests are the current evidence. Real-Mongo migration/API, browser, Playwright, responsive, and accessibility checks remain unrun.

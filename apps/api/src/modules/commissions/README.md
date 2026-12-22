@@ -72,4 +72,15 @@ half-up paise math, export a redacted CSV, and mark a batch paid with a required
 bank reference. Payment debits each partner wallet and appends one immutable
 `payout` ledger entry per request in the same transaction, with idempotent
 replay and an existing outbox notice. No bank gateway, refund, TDS policy
-defaults, or M8-08 settings administration is added.
+defaults; M8-08 settings administration is a separate bounded slice below.
+
+## M8-08 payout settings
+
+`PayoutSettingsController` exposes settings-permission GET/PUT endpoints for the
+minimum payout, TDS basis points, threshold, and explicit approval flag. Values
+are validated as integer paise/basis points, changes are audited with before and
+after values, and missing settings are fail-closed with illustrative defaults
+only. The accountant note in the admin settings screen makes clear that these
+values are not production tax advice. Existing payout requests and batches read
+the settings through the existing repository boundary; no wallet or ledger
+behavior is changed.

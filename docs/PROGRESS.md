@@ -430,8 +430,15 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 
 ## M8-07 admin payout batches — 2026-12-18
 
-- [x] Owner authorization and bounded criteria recorded in `QUESTIONS.md` item 80; M8-08 remains unauthorized.
+- [x] Owner authorization and bounded criteria recorded in `QUESTIONS.md` item 80; M8-08 is separately authorized, while M8-07 remains awaiting owner review.
 - [x] Added finance-admin-only pending-request selection, TDS calculation from approved settings, redacted CSV export, idempotent bank-reference payment, transactional wallet debit/immutable payout ledger entries, audit and outbox notification.
 - [x] Added forward migration `202612180043-payout-batches.js` for batch fields, request membership, TDS metadata and payout ledger reference validation.
 - [x] Root lint, typecheck, unit tests and build passed; API 119 passed with 12 Mongo-only skips, shared 37/37 and web 41/41. Focused TDS/CSV tests passed.
 - [ ] Real-Mongo batch concurrency/rollback, browser, Playwright, responsive, accessibility and owner line-by-line M8-07 review remain open. No M8-08 work started.
+
+## M8-08 payout settings — 2026-12-18
+
+- [x] Owner authorization and bounded scope/criteria recorded in `QUESTIONS.md` item 81; M8-09 remains unauthorized and M8-07 remains awaiting owner review.
+- [x] Added settings-permission payout settings API, fail-closed defaults, integer-paise/basis-point validation, transactional before/after audit, and forward validator migration.
+- [x] Added the accountant note and payout minimum/TDS fields to the existing admin settings screen and mock adapter without changing wallet or ledger behavior.
+- [ ] Real-Mongo migration/API workflow, browser, Playwright, responsive, accessibility and owner line-by-line M8-07 review remain open.

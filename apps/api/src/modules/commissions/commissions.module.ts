@@ -16,6 +16,7 @@ import { PayoutPartnerService } from './payout-partner.service';
 import { PayoutAdminController } from './payout-admin.controller';
 import { PayoutAdminService } from './payout-admin.service';
 import { PayoutAdminRepository } from './payout-admin.repository';
+import { PayoutSettingsController } from './payout-settings.controller';
 
 @Module({
   imports: [WalletModule, PartnerDataModule, IdentityModule],
@@ -24,6 +25,7 @@ import { PayoutAdminRepository } from './payout-admin.repository';
     CommissionPartnerController,
     PayoutPartnerController,
     PayoutAdminController,
+    PayoutSettingsController,
   ],
   providers: [
     CommissionEngineRepository,
