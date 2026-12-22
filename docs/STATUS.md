@@ -866,6 +866,13 @@ execution pass. No M6 work was started.
 
 - Added permissioned global company/GST settings read/update with normalized GSTIN validation and audit snapshots. Bank/payment details remain deferred.
 - B9 task sequence is complete; Gate D remains pending owner review. B10 has not started.
+
+### Gate D evidence run (2026-12-22)
+
+- Docker 29.9.3 was reachable; all health-checked local services were healthy and Mongo Express had no health check. Mongo `hello` confirmed writable `rs0` primary.
+- `make migrate-dev` passed after the local B9 migration compatibility fixes; `make api-test` passed 28/28 against the test Mongo replica set.
+- `pnpm e2e` ran 78 tests: 64 passed, 14 failed. Failures covered API health 404, demo authentication/navigation/status-link flows, wallet live flows, and admin top-up/settings flow. Responsive/accessibility completion is not claimed.
+- The 50,000-order performance/reconciliation benchmark was not run after the browser failures. Gate D is blocked and not approved; B10 remains unstarted.
 - Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
 - Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
 - API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.
