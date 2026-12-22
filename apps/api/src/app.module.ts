@@ -13,6 +13,7 @@ import { SupportModule } from './modules/support/support.module';
 import { NotificationModule } from './modules/notifications/notification.module';
 import { ReportsModule } from './modules/reports/reports.module';
 import { ContentModule } from './modules/content/content.module';
+import { CompanySettingsModule } from './modules/settings/company-settings.module';
 
 @Module({
   imports: [
@@ -27,6 +28,7 @@ import { ContentModule } from './modules/content/content.module';
     NotificationModule,
     ReportsModule,
     ContentModule,
+    CompanySettingsModule,
   ],
   controllers: [HealthController],
   providers: [StructuredLoggerMiddleware, DatabaseLifecycle],

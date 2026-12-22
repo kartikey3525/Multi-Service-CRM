@@ -861,6 +861,11 @@ execution pass. No M6 work was started.
 
 - Added Mongo-backed admin text-lesson create/list and partner published-content reads. Drafts remain hidden and mock behavior is unchanged.
 - No financial or external integration behavior changed; M9-06 remains next and Gate D remains open.
+
+### M9-06 company/GST settings (2026-12-22)
+
+- Added permissioned global company/GST settings read/update with normalized GSTIN validation and audit snapshots. Bank/payment details remain deferred.
+- B9 task sequence is complete; Gate D remains pending owner review. B10 has not started.
 - Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
 - Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
 - API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.

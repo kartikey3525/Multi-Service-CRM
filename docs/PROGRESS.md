@@ -472,6 +472,12 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added admin text-lesson create/list and partner published-content reads with validation and audit logging.
 - [x] M9-06 remains next; Gate D is not crossed.
 
+## M9-06 company/GST settings — 2026-12-22
+
+- [x] Bounded scope and six criteria recorded in `QUESTIONS.md` item 88.
+- [x] Added permissioned global company/GST settings read/update with validation and audited changes; bank/payment settings remain out of scope.
+- [x] B9 task sequence is complete. Gate D evidence summary is recorded in `docs/GATE_D_REVIEW.md`; B10 is not started.
+
 ## M9-04 real dashboard data — 2026-12-22
 
 - [x] Added the live admin `/v1/admin/reports` payload from persisted orders and scoped partner summaries.
