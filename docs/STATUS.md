@@ -25,6 +25,14 @@ The project is a working foundation plus a substantial frontend demonstration. I
 - `GET http://localhost:18080/api/health` returned 200. The focused B9 API run passed 127 tests with 12 Mongo-dependent tests skipped by the host runner. The gated route/accessibility audit passed 4/4.
 - The full gated Playwright run reproduced 64 passed and 14 failed. Failures remain in demo/legacy status, wallet, mock-auth and stale-locator flows; no bounded B9 product defect was proven and no product fix was made. The 50,000-order benchmark, seeded report/ledger reconciliation, and authenticated real-Mongo B9 HTTP workflows remain not run. Gate D is not approved; B10 remains unstarted.
 
+### Gate D evidence matrix rerun — 2026-12-24
+
+- Rebuilt the isolated API, web, and migrator images with `--no-cache`, recreated the app services, and verified all seven `crm-gated` services healthy. Mongo remained a writable local primary; migrations exited 0 and seed completed.
+- Full Playwright against `http://localhost:18080`: 65 passed, 13 failed. The failures are existing demo/legacy status, auth/navigation, wallet proof/top-up, lead capture, and authenticator assumptions; no bounded B9 defect was confirmed.
+- Dedicated responsive checks at 375/768/1280: 7 passed, 1 failed because the legacy `/status/demo-order-650000000000000000000001` route returns 404. The route/accessibility audit passed 4/4.
+- Real HTTP B9 probes passed at the transport/permission boundary: health and public territories returned 200; protected support, notifications, reports, content, settings, and dashboard routes returned 401 without credentials. Authenticated B9 workflows were not run because credentials were not read.
+- No repository harness exists for the 50,000-order dashboard benchmark or seeded report/ledger reconciliation; both remain not run. Gate D remains blocked and M10 remains unstarted.
+
 - The Next.js demo includes public application and sign-in flows, admin operations screens, and partner dashboard, orders, wallet, customers, leads, commissions, tickets, reports, learning, profile and tools screens. Demo data is seeded and mutations use the local mock adapter. Customer and lead A7 workflows include scoped service history, reminders, follow-ups, and consent-gated conversion; A8 now includes commission statements, withdrawal requests, rule management, and payout batching. These are demo workflows, not real backend features. Several SPEC routes are absent or use aliases; see `ROADMAP.md`.
 - A2a adds the dedicated partner new-order route and links it from the dashboard/order list. A2b adds scoped order details with timeline, private document metadata, partner query response, and an admin detail panel. These order screens remain demo-backed.
 - A1 dashboard work adds direct admin summary links, partner dashboard retry and empty-order guidance, with mock API seed coverage. Browser verification is still pending.
