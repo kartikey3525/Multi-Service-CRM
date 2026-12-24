@@ -8,10 +8,8 @@ Status: blocked; no Gate D acceptance is claimed.
 
 ## Open evidence items
 
-- Real-Mongo migration and HTTP workflows for M9-01–M9-06 were not run in this session.
-- Docker/Compose and writable-primary checks were not available in this session.
-- Browser, Playwright, responsive, and comprehensive accessibility checks remain unrun for these B9 slices.
-- 50,000-order dashboard performance and deployed HTTP evidence remain open.
+- The 50,000-order dashboard benchmark and seeded report/ledger reconciliation were not run; no benchmark result is claimed.
+- The full browser run still has 14 diagnostic failures, so Gate D acceptance is not claimed.
 - Gate D requires explicit owner review and approval; B10 and Phase C remain unauthorized.
 
 ## 2026-12-22 observed Gate D run
@@ -26,6 +24,18 @@ Status: blocked; no Gate D acceptance is claimed.
 - Report/ledger reconciliation on the 50,000-order seeded set: not run because the benchmark was not run.
 
 The failed browser gate is an unfixable-in-this-run blocker for Gate D. Owner decision is required after the failures are investigated; B10 remains unstarted.
+
+## 2026-12-24 isolated current-source remediation run
+
+- Git: branch `main`, worktree clean before the run at `0f311e6`; the pre-existing `pre-gate-d migration edit` stash was left untouched. The isolated Compose override is `docker-compose.gated.yml`; its credentials and named-volume data are local and ignored.
+- Docker/Compose: Docker socket access was restored through an elevated check. The isolated `crm-gated` project used a local MongoDB 8.3 replica set, Redis, RustFS, API, worker, web and proxy with separate named volumes and ports. All seven services were healthy.
+- Mongo: `db.hello().isWritablePrimary` returned `true`. Migrations from the empty gated database completed through `202612220048`; the seed command completed with `seed_complete` and `database: connected`. No Atlas or existing local project data was used.
+- Build: current-source `api`, `web`, and `migrator` images were rebuilt with `--no-cache` before startup. The web and API containers used the rebuilt images; the web route audit exercised the running gated proxy.
+- HTTP: `GET /api/health` through `http://localhost:18080` returned 200 `{"status":"ok"}`. Documented public territory reads returned 200; the availability probe returned 400 for its required query shape. No authenticated B9 workflow was claimed from these bounded smoke probes.
+- API tests: the focused B9 name-pattern run passed 127 tests, failed 0, and skipped 12 tests that require `MONGODB_TEST_URI` attached to a test replica set. This is unit/contract evidence, not a substitute for the skipped real-Mongo tests.
+- Browser: `BASE_URL=http://localhost:18080 pnpm e2e` ran 78 tests with 64 passed and 14 failed, reproducing the 14 observed failures. The failures are demo/legacy status and wallet flows, stale mock assumptions, and one strict locator collision; no bounded B9 product defect was confirmed, so no product code was changed.
+- Responsive/accessibility: `e2e/ui-route-audit.spec.ts` passed 4/4 against the gated stack, including supported viewport rendering, landmarks, accessible lead flow, unavailable-page retry, and wallet navigation. The full 375/768/1280 matrix was not separately rerun because the suite's browser server configuration starts a standalone server; no broader accessibility pass is claimed.
+- Not run: the 50,000-order dashboard benchmark, seeded report/ledger reconciliation, and authenticated real-Mongo B9 HTTP workflows. Gate D remains blocked and B10 remains unstarted.
 
 ## 2026-12-24 remediation preflight and checks
 

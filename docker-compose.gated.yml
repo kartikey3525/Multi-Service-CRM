@@ -1,0 +1,74 @@
+services:
+  db:
+    image: mongo:8.3
+    restart: unless-stopped
+    command:
+      [
+        'bash',
+        '-ec',
+        'umask 077; printf "%s" "$MONGODB_LOCAL_REPLICA_KEY" > /data/configdb/keyfile; exec mongod --auth --keyFile /data/configdb/keyfile --replSet rs0 --bind_ip_all',
+      ]
+    environment:
+      MONGODB_LOCAL_REPLICA_KEY: ${MONGODB_LOCAL_REPLICA_KEY}
+      MONGODB_LOCAL_ROOT_USERNAME: ${MONGODB_LOCAL_ROOT_USERNAME}
+      MONGODB_LOCAL_ROOT_PASSWORD: ${MONGODB_LOCAL_ROOT_PASSWORD}
+      MONGO_INITDB_ROOT_USERNAME: ${MONGODB_LOCAL_ROOT_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGODB_LOCAL_ROOT_PASSWORD}
+      MONGO_INITDB_DATABASE: admin
+      MONGODB_LOCAL_APP_PASSWORD: ${MONGODB_LOCAL_APP_PASSWORD}
+      MONGODB_LOCAL_MIGRATOR_PASSWORD: ${MONGODB_LOCAL_MIGRATOR_PASSWORD}
+      MONGODB_LOCAL_VIEWER_PASSWORD: ${MONGODB_LOCAL_VIEWER_PASSWORD}
+    volumes:
+      - crm-gated-mongodata:/data/db
+      - crm-gated-mongoconfig:/data/configdb
+      - ./scripts/bootstrap-local-mongo.js:/bootstrap-local-mongo.js:ro
+      - ./scripts/probe-mongo-authorization.js:/probe-mongo-authorization.js:ro
+    healthcheck:
+      test: ['CMD', 'mongosh', '--quiet', '--eval', 'db.adminCommand("ping").ok']
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 10s
+
+  proxy:
+    environment:
+      APP_DOMAIN: ':80'
+    ports: !override
+      - '18080:80'
+      - '18443:443'
+      - '18443:443/udp'
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports: !override
+      - '18025:8025'
+    expose:
+      - '1025'
+
+  mongo-express:
+    image: mongo-express:1
+    restart: unless-stopped
+    environment:
+      ME_CONFIG_MONGODB_URL: ${MONGODB_LOCAL_VIEWER_URI}
+      ME_CONFIG_MONGODB_ENABLE_ADMIN: 'false'
+      ME_CONFIG_BASICAUTH: 'false'
+    depends_on:
+      db:
+        condition: service_healthy
+    ports: !override
+      - '18081:8081'
+
+volumes:
+  caddy_data:
+    name: crm-gated-caddy-data
+  caddy_config:
+    name: crm-gated-caddy-config
+  redisdata:
+    name: crm-gated-redisdata
+  miniodata:
+    name: crm-gated-miniodata
+  crm-gated-mongodata:
+    name: crm-gated-mongodata
+  crm-gated-mongoconfig:
+    name: crm-gated-mongoconfig
