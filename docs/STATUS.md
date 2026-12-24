@@ -11,6 +11,13 @@ The project is a working foundation plus a substantial frontend demonstration. I
 - Generated `output/` artifacts were left in place and added to local `.git/info/exclude`; they were not deleted or committed.
 - Docker/Mongo checks were not run in this preflight because access to `docker.sock` was denied.
 
+### Gate D remediation evidence — 2026-12-24
+
+- Docker socket access was subsequently restored for checks. The Atlas API was observed restarting with `MongooseServerSelectionError`; `https://localhost/api/health` returned 502. Existing local proxies on ports 8080 and 8082 returned 200 for `/api/health`.
+- `pnpm e2e` reproduced 64/78 passing and 14 failures against the standalone target. `BASE_URL=https://localhost pnpm e2e` reproduced 63/78 passing and 15 failures while the Atlas API was unhealthy. A run against `http://localhost:8080` was interrupted after 1 pass, 23 failures, 5 interrupted and 49 not run because the already-running local web image was stale relative to the current source.
+- `make migrate-dev` failed to resolve `db` in a newly-created default Compose project. Running the migrator attached to `franchise-crm-r1` reached Mongo but failed authentication with `.env.example`; the non-secret migration-state probe was denied on `changelog`. No migration state is claimed.
+- Gate D browser acceptance, responsive/accessibility-only sweeps, real-Mongo B9 HTTP workflows, the 50,000-order benchmark, and seeded report/ledger reconciliation remain not run. No B9 product fix was made from invalid/stale-stack browser runs; B10 remains unstarted.
+
 - The Next.js demo includes public application and sign-in flows, admin operations screens, and partner dashboard, orders, wallet, customers, leads, commissions, tickets, reports, learning, profile and tools screens. Demo data is seeded and mutations use the local mock adapter. Customer and lead A7 workflows include scoped service history, reminders, follow-ups, and consent-gated conversion; A8 now includes commission statements, withdrawal requests, rule management, and payout batching. These are demo workflows, not real backend features. Several SPEC routes are absent or use aliases; see `ROADMAP.md`.
 - A2a adds the dedicated partner new-order route and links it from the dashboard/order list. A2b adds scoped order details with timeline, private document metadata, partner query response, and an admin detail panel. These order screens remain demo-backed.
 - A1 dashboard work adds direct admin summary links, partner dashboard retry and empty-order guidance, with mock API seed coverage. Browser verification is still pending.
