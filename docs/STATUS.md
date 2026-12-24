@@ -33,6 +33,7 @@ The project is a working foundation plus a substantial frontend demonstration. I
 - Real HTTP B9 probes passed at the transport/permission boundary, and authenticated throwaway admin/partner fixtures exercised reports, content, settings, notifications and dashboard widgets.
 - The benchmark harness and focused wallet reconciliation passed; Gate D remains blocked by the 13 browser failures and missing owner approval. M10 remains unstarted.
 - Focused rerun of the affected browser tests produced 10 failures and 1 pass. The failing tests are confined to legacy/demo A14 authentication/navigation/status expectations and B4 wallet/top-up expectations; no regression test or product fix was warranted for B9.
+- At HEAD `e0cbefe`, the current-HEAD B9 sentinel browser checks passed 7/7: wallet/ledger reconciliation 3/3 and route/accessibility audit 4/4. This did not reproduce a B9 defect, so no B9 product code changed and the prior legacy/demo/B4 classification stands.
 
 ### Gate D authenticated and benchmark evidence — 2026-12-24
 
