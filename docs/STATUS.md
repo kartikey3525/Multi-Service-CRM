@@ -32,6 +32,7 @@ The project is a working foundation plus a substantial frontend demonstration. I
 - Dedicated responsive checks at 375/768/1280: 7 passed, 1 failed because the legacy `/status/demo-order-650000000000000000000001` route returns 404. The route/accessibility audit passed 4/4.
 - Real HTTP B9 probes passed at the transport/permission boundary, and authenticated throwaway admin/partner fixtures exercised reports, content, settings, notifications and dashboard widgets.
 - The benchmark harness and focused wallet reconciliation passed; Gate D remains blocked by the 13 browser failures and missing owner approval. M10 remains unstarted.
+- Focused rerun of the affected browser tests produced 10 failures and 1 pass. The failing tests are confined to legacy/demo A14 authentication/navigation/status expectations and B4 wallet/top-up expectations; no regression test or product fix was warranted for B9.
 
 ### Gate D authenticated and benchmark evidence — 2026-12-24
 
