@@ -4,6 +4,13 @@ The project is a working foundation plus a substantial frontend demonstration. I
 
 ## What exists
 
+### Gate D remediation preflight — 2026-12-24
+
+- Expected HEAD `b1eb21f` and branch `main` were confirmed.
+- The pre-existing edit to `apps/api/migrations/202611240004-runtime-role-discovery.js` was preserved in stash `pre-gate-d migration edit` because Docker access was denied and the local migration-applied state could not be checked.
+- Generated `output/` artifacts were left in place and added to local `.git/info/exclude`; they were not deleted or committed.
+- Docker/Mongo checks were not run in this preflight because access to `docker.sock` was denied.
+
 - The Next.js demo includes public application and sign-in flows, admin operations screens, and partner dashboard, orders, wallet, customers, leads, commissions, tickets, reports, learning, profile and tools screens. Demo data is seeded and mutations use the local mock adapter. Customer and lead A7 workflows include scoped service history, reminders, follow-ups, and consent-gated conversion; A8 now includes commission statements, withdrawal requests, rule management, and payout batching. These are demo workflows, not real backend features. Several SPEC routes are absent or use aliases; see `ROADMAP.md`.
 - A2a adds the dedicated partner new-order route and links it from the dashboard/order list. A2b adds scoped order details with timeline, private document metadata, partner query response, and an admin detail panel. These order screens remain demo-backed.
 - A1 dashboard work adds direct admin summary links, partner dashboard retry and empty-order guidance, with mock API seed coverage. Browser verification is still pending.
