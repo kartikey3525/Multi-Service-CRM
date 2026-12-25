@@ -98,6 +98,7 @@ test('live partner wallet loads and submits top-ups without requesting the unrev
   expect(ledgerRequests).toBe(0);
 
   await page.getByLabel('Amount (₹)').fill('12.34');
+  await page.getByLabel('Fresh 2FA code').fill('123456');
   await page.getByLabel('Payment date').fill('2026-11-28');
   await page.getByLabel('Bank reference').fill('NEW-REF');
   await page.getByLabel('Payment proof (PDF, JPEG or PNG; up to 10 MB)').setInputFiles({
@@ -112,6 +113,7 @@ test('live partner wallet loads and submits top-ups without requesting the unrev
   await expect(page.getByRole('row').filter({ hasText: 'NEW-REF' })).toContainText('pending');
   expect(submittedContentType).toContain('multipart/form-data');
   expect(submittedBody).toContain('1234');
+  expect(submittedBody).toContain('123456');
   expect(submittedBody).toContain('NEW-REF');
   expect(submittedBody).toContain('payment.png');
   expect(ledgerRequests).toBe(0);
@@ -184,6 +186,7 @@ test('live partner wallet shows empty history and top-up API errors without demo
   ).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'BANK-901' })).toHaveCount(0);
   await page.getByLabel('Amount (₹)').fill('12.34');
+  await page.getByLabel('Fresh 2FA code').fill('123456');
   await page.getByLabel('Payment date').fill('2026-11-28');
   await page.getByLabel('Bank reference').fill('REUSED-REF');
   await page.getByLabel('Payment proof (PDF, JPEG or PNG; up to 10 MB)').setInputFiles({

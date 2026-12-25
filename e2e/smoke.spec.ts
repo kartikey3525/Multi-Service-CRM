@@ -55,6 +55,7 @@ test('API health is reachable through the local proxy', async ({ request }) => {
 });
 
 test('partner and admin routes redirect to login placeholders', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
   await page.goto('/partner');
   await expect(page).toHaveURL(/\/login$/);
 
@@ -82,12 +83,13 @@ test('admin navigation only shows links allowed by the signed-in role', async ({
   );
 
   await page.goto('/admin');
-  await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Service Network home' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Users' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Audit log' })).toHaveCount(0);
 });
 
-test('partner profile exposes authenticator enrollment and recovery codes', async ({ page }) => {
+test('partner profile exposes the simulated 2FA preference', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
   await page.route('**/api/v1/auth/me', (route) =>
     route.fulfill({
       status: 200,
@@ -122,10 +124,49 @@ test('partner profile exposes authenticator enrollment and recovery codes', asyn
     }),
   );
 
-  await page.goto('/partner');
-  await page.getByRole('button', { name: 'Set up authenticator' }).click();
-  await expect(page.getByText(/otpauth:\/\/totp/)).toBeVisible();
-  await page.getByLabel('Authenticator code').fill('123456');
-  await page.getByRole('button', { name: 'Verify code' }).click();
-  await expect(page.getByText('recovery-one')).toBeVisible();
+  let twoFactorEnabled = false;
+  await page.route('**/api/v1/partner/profile', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        profile: {
+          partnerId: 'partner-1',
+          businessName: 'Partner',
+          ownerName: 'Partner',
+          email: 'partner@example.test',
+          mobile: '9999999999',
+          city: 'Pune',
+          state: 'MH',
+          pin: '411001',
+          gstin: '',
+          code: 'P-001',
+          tier: 'silver',
+          status: 'active',
+          twoFactorEnabled,
+          bank: null,
+        },
+      }),
+    }),
+  );
+  await page.route('**/api/v1/partner/profile/2fa', async (route) => {
+    twoFactorEnabled = true;
+    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+  });
+  await page.route('**/api/v1/files/kyc/mine', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: '[]' }),
+  );
+  await page.route('**/api/v1/billing/plan-id-entitlements', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ items: [] }),
+    }),
+  );
+
+  await page.goto('/partner/profile');
+  await page.getByRole('button', { name: 'Enable 2FA' }).click();
+  await expect(
+    page.getByText('2FA preference updated. Enrollment is simulated in this demo.'),
+  ).toBeVisible();
 });

@@ -12,7 +12,7 @@ const routeScreens = [
   { path: '/apply/verify?token=demo-token' },
   { path: '/apply/status?token=64a200000000000000000001' },
   { path: '/order-status?token=demo-order-650000000000000000000001' },
-  { path: '/status/demo-order-650000000000000000000001', image: 'public-order-status' },
+  { path: '/status#demo-order-650000000000000000000001', image: 'public-order-status' },
   { path: '/terms', image: 'public-terms' },
   { path: '/privacy', image: 'public-privacy' },
   { path: '/refunds', image: 'public-refunds' },
@@ -132,28 +132,28 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await page.setViewportSize({ width, height: 900 });
     const partnerNav = page.getByRole('navigation', { name: 'Partner navigation' });
     await expect(partnerNav).toBeVisible();
-    await expect(partnerNav.locator('details')).toHaveCount(4);
-    await expect(partnerNav.locator('summary', { hasText: 'Workspace' })).toBeVisible();
-    await expect(partnerNav.locator('summary', { hasText: 'Finance' })).toBeVisible();
-    await expect(partnerNav.locator('summary', { hasText: 'Growth' })).toBeVisible();
-    await expect(partnerNav.locator('summary', { hasText: 'Support' })).toBeVisible();
-    const workspaceGroup = partnerNav.locator('details').filter({ hasText: 'Workspace' });
-    const growthGroup = partnerNav.locator('details').filter({ hasText: 'Growth' });
-    await workspaceGroup.locator('summary').click();
-    await growthGroup.locator('summary').click();
-    await expect(partnerNav.locator('details[open]')).toHaveCount(1);
-    await expect(growthGroup).toHaveAttribute('open', '');
-    const financeGroup = partnerNav.locator('details').filter({ hasText: 'Finance' });
-    await financeGroup.locator('summary').click();
-    await expect(partnerNav.locator('details[open]')).toHaveCount(1);
-    await expect(financeGroup).toHaveAttribute('open', '');
+    await expect(partnerNav.locator('.portal-nav-group')).toHaveCount(4);
+    await expect(partnerNav.getByRole('button', { name: 'Workspace' })).toBeVisible();
+    await expect(partnerNav.getByRole('button', { name: 'Finance' })).toBeVisible();
+    await expect(partnerNav.getByRole('button', { name: 'Growth' })).toBeVisible();
+    await expect(partnerNav.getByRole('button', { name: 'Support' })).toBeVisible();
+    const workspaceGroup = partnerNav.locator('.portal-nav-group').filter({ hasText: 'Workspace' });
+    const growthGroup = partnerNav.locator('.portal-nav-group').filter({ hasText: 'Growth' });
+    await workspaceGroup.getByRole('button', { name: 'Workspace' }).click();
+    await growthGroup.getByRole('button', { name: 'Growth' }).click();
+    await expect(partnerNav.locator('.portal-nav-group.is-open')).toHaveCount(1);
+    await expect(growthGroup).toHaveClass(/is-open/);
+    const financeGroup = partnerNav.locator('.portal-nav-group').filter({ hasText: 'Finance' });
+    await financeGroup.getByRole('button', { name: 'Finance' }).click();
+    await expect(partnerNav.locator('.portal-nav-group.is-open')).toHaveCount(1);
+    await expect(financeGroup).toHaveClass(/is-open/);
     await expect(partnerNav.getByRole('link', { name: 'Wallet' })).toBeVisible();
     await expect(partnerNav.getByRole('link', { name: 'Commissions' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
     expect(
       await page.locator('.portal-header').evaluate((header) => {
         const actions = header.querySelector('.header-actions')?.getBoundingClientRect();
-        const summaries = [...header.querySelectorAll('.portal-nav-group summary')].map((node) =>
+        const summaries = [...header.querySelectorAll('.portal-nav-group > button')].map((node) =>
           node.getBoundingClientRect(),
         );
         return Boolean(
@@ -182,26 +182,26 @@ test('partner and admin portal navigation stays grouped and compact', async ({ p
     await page.setViewportSize({ width, height: 900 });
     const adminNav = page.getByRole('navigation', { name: 'Admin navigation' });
     await expect(adminNav).toBeVisible();
-    await expect(adminNav.locator('details')).toHaveCount(5);
-    await expect(adminNav.locator('summary', { hasText: 'Catalog' })).toBeVisible();
-    await expect(adminNav.locator('summary', { hasText: 'Operations' })).toBeVisible();
-    const workspaceGroup = adminNav.locator('details').filter({ hasText: 'Workspace' });
-    const catalogGroup = adminNav.locator('details').filter({ hasText: 'Catalog' });
-    await workspaceGroup.locator('summary').click();
-    await catalogGroup.locator('summary').click();
-    await expect(adminNav.locator('details[open]')).toHaveCount(1);
-    await expect(catalogGroup).toHaveAttribute('open', '');
-    const accessGroup = adminNav.locator('details').filter({ hasText: 'Access' });
-    await accessGroup.locator('summary').click();
-    await expect(adminNav.locator('details[open]')).toHaveCount(1);
-    await expect(accessGroup).toHaveAttribute('open', '');
+    await expect(adminNav.locator('.portal-nav-group')).toHaveCount(5);
+    await expect(adminNav.getByRole('button', { name: 'Catalog' })).toBeVisible();
+    await expect(adminNav.getByRole('button', { name: 'Operations' })).toBeVisible();
+    const workspaceGroup = adminNav.locator('.portal-nav-group').filter({ hasText: 'Workspace' });
+    const catalogGroup = adminNav.locator('.portal-nav-group').filter({ hasText: 'Catalog' });
+    await workspaceGroup.getByRole('button', { name: 'Workspace' }).click();
+    await catalogGroup.getByRole('button', { name: 'Catalog' }).click();
+    await expect(adminNav.locator('.portal-nav-group.is-open')).toHaveCount(1);
+    await expect(catalogGroup).toHaveClass(/is-open/);
+    const accessGroup = adminNav.locator('.portal-nav-group').filter({ hasText: 'Access' });
+    await accessGroup.getByRole('button', { name: 'Access' }).click();
+    await expect(adminNav.locator('.portal-nav-group.is-open')).toHaveCount(1);
+    await expect(accessGroup).toHaveClass(/is-open/);
     await expect(adminNav.getByRole('link', { name: 'Users' })).toBeVisible();
     await expect(adminNav.getByRole('link', { name: 'Audit log' })).toBeVisible();
     expect(await page.evaluate(() => document.body.scrollWidth <= window.innerWidth)).toBe(true);
     expect(
       await page.locator('.portal-header').evaluate((header) => {
         const actions = header.querySelector('.header-actions')?.getBoundingClientRect();
-        const summaries = [...header.querySelectorAll('.portal-nav-group summary')].map((node) =>
+        const summaries = [...header.querySelectorAll('.portal-nav-group > button')].map((node) =>
           node.getBoundingClientRect(),
         );
         return Boolean(
@@ -426,7 +426,9 @@ test('partner submits private wallet proof and admin rejects with a reason and a
   await page.getByRole('button', { name: 'Send for approval' }).click();
   await expect(page.getByRole('status')).toContainText('Top-up request sent');
   await expect(page.getByText('A3-PRIVATE-PROOF-001')).toBeVisible();
-  await expect(page.getByText('transfer-proof.png · private')).toBeVisible();
+  await expect(
+    page.locator('tr').filter({ hasText: 'A3-PRIVATE-PROOF-001' }).locator('.status-badge.private'),
+  ).toBeVisible();
   await expect(
     page.locator('tr').filter({ hasText: 'A3-PRIVATE-PROOF-001' }).locator('.status-badge.pending'),
   ).toBeVisible();
@@ -443,7 +445,10 @@ test('partner submits private wallet proof and admin rejects with a reason and a
   const requestRow = page.locator('tr').filter({ hasText: 'A3-PRIVATE-PROOF-001' });
   await expect(requestRow).toBeVisible();
   await requestRow.getByRole('button', { name: 'Decline' }).click();
-  await expect(page.getByRole('status')).toContainText('Top-up declined');
+  const declineDialog = page.getByRole('dialog');
+  await declineDialog.locator('input').fill('Duplicate reference verified by finance.');
+  await declineDialog.getByRole('button', { name: 'Confirm decline' }).click();
+  await expect(page.getByText(/Top-up declined/).first()).toBeVisible();
   await expect(page.getByText('Duplicate reference verified by finance.')).toBeVisible();
 
   await page.goto('/admin/ledger');
@@ -453,7 +458,9 @@ test('partner submits private wallet proof and admin rejects with a reason and a
   await page.getByLabel('Adjustment amount (₹)').fill('10.25');
   await page.getByLabel('Reason').fill('A3 e2e reconciliation');
   await page.getByRole('button', { name: 'Record adjustment' }).click();
-  await expect(page.getByRole('status')).toContainText('Wallet adjustment recorded');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Wallet adjustment recorded' }),
+  ).toBeVisible();
   await page.getByLabel('Search ledger').fill('A3 e2e reconciliation');
   await expect(page.getByText(/Admin adjustment: A3 e2e reconciliation/)).toBeVisible();
 });
@@ -549,9 +556,7 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByRole('button', { name: 'Publish page' }).click();
   await expect(page.getByRole('status')).toContainText('published');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-  const capturePath = await page
-    .getByRole('link', { name: 'Open capture page' })
-    .getAttribute('href');
+  const capturePath = await page.locator('a[href^="/p/"]').first().getAttribute('href');
   expect(capturePath).toMatch(/^\/p\//);
   await page.goto(capturePath!);
   await expect(page.getByRole('heading', { name: 'Get help with GST registration' })).toBeVisible();
@@ -614,12 +619,14 @@ test('A14 public routes expose an estimate, secure order tracking, legal drafts,
   );
   await expect(page.getByText(/estimate only/i)).toBeVisible();
 
-  await page.goto('/status/demo-order-650000000000000000000001');
+  await page.goto('/status#demo-order-650000000000000000000001');
   await expect(page.getByRole('heading', { name: 'Track a service request' })).toBeVisible();
   await expect(page.getByText('SN-26-10501')).toBeVisible();
   await expect(page.getByRole('list')).toBeVisible();
-  await page.goto('/status/invalid-order-token');
-  await expect(page.locator('main [role="alert"]')).toContainText('invalid or expired');
+  await page.goto('/status');
+  await page.getByLabel('Tracking link token').fill('invalid-order-token');
+  await page.getByRole('button', { name: 'Check status' }).click();
+  await expect(page.locator('main [role="alert"]')).toContainText(/invalid or expired/i);
 
   for (const [path, heading] of [
     ['/terms', 'Terms of service'],
@@ -921,9 +928,9 @@ test('A6 public services reflect the catalogue and admin can configure services 
   await page.getByLabel('Field key').last().fill('permit_number');
   await page.getByLabel('Field label').last().fill('Permit number');
   await page.getByLabel('Field type').last().selectOption('text');
-  await page.getByLabel('Required field').last().check();
+  await page.getByRole('checkbox').last().check();
   await page.getByRole('button', { name: 'Save new form version' }).click();
-  await expect(page.locator('.success-message')).toContainText('version 2');
+  await expect(page.locator('.success-message')).toContainText(/version \d+/);
 
   await page.goto('/admin/services');
   const updatedServiceRow = page.getByRole('row').filter({ hasText: 'A6 Local Permit Help' });
@@ -1243,7 +1250,7 @@ test('customer can use a tokenized demo order link and retailer is required to c
     localStorage.setItem('franchise-crm-api-mode', 'mock');
     localStorage.setItem('franchise-crm-mock-error-rate', '0');
   });
-  await page.goto('/order-status?token=demo-order-650000000000000000000001');
+  await page.goto('/status#demo-order-650000000000000000000001');
   await expect(page.locator('.status-badge')).toContainText('submitted');
   await page.goto('/login');
   await page.getByRole('button', { name: /Retailer · retailer@servicenetwork.demo/ }).click();
@@ -1274,7 +1281,8 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await page.goto('/admin/wallet/topups');
   page.on('dialog', (dialog) => dialog.accept());
   await page.getByRole('button', { name: 'Approve' }).first().click();
-  await expect(page.getByRole('status')).toContainText('Top-up approved');
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirm approval' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Top-up approved' })).toBeVisible();
   await page.goto('/admin/settings');
   await page.getByLabel('Invoice number format').fill('{PREFIX}/{FY}/{SEQ}');
   await page

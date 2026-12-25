@@ -1,5 +1,11 @@
 # Project status
 
+### Gate D browser remediation — 2026-12-24 (`5de94ad`)
+
+- Added owner authorization record, corrected isolated web HTTP build configuration, updated obsolete demo/A14/navigation expectations, and fixed the live wallet top-up form to forward the required fresh 2FA code; the regression asserts the multipart payload contains it.
+- Isolated `crm-gated` Compose and local Mongo health passed. Targeted checks passed for demo login, A14, live duplicate-reference handling and most affected flows. The full isolated Playwright suite ran 78 tests: 70 passed and 8 failed.
+- Remaining failures are classified as legacy/demo or B4/M5 browser expectations (hydration warning in responsive route checks, wallet-decline/form wording, pricing wording, and a live commissions login fixture). No Gate D approval is claimed and M10 remains unstarted.
+
 The project is a working foundation plus a substantial frontend demonstration. It is not yet a complete CRM release.
 
 ## What exists

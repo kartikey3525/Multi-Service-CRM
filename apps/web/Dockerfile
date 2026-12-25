@@ -15,6 +15,8 @@ COPY packages/shared packages/shared
 RUN pnpm --filter @franchise-crm/shared build
 
 FROM shared-builder AS builder
+ARG VITE_API_MODE=mock
+ENV VITE_API_MODE=$VITE_API_MODE
 COPY . .
 RUN pnpm --filter @franchise-crm/web build
 

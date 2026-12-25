@@ -3,6 +3,7 @@ import { expect, test } from '@playwright/test';
 test('partner commissions screen loads scoped records with safe metadata and responsive pagination', async ({
   page,
 }) => {
+  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
   await page.goto('/login');
   await page.getByLabel('Email address').fill('partner@servicenetwork.demo');
   await page.getByLabel('Password').fill('demo-password');

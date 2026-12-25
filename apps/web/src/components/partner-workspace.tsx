@@ -260,6 +260,13 @@ export function PartnerWorkspace({ view }: { view: string }) {
         setRows(Array.isArray(result) ? result : result.items);
       }
     } catch (cause) {
+      if (
+        cause instanceof Error &&
+        /(?:401|sign[- ]in|session is no longer valid)/i.test(cause.message)
+      ) {
+        window.location.replace('/login');
+        return;
+      }
       if (isCurrent()) {
         if (liveOrders) setRows([]);
         setError(cause instanceof Error ? cause.message : 'Could not load this partner workspace.');
@@ -367,6 +374,8 @@ export function PartnerWorkspace({ view }: { view: string }) {
       upload.set('amountPaise', String(amountPaise));
       upload.set('paymentDate', String(form.get('paymentDate') ?? ''));
       upload.set('reference', String(form.get('reference') ?? ''));
+      const code = form.get('code');
+      if (typeof code === 'string' && code) upload.set('code', code);
       const proof = form.get('proof');
       if (proof instanceof File) upload.set('file', proof);
       await apiUpload('/v1/partner/wallet/topups', upload);

@@ -448,6 +448,7 @@ export function AdminWorkspace({ view }: { view: string }) {
         setCurrentUserId(user.id ?? '');
       })
       .catch(() => {
+        window.location.replace('/admin/login');
         if (active) setPermissions([]);
       })
       .finally(() => {

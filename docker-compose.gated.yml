@@ -1,4 +1,9 @@
 services:
+  web:
+    build:
+      args:
+        VITE_API_MODE: http
+
   db:
     image: mongo:8.3
     restart: unless-stopped
