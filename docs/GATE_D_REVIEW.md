@@ -19,7 +19,7 @@ Gate D remains blocked and unapproved. M10 was not started.
 ## Remaining failure investigation — 2026-12-24
 
 - The React hydration warning was reproducible only on `/partner/wallet`; render-time `isDemoMode()` localStorage reads differed between server and client. A regression test was added and render branches now use hydrated state.
-- Targeted reruns show wallet proof and A6 now pass, and all four M5 pricing tests pass. The remaining failures are an obsolete admin settings SLA expectation (`12` vs current seeded `24`) and a live commissions fixture that cannot authenticate against the isolated stack; neither reproduces a B9 defect.
+- Targeted reruns show wallet proof, A6, all four M5 pricing tests, and the admin top-up/settings flow passing in isolation. The live commissions fixture still redirects to `/login` because it submits demo credentials while forcing HTTP mode; this is a test-fixture mismatch, not a B9 defect.
 
 ## Gate D evidence matrix — 2026-12-24
 
