@@ -556,7 +556,11 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await page.getByRole('button', { name: 'Publish page' }).click();
   await expect(page.getByRole('status')).toContainText('published');
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
-  const capturePath = await page.locator('a[href^="/p/"]').first().getAttribute('href');
+  const capturePath = await page
+    .locator('article, .card')
+    .filter({ hasText: 'Get help with GST registration' })
+    .locator('a[href^="/p/"]')
+    .getAttribute('href');
   expect(capturePath).toMatch(/^\/p\//);
   await page.goto(capturePath!);
   await expect(page.getByRole('heading', { name: 'Get help with GST registration' })).toBeVisible();

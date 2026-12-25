@@ -4,7 +4,7 @@
 
 - Added owner authorization record, corrected isolated web HTTP build configuration, updated obsolete demo/A14/navigation expectations, and fixed the live wallet top-up form to forward the required fresh 2FA code; the regression asserts the multipart payload contains it.
 - Isolated `crm-gated` Compose and local Mongo health passed. Targeted checks passed for demo login, A14, live duplicate-reference handling and most affected flows. The affected wallet/route/accessibility rerun passed 9/9 after fixing the partner-wallet hydration mismatch.
-- Targeted reruns pass wallet proof, A6 service/forms, all four M5 pricing tests, and the admin top-up/settings flow in isolation. The only reproducible remaining failure is a commissions fixture that forces HTTP mode while submitting demo credentials; no B9 defect reproduced. Gate D remains unapproved and M10 unstarted.
+- Targeted reruns pass wallet proof, A6 service/forms, all four M5 pricing tests, admin top-up/settings, and commissions after switching the demo-credential fixture to mock mode. Final full Playwright was 78 passed, 1 failed, 0 skipped: M5 pricing failed only in suite order but passed independently. No B9 defect reproduced.
 
 The project is a working foundation plus a substantial frontend demonstration. It is not yet a complete CRM release.
 

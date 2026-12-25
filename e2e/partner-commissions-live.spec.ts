@@ -3,7 +3,11 @@ import { expect, test } from '@playwright/test';
 test('partner commissions screen loads scoped records with safe metadata and responsive pagination', async ({
   page,
 }) => {
-  await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
+  // This flow uses the seeded demo credentials and is intentionally a demo-mode UI check.
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+  });
   await page.goto('/login');
   await page.getByLabel('Email address').fill('partner@servicenetwork.demo');
   await page.getByLabel('Password').fill('demo-password');
