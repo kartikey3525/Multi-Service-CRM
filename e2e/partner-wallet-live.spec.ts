@@ -1,5 +1,19 @@
 import { expect, test } from '@playwright/test';
 
+test('partner wallet hydrates without a client/server date mismatch', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.setViewportSize({ width: 375, height: 900 });
+  await page.addInitScript(() => {
+    localStorage.setItem('franchise-crm-api-mode', 'mock');
+    localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000002');
+  });
+  await page.goto('/partner/wallet');
+  await expect(page.getByRole('heading', { name: 'Available to spend' })).toBeVisible();
+  expect(errors.filter((message) => message.includes('Minified React error #418'))).toEqual([]);
+});
+
 test('live partner wallet loads and submits top-ups without requesting the unreviewed ledger', async ({
   page,
 }) => {

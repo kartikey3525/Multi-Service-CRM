@@ -34,8 +34,7 @@ const money = (value: unknown) =>
     ? new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(value / 100)
     : '—';
 const label = (value: unknown) => String(value ?? '—').replaceAll('_', ' ');
-const when = (value: unknown) =>
-  value ? new Date(String(value)).toLocaleDateString('en-IN') : '—';
+const when = (value: unknown) => (value ? new Date(String(value)).toISOString().slice(0, 10) : '—');
 
 const viewConfig: Record<string, { title: string; description: string; endpoint?: string }> = {
   'new-order': {
@@ -780,9 +779,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
                   <PartnerServiceOrderForm
                     service={service}
                     busy={busy}
-                    disabled={
-                      isDemoMode() && (!wallet || wallet.balancePaise < service.basePricePaise)
-                    }
+                    disabled={demoMode && (!wallet || wallet.balancePaise < service.basePricePaise)}
                     onOrder={createOrder}
                   />
                 </article>
@@ -814,7 +811,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
                     <span>Amount (₹)</span>
                     <input name="amount" type="number" min="1" step="0.01" required />
                   </label>
-                  {!isDemoMode() ? (
+                  {!demoMode ? (
                     <label className="field">
                       <span>Fresh 2FA code</span>
                       <input
