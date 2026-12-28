@@ -1,0 +1,31 @@
+# C1 OWASP security checklist
+
+This is an evidence checklist, not a penetration-test result. No finding is accepted
+by this document.
+
+## Authentication and authorization
+
+- [x] Session cookies, CSRF and rate-limit services are present in the API identity module.
+- [x] Route handlers are covered by the permission-decorator static test.
+- [ ] Staging identity demo and Atlas authorization probes remain unrun.
+
+## Headers and transport
+
+- [x] API sets `nosniff`, frame denial, strict referrer and permissions headers.
+- [ ] Production TLS, HSTS, CSP and proxy configuration remain unverified.
+
+## Uploads
+
+- [x] Multipart limits cap files at 10 MiB and one file per request.
+- [x] MIME allowlist and PDF/JPEG/PNG magic signatures are checked before private storage.
+- [ ] Malware scanning hook and staging object-store verification remain unrun.
+
+## Data and logging
+
+- [x] Structured logs use request IDs and omit request bodies/secrets.
+- [x] MongoDB is the system of record; Redis is limited to sessions and queues.
+- [ ] Dependency audit output and external alert delivery remain unrun.
+
+## External penetration test
+
+- [ ] Commission an independent penetration test and record every finding and disposition.

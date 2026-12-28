@@ -560,3 +560,8 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added an evidence-driven go-live checklist and a localhost-only smoke harness that refuses non-local targets.
 - [x] Checklist validator passed; no deployment, cut-over, production credential or domain action was performed.
 - [ ] HTTPS, Atlas, backup restore, penetration test, owner UAT, production seed and cut-over remain open.
+
+## C1 security checklist — 2026-12-28
+
+- [x] Added OWASP-oriented evidence checklist and static regression validation for headers, upload limits/signatures and external-test status.
+- [x] Security validator passed; API lint passed. Dependency audit, staging probes, malware scanning, TLS/CSP/HSTS and penetration test remain unrun.

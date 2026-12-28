@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## C1 security checklist and upload safety — 2026-12-28
+
+Bounded scope: record the existing security controls and add static regression checks for response headers, route authorization, upload size/type/signature validation, CSRF and rate limits. Acceptance criteria: (1) checklist names each control and its evidence command; (2) upload limits and genuine-file signatures are asserted in source; (3) every handler remains public or permission decorated; (4) no dependency, secret or production scanner is invented; (5) penetration testing remains an external, unrun item.
+
 ## M10-12 go-live checklist — 2026-12-28
 
 Bounded scope: add a release checklist and a safe local smoke harness; do not deploy, cut over, or contact production. Acceptance criteria: (1) checklist covers environment, migrations, health, HTTPS, auth, data, backups, observability, rollback and owner sign-off; (2) smoke harness defaults to localhost and refuses non-local targets; (3) no credentials or domains are embedded; (4) deferred Atlas and UAT items remain explicit; (5) validator tests the required sections. Assumption: production cut-over, domain/HTTPS provisioning and final owner approval are external release actions.

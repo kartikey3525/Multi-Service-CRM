@@ -67,6 +67,11 @@
 - Added `docs/GO_LIVE_CHECKLIST.md` and `scripts/smoke-local.cjs`; the smoke harness defaults to localhost and refuses non-local targets.
 - Checklist validation passed. No deployment or cut-over was run. HTTPS, Atlas, restore drill, penetration test, owner UAT, production seed and release approval remain unrun.
 
+### C1 security checklist — 2026-12-28
+
+- Added `docs/OWASP_CHECKLIST.md` and static checks covering existing headers, route authorization, upload limits/signatures, CSRF/rate limits and secret-safe logging.
+- Security validator and lint passed. Dependency audit, Atlas/staging probes, malware scanning, TLS/CSP/HSTS and independent penetration testing remain unrun.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.
