@@ -74,6 +74,8 @@
   `pnpm audit --offline --json` were attempted but did not return in the local
   environment; dependency audit, Atlas/staging probes, malware scanning,
   TLS/CSP/HSTS and independent penetration testing remain unrun.
+- Focused security/permission tests passed 4/4; the API unit suite passed 133
+  with 12 Mongo-only skips because no test Mongo URI was available.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

@@ -7,6 +7,8 @@ by this document.
 
 - [x] Session cookies, CSRF and rate-limit services are present in the API identity module.
 - [x] Route handlers are covered by the permission-decorator static test.
+- [x] Focused security/permission tests passed (4/4); the API unit suite passed
+      133 with 12 Mongo-only tests skipped because no test Mongo URI was available.
 - [ ] Staging identity demo and Atlas authorization probes remain unrun.
 
 ## Headers and transport
