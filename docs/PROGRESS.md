@@ -530,3 +530,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added a named compound order index for partner/status/total dashboard aggregation and a reversible migration test.
 - [x] API tests passed 132 with 12 Mongo-only skips; typecheck and lint passed. The existing 50,000-order benchmark harness remains fixture-scoped and was not run because Docker/Mongo is unavailable.
 - [ ] Real-Mongo explain/timing, load testing and full performance target evidence remain open.
+
+## M10-08 encrypted backup tooling — 2026-12-28
+
+- [x] Added a local-only `scripts/backup-local.cjs` wrapper for encrypted `mongodump` archives and non-destructive `mongorestore`, with required inputs, no secret logging and no-overwrite protection.
+- [x] Backup configuration/command tests passed 2/2. Real backup, storage archive, and restore drill were not run because Docker/Mongo is unavailable.
+- [ ] Nightly scheduling, storage backup and recorded restore drill remain open.

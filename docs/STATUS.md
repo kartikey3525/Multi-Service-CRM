@@ -42,6 +42,11 @@
 - Added the reversible `orders_partner_status_total` index migration for dashboard aggregation; no data mutation or deletion was performed.
 - API tests passed 132 with 12 Mongo-only skips; typecheck and lint passed. Real-Mongo explain/timing, 50,000-order benchmark and load tests remain unrun due Docker socket denial.
 
+### M10-08 encrypted backup tooling — 2026-12-28
+
+- Added `scripts/backup-local.cjs` for encrypted Mongo archives and safe restore mode; it requires explicit runtime environment values, refuses existing output, and never prints URI/key values.
+- Script tests passed 2/2. Real backup, storage backup, restore drill and scheduling remain unrun because Docker/Mongo is unavailable. No volumes were deleted or recreated.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

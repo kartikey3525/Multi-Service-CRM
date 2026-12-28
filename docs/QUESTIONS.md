@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-08 encrypted backup tooling — 2026-12-28
+
+Bounded scope: add a local-only command wrapper for encrypted Mongo archive backups and non-destructive restores, with explicit environment inputs and refusal to overwrite an existing archive. Acceptance criteria: (1) backup requires `MONGODB_URI`, `BACKUP_ENCRYPTION_KEY`, and an output path; (2) output paths are not overwritten; (3) restore requires an existing archive and refuses the backup output path as a target; (4) the script never logs URI or key values; (5) unit tests cover configuration validation and command construction. Assumption: storage backup and a real restore drill remain environment-run evidence; no volumes are deleted and no production credentials are read.
+
 ## M10-07 dashboard index review — 2026-12-28
 
 Bounded scope: add the missing compound order index supporting partner dashboard status/value aggregation and document the existing 50,000-order benchmark harness. Acceptance criteria: (1) the migration creates a named `{ partnerId, status, totalPaise }` index idempotently; (2) rollback removes only that named index; (3) the benchmark remains fixture-scoped and refuses counts above 50,000; (4) no order data is deleted by application code; (5) real-Mongo timing is recorded only when the isolated stack is reachable. Assumption: the existing `orders_partner_created` index remains authoritative for history queries; no query semantics change.
