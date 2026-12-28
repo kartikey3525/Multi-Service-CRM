@@ -944,6 +944,13 @@ export function PartnerGrowthTools({ view }: { view: View }) {
                     <span>{copy.publicLead.mobile}</span>
                     <input name="mobile" type="tel" required />
                   </label>
+                  <input
+                    name="website"
+                    tabIndex={-1}
+                    autoComplete="off"
+                    aria-hidden="true"
+                    style={{ position: 'absolute', left: '-10000px', width: 1, height: 1 }}
+                  />
                   <label className="check-field">
                     <input name="consent" type="checkbox" required /> {copy.leadPages.consent}
                   </label>
