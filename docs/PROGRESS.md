@@ -542,3 +542,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added in-process request counters, public health metrics, structured 5xx alert logs, and regression coverage without recording request bodies or secrets.
 - [x] API test run passed 133 with 12 Mongo-only skips; typecheck and lint passed. Docker/Mongo and external alert delivery were not run.
 - [ ] Durable metrics, uptime monitoring, ledger-mismatch scheduling and deployment alert integration remain open.
+
+## M10-10 runbook and guides — 2026-12-28
+
+- [x] Added local operations runbook plus concise admin and partner guides covering safe start, migrations, rollback, secret rotation, bootstrap and support triage.
+- [x] Documentation validation passed; no secrets, domains or credentials were added.
+- [ ] Deployment-specific review, production runbook validation and UAT remain open.

@@ -52,6 +52,11 @@
 - Added request status metrics at `/api/health/metrics` and structured 5xx alert logging; request bodies and secrets are excluded.
 - API tests passed 133 with 12 Mongo-only skips; typecheck and lint passed. Docker/Mongo, external alerting, durable metrics and ledger-mismatch scheduling remain unrun.
 
+### M10-10 runbook and guides — 2026-12-28
+
+- Added `docs/RUNBOOK.md`, `docs/ADMIN_GUIDE.md`, and `docs/PARTNER_GUIDE.md`; they reference variable names only and explicitly prohibit destructive rollback shortcuts.
+- Documentation validation passed. Compose/Mongo and deployment/UAT validation remain unrun; M8-07 remains awaiting owner review.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

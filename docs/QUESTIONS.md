@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-10 runbook and guides — 2026-12-28
+
+Bounded scope: add local operations documentation for start/health, migrations, rollback, secret rotation, admin bootstrap and common support paths, plus concise admin and partner guides. Acceptance criteria: (1) runbook commands use the repository Compose/make entry points; (2) destructive operations are explicitly gated and never automated; (3) secrets are referenced by variable name only; (4) admin and partner guides describe existing bounded workflows without inventing policy; (5) a documentation test checks the required headings. Assumption: production domains, credentials, legal wording, backups and UAT remain deployment/owner actions.
+
 ## M10-09 observability baseline — 2026-12-28
 
 Bounded scope: add an in-process request metrics registry and a public health metrics read, while retaining structured request logs and emitting a structured alert record for HTTP 5xx responses. Acceptance criteria: (1) request totals and status classes are counted without request bodies or secrets; (2) `/health/metrics` returns a stable snapshot; (3) 5xx responses emit an alert record; (4) registry tests cover increments and reset; (5) existing health readiness semantics remain unchanged. Assumption: durable metrics, external alert delivery and ledger mismatch scheduling remain deployment follow-ups; Mongo remains the source for reconciliation state.
