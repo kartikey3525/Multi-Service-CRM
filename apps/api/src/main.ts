@@ -5,6 +5,7 @@ import { HttpExceptionFilter } from './common/http-exception.filter';
 import { requestIdMiddleware } from './common/request-id.middleware';
 import { loadConfig } from './config';
 import mongoose from 'mongoose';
+import { securityHeadersMiddleware } from './common/security-headers.middleware';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
@@ -14,6 +15,7 @@ async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.getHttpAdapter().getInstance().set('trust proxy', 1);
   app.use(requestIdMiddleware);
+  app.use(securityHeadersMiddleware);
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new HttpExceptionFilter());
   app.enableShutdownHooks();

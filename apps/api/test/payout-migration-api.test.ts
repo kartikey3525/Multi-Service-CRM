@@ -9,7 +9,7 @@ test('payout migrations use the migrate-mongo Db command API', () => {
     '202612180043-payout-batches.js',
     '202612180044-payout-settings.js',
   ]) {
-    const source = readFileSync(resolve(process.cwd(), 'apps/api/migrations', name), 'utf8');
+    const source = readFileSync(resolve(process.cwd(), 'migrations', name), 'utf8');
     assert.doesNotMatch(source, /runCommand/);
     assert.match(source, /\.command\(/);
   }

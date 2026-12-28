@@ -518,3 +518,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added a public settings payload for terms/privacy/refunds and admin-managed text fields; blank values retain the owner-approved-wording placeholder.
 - [x] Tests-first mock settings regression passed; web tests passed 41/41, web typecheck and lint passed. Docker/Mongo and live browser checks were not run because the Docker socket is unavailable.
 - [ ] Real-Mongo/public HTTP, Playwright, responsive/accessibility and owner-approved legal wording remain open. M10 is complete through M10-05; Phase C requires new authorization.
+
+## M10-06 security headers — 2026-12-28
+
+- [x] Added tested API response headers for MIME sniffing, framing, referrer and browser permissions at bootstrap; no dependency or secret was added.
+- [x] API test run passed 131 with 12 Mongo-only skips; API typecheck and lint passed.
+- [ ] Docker/Mongo, live HTTP, dependency audit, upload scanning, CSP/HSTS policy and independent penetration testing remain open.

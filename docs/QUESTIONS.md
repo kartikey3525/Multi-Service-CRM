@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-06 security headers — 2026-12-28
+
+Bounded scope: add non-breaking API response security headers at the Nest bootstrap boundary. Acceptance criteria: (1) every API response sets `X-Content-Type-Options: nosniff`; (2) framing is denied with `X-Frame-Options: DENY`; (3) referrer and permissions policies are explicit; (4) middleware is unit-tested without weakening existing route behavior; (5) no dependency or secret is added. Assumption: CSP, HSTS, penetration testing, upload scanning and production proxy policy remain separate release checks.
+
 ## M10-02 partner invoice API — 2026-12-28
 
 Bounded scope: promote the existing partner invoice-builder contract to a Mongo-backed API for partner-owned clients and issued invoice history, including integer-paise line validation, configured GST rounding, intra/inter-state split, and a partner-owned financial-year numbering series. Acceptance criteria: (1) an authenticated partner can create/list only its own invoice clients; (2) invoice creation rejects malformed lines, unsafe/fractional paise, and invalid dates before writes; (3) totals reconcile from embedded lines using the shared half-up GST helper and seller/client state split; (4) numbering is deterministic per partner and financial year and history is actor-scoped; (5) lower roles and foreign partner records are denied. Assumption: the existing browser print action remains the documented PDF behavior until a real PDF API/storage slice is separately scoped; no prices, legal wording, payment, or ledger mutation is invented.
