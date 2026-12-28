@@ -37,6 +37,11 @@
 - Added API bootstrap security headers (`nosniff`, `DENY` framing, strict referrer policy and disabled camera/microphone/geolocation) with a regression test.
 - API tests passed 131 with 12 Mongo-only skips; typecheck and lint passed. Docker/Mongo, live HTTP, dependency audit, upload scanning, CSP/HSTS and penetration testing remain unrun.
 
+### M10-07 dashboard performance — 2026-12-28
+
+- Added the reversible `orders_partner_status_total` index migration for dashboard aggregation; no data mutation or deletion was performed.
+- API tests passed 132 with 12 Mongo-only skips; typecheck and lint passed. Real-Mongo explain/timing, 50,000-order benchmark and load tests remain unrun due Docker socket denial.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

@@ -524,3 +524,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added tested API response headers for MIME sniffing, framing, referrer and browser permissions at bootstrap; no dependency or secret was added.
 - [x] API test run passed 131 with 12 Mongo-only skips; API typecheck and lint passed.
 - [ ] Docker/Mongo, live HTTP, dependency audit, upload scanning, CSP/HSTS policy and independent penetration testing remain open.
+
+## M10-07 dashboard performance — 2026-12-28
+
+- [x] Added a named compound order index for partner/status/total dashboard aggregation and a reversible migration test.
+- [x] API tests passed 132 with 12 Mongo-only skips; typecheck and lint passed. The existing 50,000-order benchmark harness remains fixture-scoped and was not run because Docker/Mongo is unavailable.
+- [ ] Real-Mongo explain/timing, load testing and full performance target evidence remain open.

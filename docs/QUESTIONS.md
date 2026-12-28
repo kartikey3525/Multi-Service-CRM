@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-07 dashboard index review — 2026-12-28
+
+Bounded scope: add the missing compound order index supporting partner dashboard status/value aggregation and document the existing 50,000-order benchmark harness. Acceptance criteria: (1) the migration creates a named `{ partnerId, status, totalPaise }` index idempotently; (2) rollback removes only that named index; (3) the benchmark remains fixture-scoped and refuses counts above 50,000; (4) no order data is deleted by application code; (5) real-Mongo timing is recorded only when the isolated stack is reachable. Assumption: the existing `orders_partner_created` index remains authoritative for history queries; no query semantics change.
+
 ## M10-06 security headers — 2026-12-28
 
 Bounded scope: add non-breaking API response security headers at the Nest bootstrap boundary. Acceptance criteria: (1) every API response sets `X-Content-Type-Options: nosniff`; (2) framing is denied with `X-Frame-Options: DENY`; (3) referrer and permissions policies are explicit; (4) middleware is unit-tested without weakening existing route behavior; (5) no dependency or secret is added. Assumption: CSP, HSTS, penetration testing, upload scanning and production proxy policy remain separate release checks.
