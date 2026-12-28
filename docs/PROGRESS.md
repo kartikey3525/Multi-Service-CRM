@@ -506,3 +506,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] The existing partner lead-page workflow already validates consent, rate-limits by IP/page, and silently discards non-empty honeypots; the public preview now includes an unfocusable `website` honeypot field.
 - [x] Existing mock regression coverage passed for public capture, honeypot handling, consent, rate limits, ownership and staff permissions. Live API/browser checks were not run because Docker is unavailable.
 - [ ] Real-Mongo lead-page workflow and responsive/accessibility evidence remain open; M10-04 is next.
+
+## M10-04 team management — 2026-12-28
+
+- [x] Existing partner team management meets the bounded criteria: partner-scoped list, duplicate-safe invite, active/disabled staff state, owner protection, and permission-subset validation.
+- [x] Mock regression coverage for invitation, hierarchy isolation, owner protection and permission editing passed as part of the 41/41 web test run. Real-Mongo and browser checks were not run because Docker is unavailable.
+- [ ] Live API, responsive/accessibility and end-to-end team evidence remain open; M10-05 is next.
