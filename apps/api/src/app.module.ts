@@ -14,6 +14,7 @@ import { NotificationModule } from './modules/notifications/notification.module'
 import { ReportsModule } from './modules/reports/reports.module';
 import { ContentModule } from './modules/content/content.module';
 import { CompanySettingsModule } from './modules/settings/company-settings.module';
+import { ToolsModule } from './modules/tools/tools.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { CompanySettingsModule } from './modules/settings/company-settings.modul
     ReportsModule,
     ContentModule,
     CompanySettingsModule,
+    ToolsModule,
   ],
   controllers: [HealthController],
   providers: [StructuredLoggerMiddleware, DatabaseLifecycle],

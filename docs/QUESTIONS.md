@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-02 partner invoice API — 2026-12-28
+
+Bounded scope: promote the existing partner invoice-builder contract to a Mongo-backed API for partner-owned clients and issued invoice history, including integer-paise line validation, configured GST rounding, intra/inter-state split, and a partner-owned financial-year numbering series. Acceptance criteria: (1) an authenticated partner can create/list only its own invoice clients; (2) invoice creation rejects malformed lines, unsafe/fractional paise, and invalid dates before writes; (3) totals reconcile from embedded lines using the shared half-up GST helper and seller/client state split; (4) numbering is deterministic per partner and financial year and history is actor-scoped; (5) lower roles and foreign partner records are denied. Assumption: the existing browser print action remains the documented PDF behavior until a real PDF API/storage slice is separately scoped; no prices, legal wording, payment, or ledger mutation is invented.
+
 ## M10-01 public income calculator — 2026-12-28
 
 Bounded scope: reuse `/income-calculator`, source tier rates and the disclaimer from the published public calculator settings, and keep all calculations integer-paise and illustrative. Acceptance criteria: (1) the public endpoint returns the published retailer/distributor/master-distributor basis-point rates plus the configured disclaimer; (2) the existing screen renders the returned disclaimer without sign-in; (3) changing the admin settings disclaimer persists it and changes the public response; (4) invalid calculator input remains rejected and no money uses floating-point arithmetic. Assumption: the existing global company settings record is the settings-managed source; no new collection, payment, tax interpretation, or real commission settlement is added.

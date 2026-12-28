@@ -492,3 +492,10 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added Mongo-backed partner ticket create/list/detail with category, bounded description, optional order link, permission checks, actor-scoped repository reads, and audited creation.
 - [x] Added forward support-ticket migration and model validation; no wallet, ledger, commission or payout data changes.
 - [ ] Real-Mongo ticket workflow, browser, Playwright, responsive, accessibility and deployed HTTP evidence remain open.
+
+## M10-02 partner invoice API — 2026-12-28
+
+- [x] Bounded scope and five acceptance criteria recorded in `QUESTIONS.md`; PDF generation remains explicitly deferred to a PDF/storage slice.
+- [x] Added partner-scoped Mongo client and invoice history/create routes with integer-paise line validation, configured GST rounding, and April–March numbering.
+- [x] Tests-first rule coverage passed 3/3 (API package run: 130 passed, 12 Mongo-only skips); API typecheck and lint passed. Real-Mongo and browser checks were not run in this task.
+- [ ] Real-Mongo sequence/concurrency and live partner-browser evidence remain open; M10-03 is next.
