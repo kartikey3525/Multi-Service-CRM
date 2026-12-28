@@ -512,3 +512,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Existing partner team management meets the bounded criteria: partner-scoped list, duplicate-safe invite, active/disabled staff state, owner protection, and permission-subset validation.
 - [x] Mock regression coverage for invitation, hierarchy isolation, owner protection and permission editing passed as part of the 41/41 web test run. Real-Mongo and browser checks were not run because Docker is unavailable.
 - [ ] Live API, responsive/accessibility and end-to-end team evidence remain open; M10-05 is next.
+
+## M10-05 public settings/content pages — 2026-12-28
+
+- [x] Added a public settings payload for terms/privacy/refunds and admin-managed text fields; blank values retain the owner-approved-wording placeholder.
+- [x] Tests-first mock settings regression passed; web tests passed 41/41, web typecheck and lint passed. Docker/Mongo and live browser checks were not run because the Docker socket is unavailable.
+- [ ] Real-Mongo/public HTTP, Playwright, responsive/accessibility and owner-approved legal wording remain open. M10 is complete through M10-05; Phase C requires new authorization.

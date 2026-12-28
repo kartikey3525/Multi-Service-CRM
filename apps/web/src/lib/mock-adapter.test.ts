@@ -182,6 +182,7 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
       emailTemplates: Record<string, string>;
       slaDefaults: { firstResponseHours: number; resolutionHours: number };
       calculatorDisclaimer: string;
+      legalPages: { terms: string; privacy: string; refunds: string };
     };
   };
   assert.equal(initial.settings.invoicePrefix, 'SN');
@@ -196,6 +197,11 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
     invoicePrefix: 'CRM',
     invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
     calculatorDisclaimer: 'Configured income disclaimer for this test.',
+    legalPages: {
+      terms: 'Configured terms for this test.',
+      privacy: 'Configured privacy for this test.',
+      refunds: 'Configured refunds for this test.',
+    },
     emailTemplates: {
       applicationReceived: 'Received: {{businessName}}',
       applicationApproved: 'Approved: {{businessName}}',
@@ -210,6 +216,14 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
   assert.equal(saved.settings.emailTemplates.applicationReceived, 'Received: {{businessName}}');
   assert.deepEqual(saved.settings.slaDefaults, { firstResponseHours: 12, resolutionHours: 48 });
   assert.equal(saved.settings.calculatorDisclaimer, 'Configured income disclaimer for this test.');
+  assert.deepEqual(saved.settings.legalPages, {
+    terms: 'Configured terms for this test.',
+    privacy: 'Configured privacy for this test.',
+    refunds: 'Configured refunds for this test.',
+  });
+  assert.deepEqual((await call('/public/site')).body, {
+    legalPages: saved.settings.legalPages,
+  });
   assert.equal(
     ((await call('/public/income-calculator')).body as { disclaimer: string }).disclaimer,
     'Configured income disclaimer for this test.',

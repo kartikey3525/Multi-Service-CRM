@@ -27,6 +27,11 @@
 - Existing partner team management is bounded to partner-scoped staff invites, activation/disable, and permission-subset edits; mock tests cover duplicate invites, owner protection and isolation.
 - Web tests passed 41/41. Real-Mongo, live browser, responsive and accessibility checks remain unrun because Docker socket access is unavailable. M10-05 is next.
 
+### M10-05 public settings/content pages — 2026-12-28
+
+- Public terms/privacy/refunds now read settings-managed text through `/v1/public/site`; admin settings can edit the three bounded fields, and blank values remain explicitly unpublished.
+- Web tests 41/41, typecheck and lint passed. Compose/Mongo, live HTTP, Playwright, responsive and accessibility checks remain unrun due Docker socket denial. Owner-approved legal wording is still required; M8-07 remains awaiting owner review.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

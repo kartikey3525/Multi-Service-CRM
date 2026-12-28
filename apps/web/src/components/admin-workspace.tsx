@@ -178,6 +178,7 @@ export function AdminWorkspace({ view }: { view: string }) {
     invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
     calculatorDisclaimer:
       'Estimate only. Actual commissions depend on eligible completed orders and the applicable service, plan, tier, and upline rules. This is not a guarantee of income.',
+    legalPages: { terms: '', privacy: '', refunds: '' },
     emailTemplates: {
       applicationReceived:
         'We received {{businessName}}’s application. Our team will review it shortly.',
@@ -1548,6 +1549,26 @@ export function AdminWorkspace({ view }: { view: string }) {
                     readOnly={!permissions.includes('settings.manage')}
                     maxLength={2000}
                     required
+                  />
+                </label>
+              ))}
+            </section>
+            <section className="card">
+              <h2>Public legal pages</h2>
+              <p className="muted">Leave blank until the owner supplies approved legal wording.</p>
+              {(['terms', 'privacy', 'refunds'] as const).map((key) => (
+                <label className="field" key={key}>
+                  <span>{key.charAt(0).toUpperCase() + key.slice(1)}</span>
+                  <textarea
+                    value={settings.legalPages?.[key] ?? ''}
+                    onChange={(event) =>
+                      setSettings({
+                        ...settings,
+                        legalPages: { ...(settings.legalPages ?? {}), [key]: event.target.value },
+                      })
+                    }
+                    readOnly={!permissions.includes('settings.manage')}
+                    maxLength={10000}
                   />
                 </label>
               ))}

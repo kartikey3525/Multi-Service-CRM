@@ -1475,8 +1475,11 @@ export async function mockApiFetch(
   }
   if (path === '/v1/admin/settings' && method === 'GET')
     return json({ settings: readMockData().settings });
+  if (path === '/v1/public/site' && method === 'GET')
+    return json({ legalPages: readMockData().settings.legalPages });
   if (path === '/v1/admin/settings' && method === 'PUT') {
     const current = readMockData().settings;
+    const currentLegalPages = current.legalPages ?? { terms: '', privacy: '', refunds: '' };
     const emailInput =
       body.emailTemplates && typeof body.emailTemplates === 'object'
         ? (body.emailTemplates as Record<string, unknown>)
@@ -1563,6 +1566,23 @@ export async function mockApiFetch(
         typeof body.calculatorDisclaimer === 'string'
           ? body.calculatorDisclaimer.trim()
           : current.calculatorDisclaimer,
+      legalPages:
+        body.legalPages && typeof body.legalPages === 'object'
+          ? {
+              terms:
+                typeof (body.legalPages as Record<string, unknown>).terms === 'string'
+                  ? String((body.legalPages as Record<string, unknown>).terms).trim()
+                  : currentLegalPages.terms,
+              privacy:
+                typeof (body.legalPages as Record<string, unknown>).privacy === 'string'
+                  ? String((body.legalPages as Record<string, unknown>).privacy).trim()
+                  : currentLegalPages.privacy,
+              refunds:
+                typeof (body.legalPages as Record<string, unknown>).refunds === 'string'
+                  ? String((body.legalPages as Record<string, unknown>).refunds).trim()
+                  : currentLegalPages.refunds,
+            }
+          : currentLegalPages,
     };
     updateMockData((data) => ({ ...data, settings }));
     writeAudit('settings.updated', 'settings', 'portal');
@@ -4054,6 +4074,11 @@ function initialMockData() {
       payoutSettingsApproved: false,
       calculatorDisclaimer:
         'Estimate only. Actual commissions depend on eligible completed orders and the applicable service, plan, tier, and upline rules. This is not a guarantee of income.',
+      legalPages: {
+        terms: '',
+        privacy: '',
+        refunds: '',
+      },
     },
     adminUsers: seededAdminUsers(),
     partnerKycMasks: {} as Record<string, Record<string, string>>,
