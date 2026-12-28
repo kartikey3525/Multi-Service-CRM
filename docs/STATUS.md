@@ -78,6 +78,8 @@
   with 12 Mongo-only skips because no test Mongo URI was available.
 - API production and test typechecks passed locally; this does not replace the
   unrun dependency audit or external security review.
+- API production build passed locally; no deployment or runtime security
+  environment was exercised.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

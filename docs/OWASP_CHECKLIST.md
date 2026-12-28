@@ -10,6 +10,7 @@ by this document.
 - [x] Focused security/permission tests passed (4/4); the API unit suite passed
       133 with 12 Mongo-only tests skipped because no test Mongo URI was available.
 - [x] API production and test typechecks passed locally.
+- [x] API production build passed locally (`pnpm --filter @franchise-crm/api build`).
 - [ ] Staging identity demo and Atlas authorization probes remain unrun.
 
 ## Headers and transport
