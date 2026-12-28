@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-11 UAT and production seed checklist — 2026-12-28
+
+Bounded scope: provide a 20-scenario owner-run UAT script and a production-seed checklist that uses only owner-approved plans, services and settings. Acceptance criteria: (1) exactly 20 independent scenarios cover public, auth, partner, admin, support, reports, wallet and tools paths; (2) each scenario records expected result and evidence; (3) seed checklist contains no invented prices, legal text or credentials; (4) production seed is explicitly gated until the owner supplies approved values; (5) no staging or production data is changed by this task. Assumption: the owner must execute UAT against staging and record dispositions before release.
+
 ## M10-10 runbook and guides — 2026-12-28
 
 Bounded scope: add local operations documentation for start/health, migrations, rollback, secret rotation, admin bootstrap and common support paths, plus concise admin and partner guides. Acceptance criteria: (1) runbook commands use the repository Compose/make entry points; (2) destructive operations are explicitly gated and never automated; (3) secrets are referenced by variable name only; (4) admin and partner guides describe existing bounded workflows without inventing policy; (5) a documentation test checks the required headings. Assumption: production domains, credentials, legal wording, backups and UAT remain deployment/owner actions.

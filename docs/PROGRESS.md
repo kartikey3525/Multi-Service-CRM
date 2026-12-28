@@ -548,3 +548,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added local operations runbook plus concise admin and partner guides covering safe start, migrations, rollback, secret rotation, bootstrap and support triage.
 - [x] Documentation validation passed; no secrets, domains or credentials were added.
 - [ ] Deployment-specific review, production runbook validation and UAT remain open.
+
+## M10-11 UAT and production seed checklist — 2026-12-28
+
+- [x] Added a 20-scenario owner-run staging UAT script and a gated production-seed checklist with no invented commercial/legal values or credentials.
+- [x] UAT document validation passed; actual staging UAT and production seed were not run because Docker/Mongo is unavailable and owner-approved values are not supplied here.
+- [ ] Owner UAT dispositions, production seed and release evidence remain open.

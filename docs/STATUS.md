@@ -57,6 +57,11 @@
 - Added `docs/RUNBOOK.md`, `docs/ADMIN_GUIDE.md`, and `docs/PARTNER_GUIDE.md`; they reference variable names only and explicitly prohibit destructive rollback shortcuts.
 - Documentation validation passed. Compose/Mongo and deployment/UAT validation remain unrun; M8-07 remains awaiting owner review.
 
+### M10-11 UAT and production seed checklist — 2026-12-28
+
+- Added `docs/UAT_M10-11.md` with 20 owner-run scenarios and a production-seed checklist gated on approved prices, services, legal wording and settings.
+- Validator passed. Staging UAT and production seed remain NOT RUN because Docker/Mongo is unavailable; M8-07 remains awaiting owner review.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.
