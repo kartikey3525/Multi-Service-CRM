@@ -7,6 +7,7 @@ import messages from '../messages/en.json';
 
 type Tier = 'retailer' | 'distributor' | 'master_distributor';
 type CalculatorRates = Record<Tier, number>;
+type CalculatorResponse = { rates: CalculatorRates; disclaimer?: string };
 type Estimate = {
   orderCount: number;
   averageOrderValuePaise: number;
@@ -21,6 +22,7 @@ const percent = (basisPoints: number) =>
 
 export function PublicIncomeCalculator() {
   const [rates, setRates] = useState<CalculatorRates>();
+  const [disclaimer, setDisclaimer] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [estimate, setEstimate] = useState<Estimate>();
@@ -29,7 +31,7 @@ export function PublicIncomeCalculator() {
     setLoading(true);
     setError('');
     try {
-      const response = await apiGet<{ rates: CalculatorRates }>('/v1/public/income-calculator');
+      const response = await apiGet<CalculatorResponse>('/v1/public/income-calculator');
       if (
         !response.rates ||
         !['retailer', 'distributor', 'master_distributor'].every((tier) =>
@@ -38,6 +40,7 @@ export function PublicIncomeCalculator() {
       )
         throw new Error(copy.error);
       setRates(response.rates);
+      setDisclaimer(response.disclaimer?.trim() || copy.estimateOnly);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : copy.error);
     } finally {
@@ -144,7 +147,7 @@ export function PublicIncomeCalculator() {
                 <p>
                   {copy.rate}: {percent(estimate.rateBps)}
                 </p>
-                <p className="muted">{copy.estimateOnly}</p>
+                <p className="muted">{disclaimer || copy.estimateOnly}</p>
               </section>
             ) : (
               <p className="empty-state">{copy.empty}</p>

@@ -176,6 +176,8 @@ export function AdminWorkspace({ view }: { view: string }) {
     intraState: true,
     invoicePrefix: 'SN',
     invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
+    calculatorDisclaimer:
+      'Estimate only. Actual commissions depend on eligible completed orders and the applicable service, plan, tier, and upline rules. This is not a guarantee of income.',
     emailTemplates: {
       applicationReceived:
         'We received {{businessName}}’s application. Our team will review it shortly.',
@@ -1589,6 +1591,18 @@ export function AdminWorkspace({ view }: { view: string }) {
                     })
                   }
                   readOnly={!permissions.includes('settings.manage')}
+                  required
+                />
+              </label>
+              <label className="field">
+                <span>{messages.admin.settingsManagement.calculatorDisclaimer}</span>
+                <textarea
+                  value={settings.calculatorDisclaimer}
+                  onChange={(event) =>
+                    setSettings({ ...settings, calculatorDisclaimer: event.target.value })
+                  }
+                  readOnly={!permissions.includes('settings.manage')}
+                  maxLength={500}
                   required
                 />
               </label>

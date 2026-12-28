@@ -1,5 +1,12 @@
 # Progress
 
+## M10-01 public income calculator — 2026-12-28
+
+- [x] Recorded bounded scope and four acceptance criteria in `docs/QUESTIONS.md`.
+- [x] Extended the existing public calculator endpoint with the settings-managed disclaimer and kept published tier rates integer basis points.
+- [x] Added the existing admin settings screen field and public-screen consumption; no settlement, wallet, ledger, or tax calculation behavior changed.
+- [x] Mock adapter tests passed 41/41 and the A14 calculator Playwright regression passed 1/1 against `crm-gated`.
+
 Task status and commit evidence are maintained in [ROADMAP.md](ROADMAP.md). Historical task notes and prior milestone checklists remain in [MILESTONES.md](MILESTONES.md) for reference.
 
 ## Current project checklist — 2026-12-04

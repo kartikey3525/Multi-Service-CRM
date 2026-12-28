@@ -299,6 +299,7 @@
       "slaTitle": "Support response targets",
       "firstResponseHours": "First response SLA (hours)",
       "resolutionHours": "Resolution SLA (hours)",
+      "calculatorDisclaimer": "Income calculator disclaimer",
       "intraState": "Default to intra-state GST split (CGST + SGST)",
       "save": "Save settings",
       "saving": "Saving settings…",

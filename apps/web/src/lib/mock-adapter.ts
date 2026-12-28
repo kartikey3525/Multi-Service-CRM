@@ -431,7 +431,7 @@ export async function mockApiFetch(
       (rule) => !rule.serviceId && !rule.planId && rule.uplineLevel === undefined,
     );
     const rates = Object.fromEntries(defaults.map((rule) => [rule.tier, rule.basisPoints]));
-    return json({ rates });
+    return json({ rates, disclaimer: readMockData().settings.calculatorDisclaimer });
   }
   if (path === '/v1/public/applications' && method === 'POST') {
     const applicantName = String(body.applicantName ?? '').trim();
@@ -1559,6 +1559,10 @@ export async function mockApiFetch(
       tdsRateBps: current.tdsRateBps ?? 0,
       tdsThresholdPaise: current.tdsThresholdPaise ?? 0,
       payoutSettingsApproved: current.payoutSettingsApproved ?? false,
+      calculatorDisclaimer:
+        typeof body.calculatorDisclaimer === 'string'
+          ? body.calculatorDisclaimer.trim()
+          : current.calculatorDisclaimer,
     };
     updateMockData((data) => ({ ...data, settings }));
     writeAudit('settings.updated', 'settings', 'portal');
@@ -4048,6 +4052,8 @@ function initialMockData() {
       tdsRateBps: 0,
       tdsThresholdPaise: 0,
       payoutSettingsApproved: false,
+      calculatorDisclaimer:
+        'Estimate only. Actual commissions depend on eligible completed orders and the applicable service, plan, tier, and upline rules. This is not a guarantee of income.',
     },
     adminUsers: seededAdminUsers(),
     partnerKycMasks: {} as Record<string, Record<string, string>>,

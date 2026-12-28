@@ -181,6 +181,7 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
       invoiceNumberFormat: string;
       emailTemplates: Record<string, string>;
       slaDefaults: { firstResponseHours: number; resolutionHours: number };
+      calculatorDisclaimer: string;
     };
   };
   assert.equal(initial.settings.invoicePrefix, 'SN');
@@ -194,6 +195,7 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
     intraState: false,
     invoicePrefix: 'CRM',
     invoiceNumberFormat: '{PREFIX}/{FY}/{SEQ}',
+    calculatorDisclaimer: 'Configured income disclaimer for this test.',
     emailTemplates: {
       applicationReceived: 'Received: {{businessName}}',
       applicationApproved: 'Approved: {{businessName}}',
@@ -207,6 +209,11 @@ test('A11 settings include email, invoice, and SLA defaults and validate audited
   assert.equal(saved.settings.invoiceNumberFormat, '{PREFIX}/{FY}/{SEQ}');
   assert.equal(saved.settings.emailTemplates.applicationReceived, 'Received: {{businessName}}');
   assert.deepEqual(saved.settings.slaDefaults, { firstResponseHours: 12, resolutionHours: 48 });
+  assert.equal(saved.settings.calculatorDisclaimer, 'Configured income disclaimer for this test.');
+  assert.equal(
+    ((await call('/public/income-calculator')).body as { disclaimer: string }).disclaimer,
+    'Configured income disclaimer for this test.',
+  );
 
   assert.equal(
     (
@@ -1802,8 +1809,10 @@ test('A13 team permissions can be edited only by the owning partner manager', as
 test('A14 public calculator returns only seeded tier-level illustrative rates without sign-in', async () => {
   const response = await call('/public/income-calculator');
   assert.equal(response.status, 200);
-  const rates = (response.body as { rates: Record<string, number> }).rates;
+  const body = response.body as { rates: Record<string, number>; disclaimer: string };
+  const rates = body.rates;
   assert.deepEqual(rates, { master_distributor: 600, distributor: 350, retailer: 200 });
+  assert.match(body.disclaimer, /not a guarantee/i);
   assert.equal((await call('/public/income-calculator', 'POST', {})).status, 405);
 });
 
