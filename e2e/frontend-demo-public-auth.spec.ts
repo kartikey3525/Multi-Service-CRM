@@ -273,7 +273,7 @@ test('partner can create an order from the dedicated route and find it in the or
   await orderCard.getByLabel('Customer mobile').fill('9876543210');
   await orderCard.getByRole('checkbox').check();
   await orderCard.getByRole('button', { name: 'Place order' }).click();
-  await expect(page.getByRole('status')).toContainText('Order SN-26-');
+  await expect(page.getByRole('status').filter({ hasText: /Order SN-26-/ })).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await page.getByRole('link', { name: /view your orders/i }).click();
   await expect(page).toHaveURL(/\/partner\/orders$/);
@@ -898,6 +898,10 @@ test('A6 public services reflect the catalogue and admin can configure services 
     localStorage.setItem('franchise-crm-api-mode', 'mock');
     localStorage.setItem('franchise-crm-mock-error-rate', '0');
     localStorage.setItem('franchise-crm-demo-user', '64a100000000000000000001');
+    if (!sessionStorage.getItem('a6-demo-store-reset')) {
+      localStorage.removeItem('franchise-crm-demo-store');
+      sessionStorage.setItem('a6-demo-store-reset', '1');
+    }
   });
   page.on('dialog', (dialog) => dialog.accept());
 
@@ -928,11 +932,13 @@ test('A6 public services reflect the catalogue and admin can configure services 
   await page.goto('/admin/forms');
   await expect(page.locator('h1', { hasText: 'Form builder' })).toBeVisible();
   await page.getByLabel('Service to configure').selectOption('a6_local_permit');
+  await expect(page.locator('.form-version')).toContainText('A6 Local Permit Help · version 1');
   await page.getByRole('button', { name: 'Add field' }).click();
+  await expect(page.locator('.a6-field-card')).toHaveCount(5);
   await page.getByLabel('Field key').last().fill('permit_number');
   await page.getByLabel('Field label').last().fill('Permit number');
   await page.getByLabel('Field type').last().selectOption('text');
-  await page.getByRole('checkbox').last().check();
+  await page.locator('.a6-field-card').last().locator('input[type="checkbox"]').check();
   await page.getByRole('button', { name: 'Save new form version' }).click();
   await expect(page.locator('.success-message')).toContainText(/version \d+/);
 
@@ -1274,6 +1280,10 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await page.addInitScript(() => {
     localStorage.setItem('franchise-crm-api-mode', 'mock');
     localStorage.setItem('franchise-crm-mock-error-rate', '0');
+    if (!sessionStorage.getItem('admin-settings-demo-store-reset')) {
+      localStorage.removeItem('franchise-crm-demo-store');
+      sessionStorage.setItem('admin-settings-demo-store-reset', '1');
+    }
   });
   await page.goto('/admin/login');
   await page.getByRole('button', { name: /Super administrator/ }).click();
@@ -1288,16 +1298,21 @@ test('admin can approve a top-up, save GST settings, export a report, and inspec
   await page.getByRole('dialog').getByRole('button', { name: 'Confirm approval' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Top-up approved' })).toBeVisible();
   await page.goto('/admin/settings');
+  await expect(page.getByRole('button', { name: 'Save settings' })).toBeEnabled();
+  await expect(page.getByLabel('First response SLA (hours)')).toBeEditable();
   await page.getByLabel('Invoice number format').fill('{PREFIX}/{FY}/{SEQ}');
   await page
     .getByLabel('Application received email')
     .fill('We received your application, {{businessName}}.');
   await page.getByLabel('First response SLA (hours)').fill('12');
   await page.getByLabel('Resolution SLA (hours)').fill('48');
+  await expect(page.getByLabel('First response SLA (hours)')).toHaveValue('12');
   await page.getByRole('button', { name: 'Save settings' }).click();
   await expect(
     page.getByText('Company settings saved and audited.', { exact: true }),
   ).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Portal settings' })).toBeVisible();
   await expect(page.getByLabel('First response SLA (hours)')).toHaveValue('12');
   await page.goto('/admin/reports');
   await expect(page.getByRole('heading', { name: 'Orders by status' })).toBeVisible();

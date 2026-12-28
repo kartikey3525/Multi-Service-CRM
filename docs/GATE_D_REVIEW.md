@@ -2,6 +2,17 @@
 
 Status: blocked; no Gate D acceptance is claimed.
 
+## Gate D evidence matrix — 2026-12-28 M5 suite-order remediation
+
+| Check                   | Command run                                                                                                                                                    | Result  | Commit tested | Notes                                                                     |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------- | ------------------------------------------------------------------------- |
+| Targeted regressions    | separate `pnpm exec playwright test ... --config=/tmp/playwright.gated.config.ts --workers=1` runs for M5 pricing, A6 forms, admin settings and order creation | passed  | `9a0841f`     | All affected tests passed after response/state readiness synchronization. |
+| Full Playwright, pass 1 | `docker compose -p crm-gated ... up -d --force-recreate web && pnpm exec playwright test --config=/tmp/playwright.gated.config.ts --workers=1 --reporter=dot`  | passed  | `9a0841f`     | 79 passed, 0 failed, 0 skipped.                                           |
+| Full Playwright, pass 2 | same command against a freshly recreated `crm-gated` web service                                                                                               | passed  | `9a0841f`     | 79 passed, 0 failed, 0 skipped.                                           |
+| Gate D approval         | no approval command                                                                                                                                            | not run | `9a0841f`     | Gate D remains unapproved; M10 was not started.                           |
+
+Root cause: the M5 pricing GET could complete after the test began filling the form, resetting the amount before the save; the A6 form and order/admin assertions also raced asynchronous state or selected broad status locators. Fix: tests now wait for the actual pricing response, form version/field count, editable settings state and specific success status, without retries, skips or weakened assertions. Product B9 code was unchanged.
+
 ## Gate D evidence matrix — 2026-12-24 remediation at `95e1f38`
 
 | Check                                         | Command run                                                                                                                                                                 | Result | Commit tested | Notes                                                                                                                                                                       |

@@ -5,6 +5,15 @@ test('API mode saves service pricing as a draft and requires a separate approval
 }) => {
   await page.addInitScript(() => localStorage.setItem('franchise-crm-api-mode', 'http'));
   const serviceId = '64b000000000000000000001';
+  await page.route('**/api/v1/auth/me', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        user: { name: 'SYNTHETIC-Admin', kind: 'admin', permissions: ['services.manage'] },
+      }),
+    });
+  });
   await page.route('**/api/v1/admin/services', async (route) => {
     if (route.request().method() !== 'GET') return route.fallback();
     await route.fulfill({
@@ -31,6 +40,7 @@ test('API mode saves service pricing as a draft and requires a separate approval
       }),
     });
   });
+  let pricingBody: { pricePaise: number; gstRateBps: number; taxTreatmentCode: string } | undefined;
   await page.route(`**/api/v1/admin/services/${serviceId}/pricing`, async (route) => {
     if (route.request().method() === 'GET') {
       await route.fulfill({
@@ -51,9 +61,7 @@ test('API mode saves service pricing as a draft and requires a separate approval
         gstRateBps: number;
         taxTreatmentCode: string;
       };
-      expect(body.pricePaise).toBe(125050);
-      expect(body.gstRateBps).toBe(0);
-      expect(body.taxTreatmentCode).toBe('SYNTHETIC_UNSET');
+      pricingBody = body;
       await route.fulfill({
         status: 200,
         contentType: 'application/json',
@@ -72,11 +80,30 @@ test('API mode saves service pricing as a draft and requires a separate approval
   });
 
   await page.goto('/admin/services');
+  const pricingLoad = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/admin/services/${serviceId}/pricing`) &&
+      response.request().method() === 'GET',
+  );
   await page.getByRole('button', { name: 'Pricing approval' }).click();
+  await expect((await pricingLoad).status()).toBe(200);
+  await expect(page.getByText('Not approved for public use · revision 0')).toBeVisible();
   await page.getByLabel('Customer amount (₹)').fill('1250.50');
   await page.getByLabel('Owner-approved rate (basis points)').fill('0');
   await page.getByLabel('Opaque tax treatment code').fill('SYNTHETIC_UNSET');
+  await expect(page.getByLabel('Customer amount (₹)')).toHaveValue('1250.50');
+  const pricingSave = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/api/v1/admin/services/${serviceId}/pricing`) &&
+      response.request().method() === 'PUT',
+  );
   await page.getByRole('button', { name: 'Save unapproved pricing revision' }).click();
+  await expect((await pricingSave).status()).toBe(200);
+  expect(pricingBody).toMatchObject({
+    pricePaise: 125050,
+    gstRateBps: 0,
+    taxTreatmentCode: 'SYNTHETIC_UNSET',
+  });
   await expect(page.getByRole('status')).toContainText('remains hidden until separately approved');
   await page.getByRole('button', { name: 'Approve pricing' }).click();
   await expect(

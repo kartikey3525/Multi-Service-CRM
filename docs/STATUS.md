@@ -1,5 +1,11 @@
 # Project status
 
+### Gate D browser remediation — 2026-12-28 (`9a0841f`)
+
+- Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.
+- Targeted regressions passed. Two full Playwright runs against freshly recreated isolated `crm-gated` web services each passed 79/79 with 0 failures and 0 skips.
+- Gate D remains unapproved per owner instruction; M10 was not started.
+
 ### Gate D browser remediation — 2026-12-24 (`95e1f38`)
 
 - Added owner authorization record, corrected isolated web HTTP build configuration, updated obsolete demo/A14/navigation expectations, and fixed the live wallet top-up form to forward the required fresh 2FA code; the regression asserts the multipart payload contains it.
