@@ -564,4 +564,7 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 ## C1 security checklist — 2026-12-28
 
 - [x] Added OWASP-oriented evidence checklist and static regression validation for headers, upload limits/signatures and external-test status.
-- [x] Security validator passed; API lint passed. Dependency audit, staging probes, malware scanning, TLS/CSP/HSTS and penetration test remain unrun.
+- [x] Security validator passed; API lint passed. `pnpm audit --json` and
+      `pnpm audit --offline --json` were attempted but did not return locally, so the
+      dependency audit is not run. Staging probes, malware scanning, TLS/CSP/HSTS and
+      penetration test remain unrun.

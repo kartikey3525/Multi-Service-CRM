@@ -24,7 +24,9 @@ by this document.
 
 - [x] Structured logs use request IDs and omit request bodies/secrets.
 - [x] MongoDB is the system of record; Redis is limited to sessions and queues.
-- [ ] Dependency audit output and external alert delivery remain unrun.
+- [ ] Dependency audit output and external alert delivery remain unrun. `pnpm audit --json`
+      and `pnpm audit --offline --json` were attempted on 2026-12-28 but did not return
+      within the local command window, so no audit result is claimed.
 
 ## External penetration test
 

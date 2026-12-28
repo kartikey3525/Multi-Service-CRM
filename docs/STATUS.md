@@ -70,7 +70,10 @@
 ### C1 security checklist — 2026-12-28
 
 - Added `docs/OWASP_CHECKLIST.md` and static checks covering existing headers, route authorization, upload limits/signatures, CSRF/rate limits and secret-safe logging.
-- Security validator and lint passed. Dependency audit, Atlas/staging probes, malware scanning, TLS/CSP/HSTS and independent penetration testing remain unrun.
+- Security validator and lint passed. `pnpm audit --json` and
+  `pnpm audit --offline --json` were attempted but did not return in the local
+  environment; dependency audit, Atlas/staging probes, malware scanning,
+  TLS/CSP/HSTS and independent penetration testing remain unrun.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
