@@ -1,5 +1,10 @@
 # Project status
 
+### Gate D approved — 2026-12-28 (`cb40f3b`)
+
+- The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
+- Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 is the only next task.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

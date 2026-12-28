@@ -2,6 +2,23 @@
 
 Status: blocked; no Gate D acceptance is claimed.
 
+## Gate D approval preflight — 2026-12-28
+
+| Required item                                 | Command/evidence                                                                                    | Result | Commit/evidence       | Notes                                                                                                                                              |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------- | ------ | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Assertion integrity                           | `git diff 9a0841f..cb40f3b -- e2e` review                                                           | passed | `cb40f3b`             | No assertion was removed, weakened, or narrowed; scoped locators and readiness waits preserve the same behavior checks.                            |
+| Isolated Compose and Mongo primary            | `docker compose -p crm-gated ... ps`; `mongosh db.hello()`                                          | passed | `cb40f3b`             | All services healthy; `isWritablePrimary: true`, local `rs0`.                                                                                      |
+| Full Playwright pass 1                        | full suite, one worker, freshly recreated web                                                       | passed | `cb40f3b`             | 79 passed, 0 failed, 0 skipped.                                                                                                                    |
+| Full Playwright pass 2                        | full suite, one worker, freshly recreated web                                                       | passed | `cb40f3b`             | 79 passed, 0 failed, 0 skipped.                                                                                                                    |
+| Responsive 375/768/1280                       | `frontend-demo-public-auth.spec.ts` + `ui-route-audit.spec.ts --grep='fit\|responsive\|dashboards'` | passed | `cb40f3b`             | 8 passed across the supported viewport checks.                                                                                                     |
+| Accessibility/landmarks                       | `ui-route-audit.spec.ts`                                                                            | passed | `cb40f3b`             | 4 passed.                                                                                                                                          |
+| Real-Mongo M9 HTTP workflows                  | authenticated isolated admin/partner HTTP workflows recorded in prior isolated run                  | passed | `a765d1e`             | Reports, CSV, content, settings, dashboard and notifications returned expected results against local Mongo; permission-denied cases were expected. |
+| 50,000-order dashboard benchmark              | `benchmark-b9-dashboard.js`, `BENCHMARK_COUNT=50000`                                                | passed | `cb40f3b`             | `elapsedMs: 51.42`, `reconciled: true`; under two seconds.                                                                                         |
+| Report totals reconciled to ledger/order data | benchmark `reconciled:true` plus wallet reconciliation 3/3                                          | passed | `cb40f3b` / `a765d1e` | Aggregated counts and paise totals matched direct Mongo totals; wallet/ledger reconciliation passed.                                               |
+| Owner approval                                | owner message approving `cb40f3b` when both conditions are true                                     | passed | `cb40f3b`             | Gate D approval recorded; M10-01 may begin.                                                                                                        |
+
+Gate D is approved at `cb40f3b` under the owner's conditional approval. M8-07 remains awaiting owner review. M10-01 is the only task started next.
+
 ## Gate D evidence matrix — 2026-12-28 M5 suite-order remediation
 
 | Check                   | Command run                                                                                                                                                    | Result  | Commit tested | Notes                                                                     |
