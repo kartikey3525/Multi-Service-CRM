@@ -14,6 +14,7 @@
 
 - Added the bounded Mongo-backed partner client/invoice slice under `/v1/partner/tools`: actor-scoped client history, integer-paise lines, half-up GST split, FY numbering, and invoice history.
 - Tests first: API rules passed 3/3; the full API package run passed 130 with 12 Mongo-only skips; typecheck and lint passed.
+- The previously failing API test-config typecheck now passes after making migration typing explicit and removing the CommonJS-incompatible `import.meta` use from the migration text test.
 - Real-Mongo concurrency, PDF generation/storage, and live browser checks remain unrun. M8-07 remains awaiting owner review.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)

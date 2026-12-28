@@ -498,4 +498,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Bounded scope and five acceptance criteria recorded in `QUESTIONS.md`; PDF generation remains explicitly deferred to a PDF/storage slice.
 - [x] Added partner-scoped Mongo client and invoice history/create routes with integer-paise line validation, configured GST rounding, and April–March numbering.
 - [x] Tests-first rule coverage passed 3/3 (API package run: 130 passed, 12 Mongo-only skips); API typecheck and lint passed. Real-Mongo and browser checks were not run in this task.
+- [x] Fixed the test-config module/declaration errors without excluding tests or loosening type rules; full API typecheck now passes.
 - [ ] Real-Mongo sequence/concurrency and live partner-browser evidence remain open; M10-03 is next.
