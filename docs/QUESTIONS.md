@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-09 observability baseline — 2026-12-28
+
+Bounded scope: add an in-process request metrics registry and a public health metrics read, while retaining structured request logs and emitting a structured alert record for HTTP 5xx responses. Acceptance criteria: (1) request totals and status classes are counted without request bodies or secrets; (2) `/health/metrics` returns a stable snapshot; (3) 5xx responses emit an alert record; (4) registry tests cover increments and reset; (5) existing health readiness semantics remain unchanged. Assumption: durable metrics, external alert delivery and ledger mismatch scheduling remain deployment follow-ups; Mongo remains the source for reconciliation state.
+
 ## M10-08 encrypted backup tooling — 2026-12-28
 
 Bounded scope: add a local-only command wrapper for encrypted Mongo archive backups and non-destructive restores, with explicit environment inputs and refusal to overwrite an existing archive. Acceptance criteria: (1) backup requires `MONGODB_URI`, `BACKUP_ENCRYPTION_KEY`, and an output path; (2) output paths are not overwritten; (3) restore requires an existing archive and refuses the backup output path as a target; (4) the script never logs URI or key values; (5) unit tests cover configuration validation and command construction. Assumption: storage backup and a real restore drill remain environment-run evidence; no volumes are deleted and no production credentials are read.

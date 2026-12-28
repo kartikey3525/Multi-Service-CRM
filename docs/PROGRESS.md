@@ -536,3 +536,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added a local-only `scripts/backup-local.cjs` wrapper for encrypted `mongodump` archives and non-destructive `mongorestore`, with required inputs, no secret logging and no-overwrite protection.
 - [x] Backup configuration/command tests passed 2/2. Real backup, storage archive, and restore drill were not run because Docker/Mongo is unavailable.
 - [ ] Nightly scheduling, storage backup and recorded restore drill remain open.
+
+## M10-09 observability baseline — 2026-12-28
+
+- [x] Added in-process request counters, public health metrics, structured 5xx alert logs, and regression coverage without recording request bodies or secrets.
+- [x] API test run passed 133 with 12 Mongo-only skips; typecheck and lint passed. Docker/Mongo and external alert delivery were not run.
+- [ ] Durable metrics, uptime monitoring, ledger-mismatch scheduling and deployment alert integration remain open.

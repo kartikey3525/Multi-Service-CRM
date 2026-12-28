@@ -15,6 +15,7 @@ import { ReportsModule } from './modules/reports/reports.module';
 import { ContentModule } from './modules/content/content.module';
 import { CompanySettingsModule } from './modules/settings/company-settings.module';
 import { ToolsModule } from './modules/tools/tools.module';
+import { RequestMetrics } from './common/request-metrics';
 
 @Module({
   imports: [
@@ -33,7 +34,7 @@ import { ToolsModule } from './modules/tools/tools.module';
     ToolsModule,
   ],
   controllers: [HealthController],
-  providers: [StructuredLoggerMiddleware, DatabaseLifecycle],
+  providers: [StructuredLoggerMiddleware, DatabaseLifecycle, RequestMetrics],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {
