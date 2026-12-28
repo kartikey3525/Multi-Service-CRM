@@ -76,6 +76,8 @@
   TLS/CSP/HSTS and independent penetration testing remain unrun.
 - Focused security/permission tests passed 4/4; the API unit suite passed 133
   with 12 Mongo-only skips because no test Mongo URI was available.
+- API production and test typechecks passed locally; this does not replace the
+  unrun dependency audit or external security review.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

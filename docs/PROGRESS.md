@@ -570,3 +570,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       penetration test remain unrun.
 - [x] Focused security/permission tests passed 4/4 and the API unit suite passed
       133 with 12 Mongo-only skips; no Mongo or staging result is claimed.
+- [x] API production and test typechecks passed; this does not replace the
+      unrun dependency audit or external security review.
