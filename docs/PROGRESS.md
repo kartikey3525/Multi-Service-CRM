@@ -554,3 +554,9 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Added a 20-scenario owner-run staging UAT script and a gated production-seed checklist with no invented commercial/legal values or credentials.
 - [x] UAT document validation passed; actual staging UAT and production seed were not run because Docker/Mongo is unavailable and owner-approved values are not supplied here.
 - [ ] Owner UAT dispositions, production seed and release evidence remain open.
+
+## M10-12 go-live checklist — 2026-12-28
+
+- [x] Added an evidence-driven go-live checklist and a localhost-only smoke harness that refuses non-local targets.
+- [x] Checklist validator passed; no deployment, cut-over, production credential or domain action was performed.
+- [ ] HTTPS, Atlas, backup restore, penetration test, owner UAT, production seed and cut-over remain open.

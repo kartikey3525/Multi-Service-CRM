@@ -1,5 +1,9 @@
 # Open questions for the owner
 
+## M10-12 go-live checklist — 2026-12-28
+
+Bounded scope: add a release checklist and a safe local smoke harness; do not deploy, cut over, or contact production. Acceptance criteria: (1) checklist covers environment, migrations, health, HTTPS, auth, data, backups, observability, rollback and owner sign-off; (2) smoke harness defaults to localhost and refuses non-local targets; (3) no credentials or domains are embedded; (4) deferred Atlas and UAT items remain explicit; (5) validator tests the required sections. Assumption: production cut-over, domain/HTTPS provisioning and final owner approval are external release actions.
+
 ## M10-11 UAT and production seed checklist — 2026-12-28
 
 Bounded scope: provide a 20-scenario owner-run UAT script and a production-seed checklist that uses only owner-approved plans, services and settings. Acceptance criteria: (1) exactly 20 independent scenarios cover public, auth, partner, admin, support, reports, wallet and tools paths; (2) each scenario records expected result and evidence; (3) seed checklist contains no invented prices, legal text or credentials; (4) production seed is explicitly gated until the owner supplies approved values; (5) no staging or production data is changed by this task. Assumption: the owner must execute UAT against staging and record dispositions before release.
