@@ -1189,3 +1189,32 @@ execution pass. No M6 work was started.
   test setup connect completes, but this disposable runner still observes a
   disconnected global connection at readiness time. It is recorded as a
   test-lifecycle/environment disposition, not a demonstrated product defect.
+
+### Health and owner-review follow-up — 2026-12-30
+
+- The running isolated application returned HTTP 200 from
+  `http://localhost:18080/api/health` before and after an API container restart.
+  The clean-start/restart runtime check therefore passes; the remaining 0/1 is
+  confined to the disposable integration harness and is not accepted as a
+  product result.
+- Added `docs/M8-07_OWNER_REVIEW.md` as a plain-language, still-pending owner
+  review guide. It does not mark M8-07 reviewed or accepted.
+- UAT remains owner-run and unexecuted. Local startup and login guidance is
+  recorded below without committing or printing passwords.
+
+#### UAT startup guidance
+
+```sh
+docker compose -p crm-gated --env-file .env.gated.local \
+  -f docker-compose.yml -f docker-compose.gated.yml up -d
+docker compose -p crm-gated --env-file .env.gated.local \
+  -f docker-compose.yml -f docker-compose.gated.yml run --rm --no-deps api \
+  node apps/api/dist/seed.js
+open http://localhost:18080/
+```
+
+Use the admin bootstrap email and password already stored in the local env file
+for the admin role; do not paste the password into Git or chat. Create or use
+partner/staff accounts through the admin UI/API with owner-approved test data.
+For mock-only UAT, use the fixture role identities shown by the demo login
+picker; those are not real credentials and do not prove API behavior.
