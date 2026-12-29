@@ -1184,3 +1184,8 @@ execution pass. No M6 work was started.
   6265ab7 because those runs used a test-capable identity/environment, whereas
   the earlier `crm-gated` app identity was scoped to `crm` and denied the
   randomized test databases (Mongo code 13).
+- The health 500 is emitted by `HealthController` when the test process's
+  global `mongoose.connection.readyState` is not `1` during the request. The
+  test setup connect completes, but this disposable runner still observes a
+  disconnected global connection at readiness time. It is recorded as a
+  test-lifecycle/environment disposition, not a demonstrated product defect.
