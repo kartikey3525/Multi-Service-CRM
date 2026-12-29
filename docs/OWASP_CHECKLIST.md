@@ -36,9 +36,10 @@ by this document.
 
 - [x] Structured logs use request IDs and omit request bodies/secrets.
 - [x] MongoDB is the system of record; Redis is limited to sessions and queues.
-- [ ] Dependency audit output and external alert delivery remain unrun. `pnpm audit --json`
-      and `pnpm audit --offline --json` were attempted on 2026-12-28 but did not return
-      within the local command window, so no audit result is claimed.
+- [x] Owner-run `pnpm audit --prod` reported one moderate MongoDB driver advisory
+      (GHSA-c5cf-gf4q-92vj) and no high or critical findings. The locked Mongoose
+      range does not support a safe 7.9 override; no OIDC auth is used.
+- [ ] External alert delivery remains unrun.
 
 ## External penetration test
 

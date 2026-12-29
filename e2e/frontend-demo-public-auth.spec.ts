@@ -540,7 +540,9 @@ test('partner manages leads, learning, invoices, and public lead capture', async
   await expect(page.getByRole('heading', { name: 'Customer invoice preview' })).toBeVisible();
   await expect(page.locator('.invoice-total')).toContainText('₹');
   await page.getByRole('button', { name: 'Save invoice' }).click();
-  await expect(page.getByRole('status')).toContainText('saved to history');
+  await expect(
+    page.locator('p[role="status"]').filter({ hasText: /Invoice .* saved to history\./ }),
+  ).toBeVisible();
   await expect(page.locator('main [role="alert"]')).toHaveCount(0);
   await expect(page.getByRole('cell', { name: 'SN-MH-2048/2026-27/0001' })).toBeVisible();
 

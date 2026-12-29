@@ -73,6 +73,17 @@ Staging UAT script passed; every finding fixed or recorded as accepted.
 
 ## Source page 41
 
+## Current C1 dependency finding — 2026-12-29
+
+`pnpm audit --prod` reported one moderate advisory, GHSA-c5cf-gf4q-92vj, through
+the MongoDB driver used by `mongoose` and `migrate-mongo`. The locked graph uses
+`mongodb@7.8.0`; Mongoose 9.12.3 declares `~7.8`, so overriding the driver to
+7.9 would violate its supported range. No compatible upgrade was available from
+the local package metadata, and the repository contains no OIDC authentication
+mechanism (`authMechanism`, OIDC, AWS, or GSSAPI). No high or critical finding was
+reported. Revisit this advisory when a Mongoose release supports the patched
+driver range; do not force an override.
+
 15. Risks and open questions
     15.1 Risks
     Production secrets set; first super admin created and 2FA enrolled.

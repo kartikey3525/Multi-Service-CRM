@@ -92,6 +92,19 @@
   seed and cut-over remain open. Docker/Mongo security checks were not run after
   `docker info` was denied access to the local Docker socket.
 
+### C1 owner-run verification — 2026-12-29
+
+- Docker access was restored. The isolated `crm-gated` stack reported all ten
+  services healthy; migrations exited 0, the runtime Mongo authorization probe
+  passed, and local HTTP health/site checks returned 200.
+- Full Playwright against the isolated proxy passed 79/79 after narrowing one
+  stale invoice-status locator; the targeted regression passed 1/1.
+- `pnpm audit --prod` reported one moderate MongoDB-driver advisory and no high or
+  critical findings. No compatible upgrade or safe override exists for the locked
+  Mongoose range; OIDC auth is not used. See `QUALITY_AND_RISKS.md`.
+- API integration test files were not available in the production image; no
+  real-Mongo API workflow pass is claimed from that command.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.

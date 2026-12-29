@@ -583,3 +583,13 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       or product code was weakened.
 - [ ] Docker/Mongo security checks and dependency-audit result remain unavailable;
       staging, TLS/HSTS/CSP, malware scanning and penetration testing remain owner actions.
+
+## C1 owner-run verification — 2026-12-29
+
+- [x] Isolated `crm-gated` Compose health, migrations, Mongo authorization probe,
+      HTTP health/site checks and full Playwright (79/79) passed after a test-only
+      invoice-status locator correction.
+- [x] Dependency advisory reviewed: one moderate MongoDB driver finding, no high or
+      critical findings; no compatible Mongoose-supported upgrade or safe override exists.
+- [ ] API integration workflows from the production image, staging/TLS/malware/
+      penetration checks and release owner actions remain open.
