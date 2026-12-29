@@ -1,0 +1,8 @@
+{
+  "frequency": "daily",
+  "cron": "0 2 * * *",
+  "retentionDays": 14,
+  "mongoArchive": "${BACKUP_ROOT}/mongo-{date}.archive.enc",
+  "storageRoot": "${BACKUP_ROOT}/storage/{date}",
+  "encryptionKeyEnv": "BACKUP_ENCRYPTION_KEY"
+}

@@ -18,6 +18,13 @@
 - [ ] Live encrypted dump/restore, storage backup, and scheduling remain unrun because Mongo backup binaries are unavailable.
 - [x] Full API suite passed 138/152 (14 Mongo-only skips, 0 failures); disposable B2/B7 HTTP regressions passed 2/2.
 
+## C3 backup drill and local operations follow-up — 2026-12-29
+
+- [x] Encrypted Mongo dump/restore passed with 50,000 source/restored orders and matching zero ledger totals in a new isolated database.
+- [x] RustFS backup/restore passed for 8 objects with 0 checksum differences.
+- [x] Daily/14-day schedule config and validator passed 4/4; key storage is external via `BACKUP_ENCRYPTION_KEY`.
+- [x] Runbook validator passed 1/1; local health and metrics endpoints responded successfully.
+
 ## M10-01 public income calculator — 2026-12-28
 
 - [x] Recorded bounded scope and four acceptance criteria in `docs/QUESTIONS.md`.

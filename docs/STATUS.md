@@ -18,6 +18,13 @@
 - Backup wrapper tests passed 2/2. A live encrypted dump/restore drill was not run because `mongodump`/`mongorestore` are unavailable in the isolated project image and on the host; storage-provider backup and scheduling remain unrun.
 - Verification rerun: full API suite passed 138 with 14 Mongo-only skips and 0 failures. The disposable real-Mongo B2 and B7 HTTP regressions passed 2/2. A second tooling check confirmed `mongodump` and `mongorestore` are unavailable; no backup archive or restore target was created.
 
+### C3 backup drill and local operations follow-up — 2026-12-29
+
+- Approved ops-container drill passed: encrypted Mongo archive restored into a new isolated database with 50,000 source and 50,000 restored orders; source/restored ledger totals both had zero records and zero paise, matching exactly. No existing database was overwritten.
+- RustFS backup copied 8 objects (280 bytes) and restored them to a new bucket; `rclone check` reported 0 differences and 8 matching files. No source objects or named volumes were deleted.
+- Added and locally tested `ops/backup.schedule.json` (daily 02:00, 14-day retention) and its validator; backup/schedule tests passed 4/4. The encryption key must be stored outside Git in the host/server secret manager or ignored runtime environment as `BACKUP_ENCRYPTION_KEY`.
+- Runbook validator passed 1/1. Local observability `/api/health` and `/api/health/metrics` returned successfully with the expected metric keys. Off-server storage and server scheduling remain Owner actions.
+
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
 - Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 and M10-02 are complete; M10-03 is next.
 

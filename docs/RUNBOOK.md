@@ -39,6 +39,15 @@ ignored runtime environment. Bootstrap the first admin once, enroll 2FA, save re
 codes in the approved password manager, and remove bootstrap capability according to
 the deployment process. Do not use demo credentials in production.
 
+## Encrypted backup schedule
+
+`ops/backup.schedule.json` defines the local daily 02:00 schedule and 14-day
+retention policy. Run `node scripts/backup-schedule.cjs` to validate it. Store the
+value of `BACKUP_ENCRYPTION_KEY` outside the repository—in the host/server secret
+manager or an ignored runtime environment file—and provide it only to the backup
+job. Never commit the key or put it in Compose files, logs, or chat. Off-server
+copying and server scheduling remain owner-managed release actions.
+
 ## Support triage
 
 Collect the request ID, timestamp, route, status and redacted structured logs. Check
