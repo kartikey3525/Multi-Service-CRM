@@ -1156,3 +1156,8 @@ execution pass. No M6 work was started.
   against a derived `crm_test` database, but the B2 integration test produced no
   result for over two minutes and was interrupted. Real-Mongo workflow evidence
   therefore remains unverified in this run.
+- Diagnosis: with a 30-second test timeout, the B2 test failed immediately at
+  its first insert with Mongo error code 13 (`not authorized`) because the local
+  test identity cannot create the test's randomized `crm_test_b2_*` database.
+  This is an isolated test-identity provisioning limitation, not a product
+  defect; the CSV workflow requires the same authorization disposition.
