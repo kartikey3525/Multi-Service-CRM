@@ -604,3 +604,18 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       Atlas probes and independent penetration testing remain owner actions.
 - Follow-up isolated-stack verification was not run because Docker socket access
   was denied at `unix:///Users/admin/.docker/run/docker.sock`.
+
+### C1/C2/C3 follow-up verification — 2026-12-29
+
+- Docker access was available for this run: the isolated `crm-gated` services
+  were healthy and disposable Mongo integration passed 28/28.
+- The gated proxy is HTTP-only by explicit `APP_DOMAIN=:80`; HTTP health passed
+  and the HTTPS probe failed with curl exit 35. Production TLS/HSTS/CSP remains
+  unverified.
+- Reminder/quota unit checks passed 8/8 and the mock 2FA profile check passed
+  1/1. CSV import/export, invite quotas, KYC expiry automation and real API 2FA
+  reset remain deferred or not implemented by the recorded scope.
+- The 50,000-order benchmark passed in disposable Mongo at 37.48ms with
+  reconciliation true. Backup configuration tests passed 2/2; no archive or
+  restore drill ran. C1 owner actions remain open; C2 has benchmark evidence and
+  C3 remains test-data/configuration only.

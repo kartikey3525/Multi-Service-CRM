@@ -117,6 +117,25 @@
   independent penetration testing remain NOT RUN; C2 was not started.
 - Follow-up Compose/Mongo verification was not run: Docker socket access was
   denied at `unix:///Users/admin/.docker/run/docker.sock` in this session.
+
+### C1/C2/C3 follow-up verification — 2026-12-29
+
+- The isolated `crm-gated` stack is healthy and Mongo remains the writable local
+  primary. Disposable real-Mongo integration tests passed 28/28 with no skips.
+- The gated Caddy override intentionally sets `APP_DOMAIN=:80`; HTTP health at
+  `http://127.0.0.1:18080/api/health` returned 200, while the HTTPS probe to
+  `https://127.0.0.1:18443/` failed with curl exit 35 because this test stack has
+  no TLS listener. This is not production TLS evidence and no production fix was
+  made.
+- Targeted reminder/quota rules passed 8/8; the existing mock 2FA profile test
+  passed 1/1. B7 CSV import/export, B2 invite quotas, automated KYC expiry
+  reminders, and a real API 2FA reset remain NOT DONE or deferred by SPEC.
+- The 50,000-order disposable benchmark passed (`elapsedMs=37.48`,
+  `statusRows=6`, `reconciled=true`). C3 backup configuration tests passed 2/2;
+  no backup archive or restore drill was run.
+- C1 remains open for owner actions. C2 evidence has started with the benchmark;
+  C3 remains test-data/configuration only. Staging/Atlas, production TLS,
+  malware scanning and independent penetration testing remain owner actions.
 - Final local review: the isolated HTTPS endpoint at `https://127.0.0.1:18443`
   failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
   nuclei scanner is installed. These are not passed checks.
