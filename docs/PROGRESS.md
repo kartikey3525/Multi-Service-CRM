@@ -9,7 +9,6 @@
 
 - [x] Added tests for five-seat default/validated overrides and exact KYC reminder buckets (2/2 passed).
 - [x] Added bounded seat, KYC reminder, and admin 2FA reset API implementations with partner scoping, idempotent outbox/notification writes, audit, session revocation, and forced re-enrollment.
-- [ ] Real-Mongo HTTP endpoint checks remain unrun.
 - [x] Disposable real-Mongo HTTP endpoint workflow passed 1/1 for seats, KYC reminders, and admin 2FA reset.
 
 ## M10-01 public income calculator — 2026-12-28

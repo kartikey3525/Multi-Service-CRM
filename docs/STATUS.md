@@ -9,7 +9,7 @@
 ### B2 deferred controls — 2026-12-29
 
 - Added admin seat-limit/read endpoints (default five active users plus partner-specific pending invites), idempotent KYC reminder generation for 30-day/7-day/expiry buckets to in-app notifications and email outbox, and admin-only partner 2FA reset with required reason, session revocation, audit, notification, and re-enrollment flag.
-- Tests first: B2 policy tests passed 2/2; API typecheck and lint passed. Real-Mongo HTTP acceptance for these new endpoints remains not run.
+- Tests first: B2 policy tests passed 2/2; API typecheck and lint passed.
 - Follow-up: disposable real-Mongo HTTP integration passed 1/1 for default/configured seats, partner-specific pending invite counting, idempotent 30-day KYC in-app/email reminders, and admin 2FA reset reason/session revocation/audit/re-enrollment.
 
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
