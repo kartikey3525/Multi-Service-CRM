@@ -600,3 +600,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       typecheck and root lint passed.
 - [x] Rebuilt isolated API and verified all four security headers through the
       local proxy; production transport and external security checks remain open.
+- [ ] Local HTTPS handshake failed and no malware/security scanner is installed;
+      Atlas probes and independent penetration testing remain owner actions.

@@ -115,6 +115,9 @@
   `X-Content-Type-Options` and `X-Frame-Options` present.
 - Staging identity/Atlas probes, production TLS/HSTS/CSP, malware scanning and
   independent penetration testing remain NOT RUN; C2 was not started.
+- Final local review: the isolated HTTPS endpoint at `https://127.0.0.1:18443`
+  failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
+  nuclei scanner is installed. These are not passed checks.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

@@ -27,12 +27,14 @@ by this document.
 - [x] Rebuilt isolated API image and verified all four headers through the local
       proxy (`/api/health`, HTTP 200).
 - [ ] Production TLS, HSTS, CSP and proxy configuration remain unverified.
+- [ ] Local HTTPS handshake failed (curl exit 35); no production TLS result is claimed.
 
 ## Uploads
 
 - [x] Multipart limits cap files at 10 MiB and one file per request.
 - [x] MIME allowlist and PDF/JPEG/PNG magic signatures are checked before private storage.
 - [ ] Malware scanning hook and staging object-store verification remain unrun.
+- [ ] No local scanner binary (`clamscan`, `trivy`, ZAP or nuclei) is available.
 
 ## Data and logging
 
