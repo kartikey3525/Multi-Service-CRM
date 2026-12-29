@@ -574,3 +574,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       unrun dependency audit or external security review.
 - [x] API production build passed locally; no deployment or runtime security
       environment was exercised.
+- [x] Root typecheck passed across API, shared and web packages. Root unit tests
+      were started but did not complete locally, so no full-suite test pass is claimed.

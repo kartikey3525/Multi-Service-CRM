@@ -11,6 +11,9 @@ by this document.
       133 with 12 Mongo-only tests skipped because no test Mongo URI was available.
 - [x] API production and test typechecks passed locally.
 - [x] API production build passed locally (`pnpm --filter @franchise-crm/api build`).
+- [x] Root `pnpm typecheck` passed across API, shared and web packages.
+- [ ] Root `pnpm test` was started but did not complete in the local command
+      window after reaching web tests; no full-suite pass is claimed.
 - [ ] Staging identity demo and Atlas authorization probes remain unrun.
 
 ## Headers and transport
