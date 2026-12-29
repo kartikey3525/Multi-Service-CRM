@@ -595,3 +595,6 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       penetration checks and release owner actions remain open.
 - [ ] A disposable real-Mongo integration attempt was blocked by the production
       image omitting `tsx`; no primary data was used or modified.
+- [x] Temporary dev-dependency image rerun passed all API integration workflows
+      28/28 against a disposable database after the `RequestMetrics` DI fix; API
+      typecheck and root lint passed.

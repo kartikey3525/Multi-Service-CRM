@@ -107,6 +107,9 @@
 - A disposable-database integration rerun with read-only source mounts also
   stopped before tests because the production image omits the `tsx` dev runner;
   it did not touch the primary database or claim a pass.
+- A temporary dev-dependency test image then ran all API integration workflows
+  against a disposable `crm_test_*` database: 28/28 passed. The readiness failure
+  was fixed by explicit `RequestMetrics` injection; API typecheck and root lint passed.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

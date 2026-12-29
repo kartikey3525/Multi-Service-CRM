@@ -1,3 +1,5 @@
+import { Injectable } from '@nestjs/common';
+
 export type RequestMetricSnapshot = {
   requests: number;
   status2xx: number;
@@ -6,6 +8,7 @@ export type RequestMetricSnapshot = {
   status5xx: number;
 };
 
+@Injectable()
 export class RequestMetrics {
   private snapshot: RequestMetricSnapshot = {
     requests: 0,

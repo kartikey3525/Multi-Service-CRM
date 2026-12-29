@@ -1,11 +1,11 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import type { NextFunction, Request, Response } from 'express';
 import { RequestMetrics } from './request-metrics';
 
 @Injectable()
 export class StructuredLoggerMiddleware {
   private readonly logger = new Logger('http');
-  constructor(private readonly metrics: RequestMetrics) {}
+  constructor(@Inject(RequestMetrics) private readonly metrics: RequestMetrics) {}
 
   use(request: Request, response: Response, next: NextFunction): void {
     const startedAt = Date.now();
