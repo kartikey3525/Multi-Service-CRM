@@ -84,6 +84,13 @@
   started but did not complete locally; no full-suite test pass is claimed.
 - Shared tests passed 37/37. The isolated web test suite was started but did not
   complete locally; no web-suite pass is claimed.
+- Web suite diagnosis: `pnpm --filter @franchise-crm/web test` completed 41/41 in
+  124.9s when given a 300s watchdog. The earlier 45s watchdog was too short; no
+  hanging test or product defect was reproduced, and no assertion was weakened.
+- Owner actions: staging identity/probes, TLS/HSTS/CSP, malware scanning,
+  dependency-audit result, independent penetration test, owner UAT, production
+  seed and cut-over remain open. Docker/Mongo security checks were not run after
+  `docker info` was denied access to the local Docker socket.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

@@ -578,3 +578,8 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       were started but did not complete locally, so no full-suite test pass is claimed.
 - [x] Shared tests passed 37/37. The isolated web test suite was started but did
       not complete locally; no web-suite pass is claimed.
+- [x] Web suite diagnosis completed: the single web test file passed 41/41 in
+      124.9s with a 300s watchdog; the prior 45s watchdog was insufficient. No test
+      or product code was weakened.
+- [ ] Docker/Mongo security checks and dependency-audit result remain unavailable;
+      staging, TLS/HSTS/CSP, malware scanning and penetration testing remain owner actions.

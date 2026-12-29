@@ -17,6 +17,8 @@ by this document.
       window after reaching web tests; no full-suite pass is claimed.
 - [ ] Isolated web tests were started but did not complete locally; no web-suite
       pass is claimed.
+- [x] The web test file completed 41/41 in 124.9s with a 300s watchdog; the
+      earlier timeout was insufficient and no test was changed.
 - [ ] Staging identity demo and Atlas authorization probes remain unrun.
 
 ## Headers and transport
