@@ -1,7 +1,7 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { Types } from 'mongoose';
-import type { Actor } from '../../common/actor';
+import { scopeToActor, type Actor } from '../../common/actor';
 import { EmailOutboxModel } from '../identity/models';
 import { KycDocumentModel, PartnerModel, PartnerUserModel } from './models';
 import { NotificationModel } from '../notifications/notification.models';
@@ -35,10 +35,14 @@ export class B2Repository {
   async seats(actor: Actor, partnerId: string) {
     this.requireAdmin(actor, Permission.partnersRead);
     const policy = await PartnerPolicyModel.findOne({ partnerId }).lean();
-    const partner = await PartnerModel.findById(partnerId).select('email').lean();
+    const partner = await PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('email')
+      .lean();
     if (!partner) throw new ForbiddenException('Partner not found.');
     const [active, pending] = await Promise.all([
-      PartnerUserModel.countDocuments({ partnerId, status: 'active' }),
+      PartnerUserModel.countDocuments(
+        scopeToActor(actor, { partnerId, status: 'active' }, 'partnerId'),
+      ),
       EmailOutboxModel.countDocuments({
         to: partner.email,
         template: 'partner_welcome',
@@ -57,7 +61,7 @@ export class B2Repository {
   async setSeats(actor: Actor, partnerId: string, limitInput: unknown) {
     this.requireAdmin(actor, Permission.partnersManage);
     const limit = seatLimit(limitInput);
-    const partner = await PartnerModel.exists({ _id: partnerId });
+    const partner = await PartnerModel.exists(scopeToActor(actor, { _id: partnerId }, '_id'));
     if (!partner) throw new ForbiddenException('Partner not found.');
     return PartnerPolicyModel.findOneAndUpdate(
       { partnerId },
@@ -68,10 +72,9 @@ export class B2Repository {
 
   async issueKycReminders(actor: Actor, now = new Date()) {
     this.requireAdmin(actor, Permission.partnersManage);
-    const documents = await KycDocumentModel.find({
-      ownerType: 'partner',
-      expiresAt: { $exists: true },
-    })
+    const documents = await KycDocumentModel.find(
+      scopeToActor(actor, { ownerType: 'partner', expiresAt: { $exists: true } }, 'ownerId'),
+    )
       .select('ownerId docType expiresAt')
       .lean();
     let created = 0;
@@ -80,7 +83,9 @@ export class B2Repository {
         ? kycReminderBucket(new Date(document.expiresAt), now)
         : null;
       if (!bucket) continue;
-      const partner = await PartnerModel.findById(document.ownerId)
+      const partner = await PartnerModel.findOne(
+        scopeToActor(actor, { _id: document.ownerId }, '_id'),
+      )
         .select('email businessName')
         .lean();
       if (!partner) continue;
