@@ -1139,3 +1139,6 @@ execution pass. No M6 work was started.
   server failed to bind `0.0.0.0:3100` with `EPERM`; no browser result is
   claimed. Real-Mongo integration and responsive/accessibility suites were not
   rerun in this pass.
+- A disposable real-Mongo command was attempted with the API image but used the
+  image's Node entrypoint incorrectly (`Cannot find module '/app/pnpm'`); this is
+  a harness failure, not real-Mongo workflow evidence.

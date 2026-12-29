@@ -675,3 +675,4 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   API image.
   2026-12-30: C2 local synthetic load harness completed with 20 concurrency, 100 requests, p95 260.69ms and 0% errors. C3 non-zero encrypted Mongo restore matched ledger counts/totals and wallet balances in new databases. Added the 30-case owner UAT checklist for C4; UAT remains unrun.
   2026-12-30: Current verification reran the API suite (138 passed, 14 skipped, 0 failed). Web tests did not complete within 30 seconds; Playwright could not start its configured server because binding port 3100 returned EPERM. Browser, responsive/accessibility, and real-Mongo suites remain unrun in this pass.
+  Real-Mongo disposable workflow invocation was attempted but failed at the image entrypoint (`Cannot find module '/app/pnpm'`), so it is not counted as workflow evidence.
