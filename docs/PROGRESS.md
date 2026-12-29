@@ -598,3 +598,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
 - [x] Temporary dev-dependency image rerun passed all API integration workflows
       28/28 against a disposable database after the `RequestMetrics` DI fix; API
       typecheck and root lint passed.
+- [x] Rebuilt isolated API and verified all four security headers through the
+      local proxy; production transport and external security checks remain open.

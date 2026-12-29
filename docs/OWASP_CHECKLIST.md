@@ -24,6 +24,8 @@ by this document.
 ## Headers and transport
 
 - [x] API sets `nosniff`, frame denial, strict referrer and permissions headers.
+- [x] Rebuilt isolated API image and verified all four headers through the local
+      proxy (`/api/health`, HTTP 200).
 - [ ] Production TLS, HSTS, CSP and proxy configuration remain unverified.
 
 ## Uploads

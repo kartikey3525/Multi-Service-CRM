@@ -110,6 +110,11 @@
 - A temporary dev-dependency test image then ran all API integration workflows
   against a disposable `crm_test_*` database: 28/28 passed. The readiness failure
   was fixed by explicit `RequestMetrics` injection; API typecheck and root lint passed.
+- Rebuilt and recreated only the isolated API container; local `/api/health`
+  returned 200 with `Permissions-Policy`, `Referrer-Policy`,
+  `X-Content-Type-Options` and `X-Frame-Options` present.
+- Staging identity/Atlas probes, production TLS/HSTS/CSP, malware scanning and
+  independent penetration testing remain NOT RUN; C2 was not started.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
