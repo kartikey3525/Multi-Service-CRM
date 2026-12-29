@@ -619,3 +619,13 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   reconciliation true. Backup configuration tests passed 2/2; no archive or
   restore drill ran. C1 owner actions remain open; C2 has benchmark evidence and
   C3 remains test-data/configuration only.
+
+### C2/C3 follow-up — 2026-12-30
+
+- Current-source migrator rebuild and migrations `202612280049`/`202612280050`
+  passed; the dashboard compound index is present. Mongo explain succeeded in
+  26ms with zero document fetches for the 50,000-order aggregation.
+- A disposable two-document dump/restore round trip passed with
+  `restore_count=2`; no volume deletion or production data access occurred.
+- The complete web suite passed 41/41 in 127.7s after narrowed 21/21 and 20/20
+  runs demonstrated that the earlier interruption was not a test hang.

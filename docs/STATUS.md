@@ -136,6 +136,22 @@
 - C1 remains open for owner actions. C2 evidence has started with the benchmark;
   C3 remains test-data/configuration only. Staging/Atlas, production TLS,
   malware scanning and independent penetration testing remain owner actions.
+
+### C2/C3 follow-up — 2026-12-30
+
+- Rebuilt the isolated migrator from the current source and applied migrations
+  `202612280049` and `202612280050` successfully. Mongo now reports the named
+  `orders_partner_status_total` compound index.
+- Real-Mongo `executionStats` for the 50,000-order status aggregation succeeded
+  in 26ms with 50,000 index keys examined and zero documents fetched. The
+  disposable benchmark remains reconciled at 37.48ms.
+- A non-destructive C3 round trip dumped two synthetic documents from a
+  disposable source database and restored them into a separate disposable
+  target database; verification returned `restore_count=2`. No named volume was
+  deleted and no production data was touched.
+- The complete web unit suite passed 41/41 in 127.7s. The prior “hang” was an
+  interrupted run; narrowed halves passed 21/21 and 20/20 before the complete
+  rerun.
 - Final local review: the isolated HTTPS endpoint at `https://127.0.0.1:18443`
   failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
   nuclei scanner is installed. These are not passed checks.
