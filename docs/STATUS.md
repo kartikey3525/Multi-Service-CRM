@@ -1142,3 +1142,17 @@ execution pass. No M6 work was started.
 - A disposable real-Mongo command was attempted with the API image but used the
   image's Node entrypoint incorrectly (`Cannot find module '/app/pnpm'`); this is
   a harness failure, not real-Mongo workflow evidence.
+
+### Gate D follow-up — 2026-12-30
+
+- Corrected local browser execution by using the healthy `crm-gated-proxy-1`
+  target and a no-webServer Playwright config. Full Playwright passed 79/79 in
+  5.0 minutes with elevated Chromium process permissions. The responsive and
+  accessibility route audit passed 4/4.
+- The web unit suite was rerun directly with Node test (avoiding the hanging
+  package wrapper) and passed 41/41 in 125.8 seconds. No web assertions were
+  skipped or weakened.
+- The corrected disposable real-Mongo source-container harness was attempted
+  against a derived `crm_test` database, but the B2 integration test produced no
+  result for over two minutes and was interrupted. Real-Mongo workflow evidence
+  therefore remains unverified in this run.
