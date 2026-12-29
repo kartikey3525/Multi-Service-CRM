@@ -1169,3 +1169,18 @@ execution pass. No M6 work was started.
   to the tests' randomized `crm_test_b2_*` and `crm_test_csv_*` databases.
   Counts are therefore 0 passed, 2 failed at fixture setup. No existing volume
   or application data was changed.
+
+### Disposable real-Mongo project — 2026-12-30
+
+- Created a separate authenticated Mongo replica set with a test-only user
+  granted `readWriteAnyDatabase` and `dbAdminAnyDatabase`, plus disposable Redis
+  and RustFS services. No `crm-gated` container, user, volume, or Atlas target
+  was used.
+- B2 seats/KYC/2FA and customer CSV HTTP workflows passed 2/2 test cases (all
+  internal assertions passed).
+- The remaining real-Mongo integration suites passed 29/29 when the readiness
+  test was excluded. The readiness integration itself failed 0/1 with HTTP 500
+  on `/api/health`; no product change was made. This differs from 13e6bdb and
+  6265ab7 because those runs used a test-capable identity/environment, whereas
+  the earlier `crm-gated` app identity was scoped to `crm` and denied the
+  randomized test databases (Mongo code 13).
