@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -34,8 +35,8 @@ const noteInput = z.object({ body: z.string().trim().min(1).max(4000) }).strict(
 @Injectable()
 export class CustomerService {
   constructor(
-    private readonly customers: CustomerRepository,
-    private readonly audit: AuditService,
+    @Inject(CustomerRepository) private readonly customers: CustomerRepository,
+    @Inject(AuditService) private readonly audit: AuditService,
   ) {}
 
   list(actor: Actor) {

@@ -2,6 +2,10 @@
 
 ### Gate D approved — 2026-12-28 (`cb40f3b`)
 
+### B7 customer CSV HTTP verification — 2026-12-29
+
+- Rebuilt the API and ran the disposable Mongo HTTP integration test: 1/1 passed. It verifies partner isolation, duplicate-phone skip/reporting, formula and row validation errors, import/export counts, and both audit records. Fixed Nest constructor injection so the CSV service receives its repository and audit dependencies.
+
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
 - Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 and M10-02 are complete; M10-03 is next.
 

@@ -1,5 +1,10 @@
 # Progress
 
+## B7 customer CSV HTTP verification — 2026-12-29
+
+- [x] Rebuilt the API test image and ran the real HTTP workflow against the configured disposable Mongo URI (1/1 passed).
+- [x] Verified partner isolation, duplicate reporting, formula blocking, row errors, counts, and import/export audit records.
+
 ## M10-01 public income calculator — 2026-12-28
 
 - [x] Recorded bounded scope and four acceptance criteria in `docs/QUESTIONS.md`.
