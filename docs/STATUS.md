@@ -104,6 +104,9 @@
   Mongoose range; OIDC auth is not used. See `QUALITY_AND_RISKS.md`.
 - API integration test files were not available in the production image; no
   real-Mongo API workflow pass is claimed from that command.
+- A disposable-database integration rerun with read-only source mounts also
+  stopped before tests because the production image omits the `tsx` dev runner;
+  it did not touch the primary database or claim a pass.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 

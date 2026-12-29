@@ -593,3 +593,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       critical findings; no compatible Mongoose-supported upgrade or safe override exists.
 - [ ] API integration workflows from the production image, staging/TLS/malware/
       penetration checks and release owner actions remain open.
+- [ ] A disposable real-Mongo integration attempt was blocked by the production
+      image omitting `tsx`; no primary data was used or modified.
