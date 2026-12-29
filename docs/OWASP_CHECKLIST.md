@@ -12,8 +12,11 @@ by this document.
 - [x] API production and test typechecks passed locally.
 - [x] API production build passed locally (`pnpm --filter @franchise-crm/api build`).
 - [x] Root `pnpm typecheck` passed across API, shared and web packages.
+- [x] Shared package tests passed 37/37.
 - [ ] Root `pnpm test` was started but did not complete in the local command
       window after reaching web tests; no full-suite pass is claimed.
+- [ ] Isolated web tests were started but did not complete locally; no web-suite
+      pass is claimed.
 - [ ] Staging identity demo and Atlas authorization probes remain unrun.
 
 ## Headers and transport

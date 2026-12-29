@@ -576,3 +576,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       environment was exercised.
 - [x] Root typecheck passed across API, shared and web packages. Root unit tests
       were started but did not complete locally, so no full-suite test pass is claimed.
+- [x] Shared tests passed 37/37. The isolated web test suite was started but did
+      not complete locally; no web-suite pass is claimed.

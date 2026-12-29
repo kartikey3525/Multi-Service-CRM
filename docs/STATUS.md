@@ -82,6 +82,8 @@
   environment was exercised.
 - Root typecheck passed across API, shared and web packages. Root unit tests were
   started but did not complete locally; no full-suite test pass is claimed.
+- Shared tests passed 37/37. The isolated web test suite was started but did not
+  complete locally; no web-suite pass is claimed.
 
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
