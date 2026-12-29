@@ -24,7 +24,10 @@ forward migrations `202612150036-crm-customers.js` and
 `202612150037-crm-customer-order-link.js` are idempotent and create a unique
 customer/GSTIN index plus the optional order link without deleting records on rollback. CSV import/export,
 lead conversion, production customer data, and external integrations remain
-out of scope for this slice.
+out of scope for the original slice. The owner-authorized follow-up adds
+`GET /v1/partner/customers/csv/export` and `POST /v1/partner/customers/csv/import`
+using the existing customer fields, a 5,000-row cap, formula rejection,
+duplicate-mobile reporting, partner scope, and immutable audit records.
 
 ## Public functions
 

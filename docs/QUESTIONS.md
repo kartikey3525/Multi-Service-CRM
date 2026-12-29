@@ -239,3 +239,16 @@ Assumptions: `wallet.read` is the existing read permission and its admin grant i
 87. **M9-05 content lesson slice — covered by standing owner authorization 2026-12-22.** Scope: Mongo-backed admin create/list for synthetic text lessons and partner read of published lessons for the configured audience. Acceptance: (1) `content.manage` is required to create/list admin content and lower roles receive 403; (2) title/body/type/audience/status are validated and bounded; (3) only published lessons are returned to partners and audience `all` or matching tier is enforced; (4) drafts remain invisible and no file URLs or secrets are exposed; (5) create is audited and repeated reads do not mutate data; (6) no quizzes, uploads, notifications, external video or financial behavior changes. Assumptions: text-only lessons are the smallest slice; video/files/quizzes/marketing-kit CRUD remain later work.
 
 88. **M9-06 company/GST settings slice — covered by standing owner authorization 2026-12-22.** Scope: permissioned admin read/update of global company display name, registered address and GSTIN settings; bank details remain deferred to a separately reviewed payment-settings slice. Acceptance: (1) `settings.read` can read safe settings and `settings.manage` can update them; (2) company name/address are bounded and GSTIN is normalized and validated; (3) lower roles and partners receive 403 before model access; (4) each update audits before/after values with no secrets; (5) repeated updates are idempotent and no wallet/ledger/commission/payout records change; (6) existing tests remain green. Assumptions: one global configuration document, synthetic/local values only, no tax interpretation or payment behavior.
+
+## B7 customer CSV import/export — owner decision 2026-12-30
+
+Bounded scope: partner-scoped customer CSV import/export using the existing
+`fullName`, `mobile`, `email`, and `consent` fields; import is capped at 5,000
+rows, reports row errors, skips duplicate mobile numbers with a report, rejects
+formula-like cells, and audits both actions. Acceptance: (1) authorized partner
+CSV export returns only its hierarchy's customers; (2) import validates headers,
+fields, consent, formula safety and row cap; (3) duplicate mobiles are skipped
+without creating a second customer; (4) import/export actions append audit rows;
+(5) tests cover partner isolation and real HTTP behavior. Assumption: duplicate
+mobile means an existing or repeated mobile in the importing partner scope; no
+new customer fields or cross-partner deduplication rule is invented.

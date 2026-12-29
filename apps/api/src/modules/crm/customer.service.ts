@@ -7,6 +7,9 @@ import {
 import { z } from 'zod';
 import type { Actor } from '../../common/actor';
 import { CustomerRepository } from './customer.repository';
+import { customerCsvExport, parseCustomerCsv } from './customer.csv';
+import type { Request } from 'express';
+import { AuditService } from '../identity/audit.service';
 
 const customerInput = z
   .object({
@@ -30,10 +33,38 @@ const noteInput = z.object({ body: z.string().trim().min(1).max(4000) }).strict(
 
 @Injectable()
 export class CustomerService {
-  constructor(private readonly customers: CustomerRepository) {}
+  constructor(
+    private readonly customers: CustomerRepository,
+    private readonly audit: AuditService,
+  ) {}
 
   list(actor: Actor) {
     return this.customers.list(actor);
+  }
+
+  async exportCsv(actor: Actor, request: Request) {
+    const rows = await this.customers.list(actor);
+    await this.audit.record(request, {
+      action: 'customer.csv_exported',
+      entity: 'crm_customer',
+      after: { count: rows.length },
+    });
+    return { csv: customerCsvExport(rows), count: rows.length };
+  }
+
+  async importCsv(actor: Actor, request: Request, csv: string) {
+    const parsed = parseCustomerCsv(csv);
+    const result = await this.customers.importRows(actor, parsed.rows);
+    await this.audit.record(request, {
+      action: 'customer.csv_imported',
+      entity: 'crm_customer',
+      after: {
+        imported: result.imported.length,
+        skipped: result.skipped.length,
+        errors: parsed.errors.length,
+      },
+    });
+    return { imported: result.imported.length, skipped: result.skipped, errors: parsed.errors };
   }
 
   async create(actor: Actor, body: unknown) {

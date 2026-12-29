@@ -3,7 +3,13 @@ import { Permission } from '@franchise-crm/shared';
 import { Types } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { OrderModel } from '../orders/models';
-import { CustomerBusinessModel, CustomerModel, CustomerNoteModel } from './customer.models';
+import {
+  CustomerBusinessModel,
+  CustomerModel,
+  CustomerNoteModel,
+  type CustomerRecord,
+} from './customer.models';
+import type { CustomerCsvRow } from './customer.csv';
 
 @Injectable()
 export class CustomerRepository {
@@ -17,6 +23,32 @@ export class CustomerRepository {
     return CustomerModel.find(scopeToActor(actor, {}, 'partnerId'))
       .sort({ createdAt: -1, _id: -1 })
       .lean();
+  }
+
+  async importRows(actor: Actor, rows: CustomerCsvRow[]) {
+    this.require(actor, Permission.customersManage);
+    if (!actor.partnerId) throw new ForbiddenException('Partner membership is missing.');
+    const existing = await CustomerModel.find(
+      scopeToActor(actor, { mobile: { $in: rows.map((row) => row.mobile) } }, 'partnerId'),
+    )
+      .select('mobile')
+      .lean();
+    const seen = new Set(existing.map((row) => row.mobile));
+    const imported: CustomerRecord[] = [];
+    const skipped: Array<{ row: number; mobile: string; reason: string }> = [];
+    for (const [index, row] of rows.entries()) {
+      if (seen.has(row.mobile)) {
+        skipped.push({ row: index + 2, mobile: row.mobile, reason: 'Duplicate mobile number.' });
+        continue;
+      }
+      const [created] = await CustomerModel.create([
+        { ...row, partnerId: new Types.ObjectId(actor.partnerId) },
+      ]);
+      if (!created) throw new Error('Customer import failed.');
+      imported.push(created.toObject());
+      seen.add(row.mobile);
+    }
+    return { imported, skipped };
   }
 
   async find(actor: Actor, customerId: string) {

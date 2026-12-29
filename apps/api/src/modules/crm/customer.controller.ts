@@ -6,10 +6,12 @@ import {
   Inject,
   Param,
   Post,
+  Res,
   Req,
 } from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import type { Request } from 'express';
+import type { Response } from 'express';
 import type { Actor } from '../../common/actor';
 import { RequirePermission } from '../identity/identity.decorator';
 import { CustomerService } from './customer.service';
@@ -25,6 +27,28 @@ export class CustomerController {
   list(@Req() request: CustomerRequest) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.customers.list(request.actor).then((items) => ({ items, total: items.length }));
+  }
+
+  @Get('csv/export')
+  @RequirePermission(Permission.customersRead, 'partner')
+  async exportCsv(@Req() request: CustomerRequest, @Res({ passthrough: true }) response: Response) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    const result = await this.customers.exportCsv(request.actor, request);
+    response.type('text/csv');
+    response.setHeader('content-disposition', 'attachment; filename="customers.csv"');
+    return result.csv;
+  }
+
+  @Post('csv/import')
+  @RequirePermission(Permission.customersManage, 'partner')
+  async importCsv(@Body() body: unknown, @Req() request: CustomerRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    const csv =
+      typeof body === 'object' && body !== null && 'csv' in body
+        ? (body as { csv: unknown }).csv
+        : body;
+    if (typeof csv !== 'string') throw new BadRequestException('CSV content is required.');
+    return this.customers.importCsv(request.actor, request, csv);
   }
 
   @Post()

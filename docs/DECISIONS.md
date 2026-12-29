@@ -1,5 +1,42 @@
 # Decisions
 
+## 2026-12-30 — owner decisions for deferred B7/B2 and C2/C3 work
+
+- **Decision:** B7 customer CSV import/export will use the existing customer
+  fields, partner-scoped repositories, a maximum of 5,000 rows, per-row error
+  reporting, duplicate-phone rows skipped and reported, spreadsheet-formula
+  injection blocking, and audit records for both import and export.
+- **Difference from existing docs:** `docs/QUESTIONS.md` and the CRM README
+  explicitly deferred CSV import/export; `ROADMAP.md` only states the broader
+  5,000-row import acceptance. This decision supplies the missing bounded CSV
+  behavior without changing existing customer fields.
+- **Decision:** B2 partner seats default to five active users plus pending
+  invites, with an administrator-controlled per-partner limit.
+- **Difference from existing docs:** `ROADMAP.md` and QUESTIONS item 9 only say
+  seat-limited invites remain deferred; they define no default or counting rule.
+- **Decision:** KYC expiry reminders are sent 30 days and 7 days before expiry
+  and on expiry through in-app notifications and the email outbox, with
+  idempotent/no-duplicate delivery and no automatic suspension.
+- **Difference from existing docs:** `SPEC.md` defines KYC review and manual
+  suspension but no expiry schedule or reminder delivery policy.
+- **Decision:** Partner 2FA reset is admin-only, requires a reason, revokes
+  sessions, audits the action, notifies the partner, and forces new setup at the
+  next login.
+- **Difference from existing docs:** `SPEC.md` names admin reset-2FA and
+  mandatory TOTP, while `ROADMAP.md` marks the backend reset as deferred; this
+  decision supplies the reset semantics.
+- **Decision:** C2's local dev-only load target is p95 under two seconds for
+  main pages and APIs with 50,000 orders and 20 concurrent users.
+- **Difference from existing docs:** `ROADMAP.md` requires performance/load
+  evidence but names no p95/concurrency target; this decision defines it.
+- **Decision:** C3 runs a daily encrypted Mongo and file-storage backup, keeps
+  14 days, and performs a restore drill on test data. Off-server storage and
+  server scheduling remain owner actions.
+- **Difference from existing docs:** `MILESTONES.md` requires nightly encrypted
+  database and storage backups plus a restore drill but does not specify a
+  retention period or scheduling ownership; this decision sets daily/14-day
+  local behavior and keeps deployment concerns external.
+
 ## 2026-11-30 — delegated engineering review for B4
 
 The owner delegated line-by-line engineering reviews, including M4-06 ledger review and Gate B review, to Codex for this run and future runs. Reviews must be labeled `Agent self-review under owner delegation`; no human review or approval may be claimed. The reviewer records specific findings and fixes, and Gate B is only recorded accepted after all B4 acceptance evidence and reviews are complete. Money, credentials, real payments, real outbound messages, and unresolved business/legal decisions remain out of scope.
