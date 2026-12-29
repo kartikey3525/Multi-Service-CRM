@@ -1127,3 +1127,15 @@ execution pass. No M6 work was started.
 - Added `POST/GET/GET :id /v1/partner/tickets` for partner ticket intake, with category/description/order-link validation, `tickets.manage`/`tickets.read` permission guards, `scopeToActor` isolation, safe references and audited creation.
 - Added migration `202612220045-support-tickets.js`; no ledger, wallet, commission or payout behavior changed.
 - API typecheck/lint and focused support tests passed. Real-Mongo migration/workflow, server HTTP, browser, Playwright, responsive and accessibility checks remain unrun.
+
+### C2/C3/C4 follow-up — 2026-12-30
+
+- C2 isolated load harness ran 100 requests across `/`, `/api/health`, `/api/health/metrics`, and `/api/v1/public/territories` with 20 concurrent workers: p95 260.69ms, 0% errors, 100/100 HTTP 200. This is local synthetic evidence, not production evidence.
+- C3 encrypted restore into new databases with non-zero ledger fixtures passed: two entries, credits 20,000 paise, debits 5,000 paise, wallet balance 15,000 paise and held 2,000 paise; source/restored counts and totals matched and net ledger matched wallet balance. External off-server storage and server scheduling remain Owner actions.
+- C4 checklist added at `docs/UAT_CHECKLIST.md` with 30 owner-run cases; no UAT result is claimed.
+- Current verification: API unit suite passed 138, skipped 14, failed 0 (152
+  total). The web unit command did not complete and was interrupted after 30
+  seconds with no test output. Playwright was run once but its configured web
+  server failed to bind `0.0.0.0:3100` with `EPERM`; no browser result is
+  claimed. Real-Mongo integration and responsive/accessibility suites were not
+  rerun in this pass.
