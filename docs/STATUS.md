@@ -152,6 +152,19 @@
 - The complete web unit suite passed 41/41 in 127.7s. The prior “hang” was an
   interrupted run; narrowed halves passed 21/21 and 20/20 before the complete
   rerun.
+
+### C2/C3 additional local evidence — 2026-12-30
+
+- Three separate disposable 50,000-order benchmark runs passed and reconciled:
+  38.34ms, 34.39ms, and 37.17ms. These are fixture-scoped local runs, not a
+  production load test.
+- Encrypted Mongo archive evidence passed in disposable databases: three
+  synthetic documents were dumped, AES-256-CBC encrypted with an ephemeral
+  process-local key, decrypted, restored to a separate target database, and
+  verified as `encrypted_restore_count=3`. No secrets were printed, no volumes
+  were deleted, and no production data was touched.
+- Backup wrapper tests passed 2/2. Storage-provider backup, scheduled backup,
+  and production restore evidence remain unrun.
 - Final local review: the isolated HTTPS endpoint at `https://127.0.0.1:18443`
   failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
   nuclei scanner is installed. These are not passed checks.

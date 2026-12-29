@@ -629,3 +629,13 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   `restore_count=2`; no volume deletion or production data access occurred.
 - The complete web suite passed 41/41 in 127.7s after narrowed 21/21 and 20/20
   runs demonstrated that the earlier interruption was not a test hang.
+
+### C2/C3 additional local evidence — 2026-12-30
+
+- Three independent disposable 50,000-order benchmark repetitions passed and
+  reconciled at 38.34ms, 34.39ms, and 37.17ms. This is local fixture evidence,
+  not a production load test.
+- Encrypted synthetic Mongo dump/decrypt/restore passed with
+  `encrypted_restore_count=3` using separate disposable source and target
+  databases. Backup wrapper tests passed 2/2; storage and scheduled backup
+  checks remain unrun.
