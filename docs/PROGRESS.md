@@ -16,6 +16,7 @@
 - [x] Disposable 50,000-order benchmark passed: 29.05ms, six status rows, reconciled true.
 - [x] Backup wrapper tests passed 2/2.
 - [ ] Live encrypted dump/restore, storage backup, and scheduling remain unrun because Mongo backup binaries are unavailable.
+- [x] Full API suite passed 138/152 (14 Mongo-only skips, 0 failures); disposable B2/B7 HTTP regressions passed 2/2.
 
 ## M10-01 public income calculator — 2026-12-28
 

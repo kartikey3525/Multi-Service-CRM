@@ -16,6 +16,7 @@
 
 - The approved disposable 50,000-order benchmark ran against the test Mongo URI: `count=50000`, `elapsedMs=29.05`, `statusRows=6`, `reconciled=true`.
 - Backup wrapper tests passed 2/2. A live encrypted dump/restore drill was not run because `mongodump`/`mongorestore` are unavailable in the isolated project image and on the host; storage-provider backup and scheduling remain unrun.
+- Verification rerun: full API suite passed 138 with 14 Mongo-only skips and 0 failures. The disposable real-Mongo B2 and B7 HTTP regressions passed 2/2. A second tooling check confirmed `mongodump` and `mongorestore` are unavailable; no backup archive or restore target was created.
 
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
 - Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 and M10-02 are complete; M10-03 is next.

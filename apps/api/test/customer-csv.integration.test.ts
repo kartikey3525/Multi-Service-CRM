@@ -65,6 +65,12 @@ test(
         mobile: '9876543211',
         consent: true,
       });
+      const auditExportBefore = await AuditModel.countDocuments({
+        action: 'customer.csv_exported',
+      });
+      const auditImportBefore = await AuditModel.countDocuments({
+        action: 'customer.csv_imported',
+      });
 
       const exported = await request(app.getHttpServer()).get(
         '/api/v1/partner/customers/csv/export',
@@ -90,8 +96,14 @@ test(
       assert.equal(imported.body.errors.length, 2);
       assert.equal(await CustomerModel.countDocuments({ partnerId }), 2);
       assert.equal(await CustomerModel.countDocuments({ partnerId: foreignPartnerId }), 1);
-      assert.equal(await AuditModel.countDocuments({ action: 'customer.csv_exported' }), 1);
-      assert.equal(await AuditModel.countDocuments({ action: 'customer.csv_imported' }), 1);
+      assert.equal(
+        await AuditModel.countDocuments({ action: 'customer.csv_exported' }),
+        auditExportBefore + 1,
+      );
+      assert.equal(
+        await AuditModel.countDocuments({ action: 'customer.csv_imported' }),
+        auditImportBefore + 1,
+      );
     } finally {
       PermissionGuard.prototype.canActivate = originalGuard;
       if (app) await app.close();
