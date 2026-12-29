@@ -1161,3 +1161,11 @@ execution pass. No M6 work was started.
   test identity cannot create the test's randomized `crm_test_b2_*` database.
   This is an isolated test-identity provisioning limitation, not a product
   defect; the CSV workflow requires the same authorization disposition.
+
+### Real-Mongo rerun — 2026-12-30
+
+- The B2 and customer-CSV workflows were rerun in disposable source/container
+  environments. Both failed before HTTP assertions: Mongo code 13 denied writes
+  to the tests' randomized `crm_test_b2_*` and `crm_test_csv_*` databases.
+  Counts are therefore 0 passed, 2 failed at fixture setup. No existing volume
+  or application data was changed.

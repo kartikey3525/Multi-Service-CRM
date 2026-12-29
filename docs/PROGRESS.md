@@ -678,3 +678,4 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   Real-Mongo disposable workflow invocation was attempted but failed at the image entrypoint (`Cannot find module '/app/pnpm'`), so it is not counted as workflow evidence.
   2026-12-30: Full isolated Playwright against the local proxy passed 79/79 with elevated Chromium permissions; route responsive/accessibility audit passed 4/4. Direct web unit execution passed 41/41. Disposable B2 real-Mongo harness still timed out before producing a result.
   Follow-up isolated B2 run with a 30-second test timeout diagnosed Mongo code 13 (`not authorized`) on the randomized `crm_test_b2_*` database; local test identity provisioning does not permit the test's per-run database. CSV real-Mongo evidence remains similarly blocked.
+  Rerun of B2 and CSV in disposable containers confirmed 0 passed and 2 setup failures (Mongo code 13 on randomized test databases); no HTTP assertions ran.
