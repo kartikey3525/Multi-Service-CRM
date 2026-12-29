@@ -12,6 +12,11 @@
 - Tests first: B2 policy tests passed 2/2; API typecheck and lint passed.
 - Follow-up: disposable real-Mongo HTTP integration passed 1/1 for default/configured seats, partner-specific pending invite counting, idempotent 30-day KYC in-app/email reminders, and admin 2FA reset reason/session revocation/audit/re-enrollment.
 
+### C2/C3 evidence follow-up — 2026-12-29
+
+- The approved disposable 50,000-order benchmark ran against the test Mongo URI: `count=50000`, `elapsedMs=29.05`, `statusRows=6`, `reconciled=true`.
+- Backup wrapper tests passed 2/2. A live encrypted dump/restore drill was not run because `mongodump`/`mongorestore` are unavailable in the isolated project image and on the host; storage-provider backup and scheduling remain unrun.
+
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
 - Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 and M10-02 are complete; M10-03 is next.
 

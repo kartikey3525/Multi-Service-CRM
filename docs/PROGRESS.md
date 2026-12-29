@@ -11,6 +11,12 @@
 - [x] Added bounded seat, KYC reminder, and admin 2FA reset API implementations with partner scoping, idempotent outbox/notification writes, audit, session revocation, and forced re-enrollment.
 - [x] Disposable real-Mongo HTTP endpoint workflow passed 1/1 for seats, KYC reminders, and admin 2FA reset.
 
+## C2/C3 evidence follow-up — 2026-12-29
+
+- [x] Disposable 50,000-order benchmark passed: 29.05ms, six status rows, reconciled true.
+- [x] Backup wrapper tests passed 2/2.
+- [ ] Live encrypted dump/restore, storage backup, and scheduling remain unrun because Mongo backup binaries are unavailable.
+
 ## M10-01 public income calculator — 2026-12-28
 
 - [x] Recorded bounded scope and four acceptance criteria in `docs/QUESTIONS.md`.
