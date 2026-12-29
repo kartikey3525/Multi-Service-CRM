@@ -639,3 +639,12 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   `encrypted_restore_count=3` using separate disposable source and target
   databases. Backup wrapper tests passed 2/2; storage and scheduled backup
   checks remain unrun.
+
+### B7 customer CSV follow-up — 2026-12-30
+
+- Added partner-scoped customer CSV import/export using existing customer
+  fields. Import caps at 5,000 rows, reports validation errors, skips duplicate
+  mobile numbers, rejects formula-like cells, and audits both actions.
+- CSV unit tests passed 3/3; API lint and typecheck passed. Real-Mongo HTTP
+  workflow evidence for the new endpoints remains pending after rebuilding the
+  API image.

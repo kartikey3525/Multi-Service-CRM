@@ -169,6 +169,15 @@
   failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
   nuclei scanner is installed. These are not passed checks.
 
+### B7 customer CSV follow-up — 2026-12-30
+
+- Added partner-scoped customer CSV import/export using existing customer
+  fields. Import caps at 5,000 rows, reports validation errors, skips duplicate
+  mobile numbers, rejects formula-like cells, and audits both actions.
+- CSV unit tests passed 3/3; API lint and typecheck passed. Real-Mongo HTTP
+  workflow evidence for the new endpoints remains to be run after rebuilding
+  the API image.
+
 ### Gate D browser remediation — 2026-12-28 (`9a0841f`)
 
 - Fixed the remaining full-suite test-order failures in bounded Playwright fixtures only. M5 now waits for its pricing GET before filling; A6 waits for the loaded form and new field; admin settings verifies editable state and persisted values after reload; order creation scopes the success status locator. No product B9 code changed.
