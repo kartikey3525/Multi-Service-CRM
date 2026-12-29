@@ -1218,3 +1218,15 @@ for the admin role; do not paste the password into Git or chat. Create or use
 partner/staff accounts through the admin UI/API with owner-approved test data.
 For mock-only UAT, use the fixture role identities shown by the demo login
 picker; those are not real credentials and do not prove API behavior.
+
+### Health integration fix — 2026-12-30
+
+- The failing disposable health integration was reproduced as HTTP 500, while
+  the isolated runtime returned HTTP 200. The actual failing assertion after
+  readiness was the KYC-field update, which returned HTTP 500 because the test
+  runner did not provide `FIELD_ENCRYPTION_KEY` and that endpoint reads the
+  setting directly.
+- The test now supplies synthetic 64-hex key material and polls the real
+  `/api/health` condition before retaining its explicit 200 assertion. The
+  disposable authenticated run passed 1/1; no product health behavior changed.
+- `docs/M8-07_OWNER_REVIEW.md` exists and remains awaiting owner review.

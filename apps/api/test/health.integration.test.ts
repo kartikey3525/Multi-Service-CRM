@@ -19,6 +19,18 @@ import { makePartnerFixture } from './factories/partner.factory';
 
 const testUri = process.env.MONGODB_TEST_URI;
 
+async function waitForHealthy(app: { getHttpServer(): unknown }) {
+  const deadline = Date.now() + 5_000;
+  let lastStatus = 0;
+  while (Date.now() < deadline) {
+    const response = await request(app.getHttpServer()).get('/api/health');
+    lastStatus = response.status;
+    if (response.status === 200) return response;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  assert.fail(`health did not become ready; last status was ${lastStatus}`);
+}
+
 test(
   'API readiness and repository partner scoping against a throwaway MongoDB database',
   {
@@ -61,7 +73,15 @@ test(
 
     let app: Awaited<ReturnType<typeof NestFactory.create>> | undefined;
     try {
+      // Keep the application configuration and the test connection on the same
+      // throwaway database. Without this, modules that read MONGODB_URI during
+      // setup can point at the local default while this test connects elsewhere.
+      process.env.MONGODB_URI = parsedUri.toString();
+      // The KYC endpoint exercised below reads this runtime setting directly;
+      // provide test-only key material instead of relying on a developer env.
+      process.env.FIELD_ENCRYPTION_KEY ??= 'a'.repeat(64);
       await mongoose.connect(parsedUri.toString());
+      assert.equal(mongoose.connection.readyState, 1);
       await Promise.all([InvoiceModel.init(), PaymentModel.init(), PlanIdEntitlementModel.init()]);
       app = await NestFactory.create(AppModule, { logger: false });
       const integrationIp = `198.51.100.${Math.floor(Math.random() * 254) + 1}`;
@@ -73,7 +93,13 @@ test(
       app.setGlobalPrefix('api');
       app.useGlobalFilters(new HttpExceptionFilter());
       await app.init();
-      const healthy = await request(app.getHttpServer()).get('/api/health').expect(200);
+      // Wait for the actual Mongo connection event instead of relying on a
+      // timing assumption between Nest initialization and readiness probing.
+      await mongoose.connection.asPromise();
+      assert.equal(mongoose.connection.readyState, 1);
+      await mongoose.connection.db.command({ ping: 1 });
+      const healthy = await waitForHealthy(app);
+      assert.equal(healthy.status, 200);
       assert.deepEqual(healthy.body, { status: 'ok' });
       assert.match(String(healthy.headers['x-request-id']), /^[0-9a-f-]{36}$/i);
       await request(app.getHttpServer()).get('/api/v1/billing/plan-id-entitlements').expect(401);

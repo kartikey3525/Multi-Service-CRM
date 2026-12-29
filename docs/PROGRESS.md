@@ -682,3 +682,10 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
   2026-12-30 disposable authenticated project: B2 and CSV passed 2/2 test cases; remaining real-Mongo suites passed 29/29. Health readiness remains 0/1 (HTTP 500), isolated from the passing workflows. Earlier 13e6bdb/6265ab7 used a test-capable identity; the crm-gated app identity did not authorize randomized databases.
   Health 500 diagnosis: `HealthController` observed global Mongoose readyState != 1 during the request despite test setup connect; recorded as disposable-runner lifecycle evidence without weakening tests or changing product code.
   Runtime health smoke passed before and after an isolated API restart (HTTP 200 through port 18080). Added the pending M8-07 owner review guide and password-safe UAT startup guidance; owner UAT remains unrun.
+
+2026-12-30: Fixed the disposable health integration setup. The HTTP 500 was
+caused by the later KYC-field assertion lacking test-only `FIELD_ENCRYPTION_KEY`
+material, not by the health controller; the test also now waits on the real
+health endpoint condition while retaining `.status === 200`. The isolated
+authenticated run passed 1/1. `docs/M8-07_OWNER_REVIEW.md` remains pending
+owner review; UAT and external owner-action checks remain unrun.
