@@ -602,3 +602,5 @@ Added the assigned-processor transition from `assigned` to `in_process` with an 
       local proxy; production transport and external security checks remain open.
 - [ ] Local HTTPS handshake failed and no malware/security scanner is installed;
       Atlas probes and independent penetration testing remain owner actions.
+- Follow-up isolated-stack verification was not run because Docker socket access
+  was denied at `unix:///Users/admin/.docker/run/docker.sock`.

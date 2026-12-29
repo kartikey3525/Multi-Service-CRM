@@ -115,6 +115,8 @@
   `X-Content-Type-Options` and `X-Frame-Options` present.
 - Staging identity/Atlas probes, production TLS/HSTS/CSP, malware scanning and
   independent penetration testing remain NOT RUN; C2 was not started.
+- Follow-up Compose/Mongo verification was not run: Docker socket access was
+  denied at `unix:///Users/admin/.docker/run/docker.sock` in this session.
 - Final local review: the isolated HTTPS endpoint at `https://127.0.0.1:18443`
   failed its TLS handshake (curl exit 35). No local `clamscan`, `trivy`, ZAP or
   nuclei scanner is installed. These are not passed checks.
