@@ -11,3 +11,21 @@ Read only `docs/CODEX_RULES.md`, `docs/ROADMAP.md`, `docs/STATUS.md`, the SPEC s
 - Preserve unrelated working-tree changes and local data. Never read or commit secrets.
 - Every report ends with a `NEXT PROMPT` section containing a complete, self-contained prompt for the next unchecked task. It names the task ID, docs to read, preconditions and these rules in short form; the prompt itself ends by requiring the same `NEXT PROMPT` section.
 - MongoDB is primary; Redis is limited to sessions/queues. Repository access is scoped to actor hierarchy. Money uses integer paise. Ledger and commission code require owner line-by-line review.
+
+## Stop review and next prompt
+
+At every stop, review the work before reporting:
+
+- Compare each requested task with code, tests and git history; mark it DONE, PARTIAL or NOT DONE.
+- Never call a check passed unless it actually ran. List unrun, timed-out and mock-only checks.
+- Confirm no test or assertion was skipped, removed or weakened.
+- Confirm `git status` is clean and no secrets are committed.
+- Flag every requested task missing from the report.
+
+Reports are at most 10 lines and state results, commits, test counts and owner actions.
+Each report includes one copy-paste `NEXT PROMPT` code block containing the current
+HEAD, required docs, numbered failed/PARTIAL/NOT DONE tasks before next roadmap items,
+the evidence required for completion, explicit decision blanks, and the limits of no
+push/deploy, no weakened tests, no invented values, and no gate or M8-07 approval.
+The next prompt is based on this review, does not repeat finished work, and requires
+this stop-review section to be followed again.
