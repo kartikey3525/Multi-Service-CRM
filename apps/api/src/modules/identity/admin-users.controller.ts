@@ -16,8 +16,9 @@ import { z } from 'zod';
 import type { Request } from 'express';
 import { Types } from 'mongoose';
 import { AuditService } from './audit.service';
+import { SessionService } from './session.service';
 import { RequirePermission } from './identity.decorator';
-import { RoleModel, UserModel, type IdentityKind } from './models';
+import { EmailOutboxModel, RoleModel, UserModel, type IdentityKind } from './models';
 import { hashPassword } from './security';
 
 const createUserSchema = z.object({
@@ -50,6 +51,7 @@ const roleAssignmentSchema = z.object({
     .min(1)
     .max(10),
 });
+const twoFactorResetSchema = z.object({ reason: z.string().trim().min(5).max(500) });
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -67,7 +69,10 @@ function safeUser(user: Record<string, unknown>): Record<string, unknown> {
 
 @Controller('v1/admin')
 export class AdminUsersController {
-  constructor(@Inject(AuditService) private readonly audit: AuditService) {}
+  constructor(
+    @Inject(AuditService) private readonly audit: AuditService,
+    @Inject(SessionService) private readonly sessions: SessionService,
+  ) {}
 
   @Get('roles')
   @RequirePermission(Permission.rolesRead, 'admin')
@@ -173,6 +178,50 @@ export class AdminUsersController {
       after: updated,
     });
     return updated;
+  }
+
+  @Post('users/:id/2fa-reset')
+  @RequirePermission(Permission.adminUsersManage, 'admin')
+  async resetTwoFactor(@Param('id') id: string, @Body() body: unknown, @Req() request: Request) {
+    if (!Types.ObjectId.isValid(id)) throw new BadRequestException('Invalid user ID.');
+    const parsed = parse(twoFactorResetSchema, body);
+    const user = await UserModel.findById(id).select('email name kind totpEnabled').lean();
+    if (!user || user.kind !== 'partner') throw new BadRequestException('Partner user not found.');
+    const updated = await UserModel.findOneAndUpdate(
+      { _id: id },
+      { $set: { totpEnabled: false, recoveryCodeHashes: [] }, $unset: { totpSecretEnc: 1 } },
+      { new: true },
+    )
+      .select('email name kind totpEnabled')
+      .lean();
+    await this.sessions.revokeUserSessions(id);
+    await EmailOutboxModel.updateOne(
+      {
+        to: user.email,
+        template: 'two_factor_reset',
+        'variables.userId': id,
+        'variables.reason': parsed.reason,
+      },
+      {
+        $setOnInsert: {
+          to: user.email,
+          template: 'two_factor_reset',
+          variables: { userId: id, reason: parsed.reason },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+        },
+      },
+      { upsert: true },
+    );
+    await this.audit.record(request, {
+      action: 'identity.two_factor_reset',
+      entity: 'users',
+      entityId: id,
+      before: { totpEnabled: user.totpEnabled },
+      after: { totpEnabled: false, reason: parsed.reason },
+    });
+    return { user: updated, reEnrollmentRequired: true, sessionsRevoked: true };
   }
 
   @Put('users/:id/roles')

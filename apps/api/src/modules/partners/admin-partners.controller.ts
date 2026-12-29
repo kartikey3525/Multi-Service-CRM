@@ -6,6 +6,7 @@ import {
   Inject,
   Param,
   Patch,
+  Post,
   Put,
   Query,
   Req,
@@ -20,6 +21,7 @@ import { SessionService } from '../identity/session.service';
 import { encryptField } from '../identity/security';
 import type { Actor } from '../../common/actor';
 import { PartnersRepository } from './partners.repository';
+import { B2Repository } from './b2.repository';
 
 const statusSchema = z.object({ status: z.enum(['active', 'suspended']) });
 const kycSchema = z
@@ -50,6 +52,7 @@ export class AdminPartnersController {
     @Inject(AuditService) private readonly audit: AuditService,
     @Inject(SessionService) private readonly sessions: SessionService,
     @Inject(PartnersRepository) private readonly partners: PartnersRepository,
+    @Inject(B2Repository) private readonly b2: B2Repository,
   ) {}
 
   @Get()
@@ -190,6 +193,39 @@ export class AdminPartnersController {
       after: { fields: Object.keys(encrypted), masked },
     });
     return { updated: true, masked };
+  }
+
+  @Get(':id/seats')
+  @RequirePermission(Permission.partnersRead, 'admin')
+  seats(@Param('id') id: string, @Req() request: Request & { actor?: Actor }) {
+    if (!request.actor || !Types.ObjectId.isValid(id))
+      throw new BadRequestException('Invalid partner ID.');
+    return this.b2.seats(request.actor, id);
+  }
+
+  @Put(':id/seats')
+  @RequirePermission(Permission.partnersManage, 'admin')
+  setSeats(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() request: Request & { actor?: Actor },
+  ) {
+    if (
+      !request.actor ||
+      !Types.ObjectId.isValid(id) ||
+      !body ||
+      typeof body !== 'object' ||
+      !('limit' in body)
+    )
+      throw new BadRequestException('Seat limit is required.');
+    return this.b2.setSeats(request.actor, id, (body as { limit: unknown }).limit);
+  }
+
+  @Post('kyc-reminders/run')
+  @RequirePermission(Permission.partnersManage, 'admin')
+  runKycReminders(@Req() request: Request & { actor?: Actor }) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.b2.issueKycReminders(request.actor);
   }
 }
 

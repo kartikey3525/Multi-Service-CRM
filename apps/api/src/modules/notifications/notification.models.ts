@@ -7,6 +7,7 @@ export interface NotificationRecord {
   type: NotificationType;
   title: string;
   body: string;
+  metadata?: Record<string, string>;
   readAt?: Date;
   createdAt: Date;
 }
@@ -23,6 +24,7 @@ const notificationSchema = new Schema<NotificationRecord>(
     type: { type: String, enum: ['ticket', 'order', 'billing', 'system'], required: true },
     title: { type: String, required: true, trim: true, maxlength: 200 },
     body: { type: String, required: true, trim: true, maxlength: 2000 },
+    metadata: { type: Schema.Types.Mixed },
     readAt: Date,
     createdAt: { type: Date, required: true, default: Date.now },
   },

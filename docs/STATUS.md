@@ -6,6 +6,11 @@
 
 - Rebuilt the API and ran the disposable Mongo HTTP integration test: 1/1 passed. It verifies partner isolation, duplicate-phone skip/reporting, formula and row validation errors, import/export counts, and both audit records. Fixed Nest constructor injection so the CSV service receives its repository and audit dependencies.
 
+### B2 deferred controls — 2026-12-29
+
+- Added admin seat-limit/read endpoints (default five active users plus partner-specific pending invites), idempotent KYC reminder generation for 30-day/7-day/expiry buckets to in-app notifications and email outbox, and admin-only partner 2FA reset with required reason, session revocation, audit, notification, and re-enrollment flag.
+- Tests first: B2 policy tests passed 2/2; API typecheck and lint passed. Real-Mongo HTTP acceptance for these new endpoints remains not run.
+
 - The owner’s two conditions passed: the `9a0841f..cb40f3b` browser diff preserves all assertions, and the current evidence includes passing isolated Compose/Mongo checks, two 79/79 full Playwright runs, 8 responsive checks, 4 accessibility checks, real-Mongo M9 HTTP workflows, a 50,000-order benchmark at 51.42ms with reconciliation, and report/ledger totals reconciliation.
 - Gate D approval is recorded at `cb40f3b`. M8-07 remains awaiting owner review. M10-01 and M10-02 are complete; M10-03 is next.
 

@@ -5,6 +5,12 @@
 - [x] Rebuilt the API test image and ran the real HTTP workflow against the configured disposable Mongo URI (1/1 passed).
 - [x] Verified partner isolation, duplicate reporting, formula blocking, row errors, counts, and import/export audit records.
 
+## B2 deferred controls — 2026-12-29
+
+- [x] Added tests for five-seat default/validated overrides and exact KYC reminder buckets (2/2 passed).
+- [x] Added bounded seat, KYC reminder, and admin 2FA reset API implementations with partner scoping, idempotent outbox/notification writes, audit, session revocation, and forced re-enrollment.
+- [ ] Real-Mongo HTTP endpoint checks remain unrun.
+
 ## M10-01 public income calculator — 2026-12-28
 
 - [x] Recorded bounded scope and four acceptance criteria in `docs/QUESTIONS.md`.
