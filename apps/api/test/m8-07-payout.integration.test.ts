@@ -52,6 +52,15 @@ test(
       import('../src/modules/wallet/ledger.repository'),
       import('../src/modules/wallet/wallet.repository'),
     ]);
+    const payoutRequestModel = PayoutRequestModel as mongoose.Model<
+      import('../src/modules/commissions/payout.models').PayoutRequestRecord
+    >;
+    const payoutBatchModel = PayoutBatchModel as mongoose.Model<
+      import('../src/modules/commissions/payout.models').PayoutBatchRecord
+    >;
+    const commissionEntryModel = CommissionEntryModel as mongoose.Model<
+      import('../src/modules/commissions/commission.models').CommissionEntryRecord
+    >;
     const partnerId = new Types.ObjectId();
     const service = new PayoutAdminService(
       new PayoutAdminRepository(),
@@ -61,12 +70,12 @@ test(
     );
     try {
       await Promise.all([
-        PayoutRequestModel.init(),
-        PayoutBatchModel.init(),
+        payoutRequestModel.init(),
+        payoutBatchModel.init(),
         PayoutBatchEntryModel.init(),
         PayoutSettingsModel.init(),
         WalletModel.init(),
-        CommissionEntryModel.init(),
+        commissionEntryModel.init(),
         LedgerEntryModel.init(),
       ]);
       await PayoutSettingsModel.create({
@@ -85,7 +94,7 @@ test(
       });
       const fyDate = new Date('2026-04-01T00:00:00+05:30');
       const addCredit = (amountPaise: number) =>
-        CommissionEntryModel.create({
+        commissionEntryModel.create({
           walletId: wallet._id,
           partnerId,
           orderId: new Types.ObjectId(),
@@ -103,7 +112,7 @@ test(
       const createdBatches = [];
       for (const [index, amountPaise] of [1_000_000, 1_000_000, 1_000_000].entries()) {
         await addCredit(amountPaise);
-        const request = await PayoutRequestModel.create({
+        const request = await payoutRequestModel.create({
           partnerId,
           amountPaise,
           status: 'pending',
@@ -118,7 +127,7 @@ test(
       assert.equal(first.tdsPaise, 0);
       assert.equal(second.tdsPaise, 0);
       assert.equal(third.tdsPaise, 60_000);
-      const batches = await PayoutBatchModel.find({}).lean();
+      const batches = await payoutBatchModel.find({}).lean();
       assert.equal(batches.length, 3);
 
       const paymentAttempts = await Promise.allSettled(
@@ -139,7 +148,7 @@ test(
         currency: 'INR',
         status: 'active',
       });
-      await CommissionEntryModel.create(
+      await commissionEntryModel.insertMany(
         [1_000_000, 1_000_000, 1_000_000].map((amountPaise) => ({
           walletId: concurrentWallet._id,
           partnerId: concurrentPartner,
@@ -154,7 +163,7 @@ test(
           createdAt: fyDate,
         })),
       );
-      const concurrentRequests = await PayoutRequestModel.create(
+      const concurrentRequests = await payoutRequestModel.insertMany(
         [1_000_000, 1_000_000].map((amountPaise) => ({
           partnerId: concurrentPartner,
           amountPaise,
@@ -175,7 +184,7 @@ test(
         .reduce((sum, result) => sum + result.value.tdsPaise, 0);
       assert.equal(concurrentTds, 60_000, 'concurrent batches must apply the annual TDS only once');
 
-      await CommissionEntryModel.create({
+      await commissionEntryModel.create({
         walletId: wallet._id,
         partnerId,
         orderId: new Types.ObjectId(),
@@ -188,7 +197,7 @@ test(
         createdBy: new Types.ObjectId(admin.userId),
         createdAt: new Date('2027-03-31T18:29:59.999Z'),
       });
-      await CommissionEntryModel.create({
+      await commissionEntryModel.create({
         walletId: wallet._id,
         partnerId,
         orderId: new Types.ObjectId(),
@@ -210,7 +219,7 @@ test(
         currency: 'INR',
         status: 'active',
       });
-      const lowRequest = await PayoutRequestModel.create({
+      const lowRequest = await payoutRequestModel.create({
         partnerId: lowBalancePartner,
         amountPaise: 101,
         status: 'pending',
@@ -218,7 +227,7 @@ test(
       });
       const lowBatch = await service.createBatch(admin, { requestIds: [String(lowRequest._id)] });
       await assert.rejects(() => service.pay(admin, lowBatch.id, { bankReference: 'low-balance' }));
-      assert.equal((await PayoutBatchModel.findById(lowBatch.id).lean())?.status, 'draft');
+      assert.equal((await payoutBatchModel.findById(lowBatch.id).lean())?.status, 'draft');
       assert.equal(
         (await WalletModel.findOne({ partnerId: lowBalancePartner }).lean())?.balancePaise,
         100,
@@ -229,7 +238,7 @@ test(
       );
 
       const rollbackPartner = new Types.ObjectId();
-      const rollbackRequest = await PayoutRequestModel.create({
+      const rollbackRequest = await payoutRequestModel.create({
         partnerId: rollbackPartner,
         amountPaise: 101,
         status: 'pending',
@@ -241,9 +250,9 @@ test(
       await assert.rejects(() =>
         service.pay(admin, rollbackBatch.id, { bankReference: 'rollback' }),
       );
-      assert.equal((await PayoutBatchModel.findById(rollbackBatch.id).lean())?.status, 'draft');
+      assert.equal((await payoutBatchModel.findById(rollbackBatch.id).lean())?.status, 'draft');
       assert.equal(
-        (await PayoutRequestModel.findById(rollbackRequest._id).lean())?.status,
+        (await payoutRequestModel.findById(rollbackRequest._id).lean())?.status,
         'batched',
       );
 
