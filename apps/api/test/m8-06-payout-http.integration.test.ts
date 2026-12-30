@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 import request from 'supertest';
-import { Controller, Injectable, Module } from '@nestjs/common';
+import { Injectable, Module, UnauthorizedException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { PayoutPartnerController } from '../src/modules/commissions/payout-partner.controller';
 import { PayoutPartnerService } from '../src/modules/commissions/payout-partner.service';
@@ -15,6 +15,7 @@ import { PayoutRequestModel, PayoutSettingsModel } from '../src/modules/commissi
 import { CommissionEntryModel } from '../src/modules/commissions/commission.models';
 import { WalletModel } from '../src/modules/wallet/models';
 import { Permission } from '@franchise-crm/shared';
+import dns from 'node:dns/promises';
 
 const uri = process.env.MONGODB_TEST_URI;
 const partnerId = new Types.ObjectId();
@@ -31,7 +32,7 @@ const actor = {
 @Injectable()
 class FakeAuth {
   async verifyPartnerStepUp(_userId: string, code: string) {
-    if (code !== '123456') throw new Error('step-up');
+    if (code !== '123456') throw new UnauthorizedException('Invalid authenticator code.');
   }
 }
 @Injectable()
@@ -50,10 +51,8 @@ class FakePartners {
       : { _id: partnerId, status: 'active', email: 'partner@example.test' };
   }
 }
-@Controller('v1/partner/payouts')
-class HttpPayoutController extends PayoutPartnerController {}
 @Module({
-  controllers: [HttpPayoutController],
+  controllers: [PayoutPartnerController],
   providers: [
     PayoutPartnerService,
     CommissionFoundationRepository,
@@ -71,14 +70,33 @@ test(
     const db = new URL(uri);
     db.pathname = `/crm_test_m806_${randomUUID().replaceAll('-', '')}`;
     process.env.MONGODB_IMMUTABLE_DATABASE = `${db.pathname.slice(1)}_immutable`;
-    await mongoose.connect(db.toString());
-    const app = await NestFactory.create(TestModule, { logger: false });
+    const deadline = Date.now() + 120_000;
+    while (true) {
+      try {
+        await mongoose.connect(db.toString(), { serverSelectionTimeoutMS: 1_000 });
+        const hello = await mongoose.connection.db!.command({ hello: 1 });
+        await dns.lookup('db');
+        if (hello.isWritablePrimary === true) break;
+      } catch {
+        await mongoose.disconnect().catch(() => undefined);
+      }
+      if (Date.now() >= deadline)
+        throw new Error('Mongo replica set did not become writable primary.');
+    }
+    const app = await NestFactory.create(TestModule, { logger: ['error'] });
     app.use((req: any, _res: any, next: any) => {
       req.actor = actor;
       next();
     });
     app.setGlobalPrefix('api');
     await app.init();
+    (app.get(PayoutPartnerController) as unknown as { service: PayoutPartnerService }).service =
+      app.get(PayoutPartnerService);
+    Object.assign(app.get(PayoutPartnerService), {
+      foundation: app.get(CommissionFoundationRepository),
+      partners: app.get(PartnersRepository),
+      auth: app.get(AuthService),
+    });
     try {
       await Promise.all([
         PayoutSettingsModel.init(),
@@ -113,25 +131,47 @@ test(
         createdBy: new Types.ObjectId(actor.userId),
       });
       const base = { amountPaise: 100, idempotencyKey: randomUUID(), code: '123456' };
-      const first = await request(app.getHttpServer())
-        .post('/api/v1/partner/payouts')
-        .send(base)
-        .expect(201);
+      const first = await request(app.getHttpServer()).post('/api/v1/partner/payouts').send(base);
+      assert.equal(first.status, 201, first.text);
       assert.equal(first.body.amountPaise, 100);
       const duplicate = await request(app.getHttpServer())
         .post('/api/v1/partner/payouts')
         .send({ ...base, amountPaise: 200 })
         .expect(409);
       assert.match(duplicate.text, /Idempotency key/);
+      const beforeRejected = await Promise.all([
+        PayoutRequestModel.countDocuments({ partnerId }),
+        (await import('../src/modules/identity/models')).AuditModel.countDocuments({
+          action: 'payout.requested',
+        }),
+        (await import('../src/modules/identity/models')).EmailOutboxModel.countDocuments({
+          template: 'payout_requested',
+        }),
+        WalletModel.findOne({ partnerId }).lean(),
+      ]);
       await request(app.getHttpServer())
         .post('/api/v1/partner/payouts')
         .send({ amountPaise: 901, idempotencyKey: randomUUID(), code: '123456' })
-        .expect(409);
+        .expect(409, /available commission balance/);
+      const afterRejected = await Promise.all([
+        PayoutRequestModel.countDocuments({ partnerId }),
+        (await import('../src/modules/identity/models')).AuditModel.countDocuments({
+          action: 'payout.requested',
+        }),
+        (await import('../src/modules/identity/models')).EmailOutboxModel.countDocuments({
+          template: 'payout_requested',
+        }),
+        WalletModel.findOne({ partnerId }).lean(),
+      ]);
+      assert.equal(afterRejected[0], beforeRejected[0]);
+      assert.equal(afterRejected[1], beforeRejected[1]);
+      assert.equal(afterRejected[2], beforeRejected[2]);
+      assert.equal(afterRejected[3]?.balancePaise, beforeRejected[3]?.balancePaise);
       await request(app.getHttpServer())
         .post('/api/v1/partner/payouts')
         .send({ amountPaise: 100, idempotencyKey: randomUUID(), code: '000000' })
-        .expect(500);
-      const missing = app.get(FakePartners);
+        .expect(401, /Invalid authenticator code/);
+      const missing = app.get(PartnersRepository) as unknown as FakePartners;
       missing.eligible = false;
       await request(app.getHttpServer())
         .post('/api/v1/partner/payouts')
@@ -142,7 +182,7 @@ test(
         [1, 2].map(() =>
           request(app.getHttpServer())
             .post('/api/v1/partner/payouts')
-            .send({ amountPaise: 400, idempotencyKey: randomUUID(), code: '123456' }),
+            .send({ amountPaise: 500, idempotencyKey: randomUUID(), code: '123456' }),
         ),
       );
       assert.equal(concurrent.filter((response) => response.status === 201).length, 1);

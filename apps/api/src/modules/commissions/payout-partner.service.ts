@@ -70,7 +70,17 @@ export class PayoutPartnerService {
           credits.map((row) => row.amountPaise),
           requests.map((row) => row.amountPaise),
         );
-        validatePayoutAmount(amountPaise, settings.minimumPayoutPaise, available);
+        try {
+          validatePayoutAmount(amountPaise, settings.minimumPayoutPaise, available);
+        } catch (error) {
+          if (error instanceof RangeError && error.message === 'PAYOUT_AMOUNT_BALANCE')
+            throw new ConflictException('Payout amount exceeds the available commission balance.');
+          if (error instanceof RangeError)
+            throw new BadRequestException(
+              'Payout amount must be a positive whole-paise amount at or above the minimum.',
+            );
+          throw error;
+        }
         await this.foundation.incrementPayoutSequence(settings._id, session);
         const created = await this.foundation.createPayoutRequest(
           actor,

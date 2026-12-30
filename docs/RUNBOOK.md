@@ -9,8 +9,15 @@ production deployment, secret access, volume deletion, or data repair.
    shell or Compose `--env-file`; never paste values into Git or chat.
 2. Start with `make up` (or the isolated `docker compose -p crm-gated ... up -d`).
 3. Check `docker compose ps`, `curl -fsS http://localhost/api/health`, and the API
-   logs. The health endpoint must report ready before using the web app.
-4. Redis is for sessions/queues only; MongoDB is the system of record.
+
+For disposable-Mongo integration tests, reuse the known local stack rather than creating a new Compose project:
+
+```sh
+make up-dev
+docker compose --env-file .env.example -f docker-compose.yml -f docker-compose.dev.yml exec -T -e MONGODB_TEST_URI='mongodb://local_root:local-root-password-change@db:27017/crm_test?authSource=admin&replicaSet=rs0' api pnpm --filter @franchise-crm/api exec tsx --test test/m8-06-payout-http.integration.test.ts
+```
+
+logs. The health endpoint must report ready before using the web app. 4. Redis is for sessions/queues only; MongoDB is the system of record.
 
 ## Migrations
 
