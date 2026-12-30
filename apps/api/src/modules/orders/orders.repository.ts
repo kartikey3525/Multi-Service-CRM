@@ -79,6 +79,53 @@ export class OrdersRepository {
     return document?.toObject() as OrderDocumentRecord | undefined;
   }
 
+  async attachPartnerDocument(
+    actor: Actor,
+    orderId: Types.ObjectId,
+    input: { fileKey: string; contentType: string; sizeBytes: number },
+    session: ClientSession,
+  ) {
+    if (actor.kind !== 'partner' || !actor.permissions.has(Permission.ordersCreate))
+      throw new ForbiddenException('Order document access is not permitted.');
+    const order = await OrderModel.findOne(
+      scopeToActor(actor, { _id: orderId, partnerId: this.actorPartnerId(actor) }, 'partnerId'),
+    )
+      .session(session)
+      .lean<OrderRecord>();
+    if (!order) return null;
+    const [document] = await OrderDocumentModel.create(
+      [
+        {
+          orderId,
+          partnerId: order.partnerId,
+          ...input,
+          visibility: 'private',
+          status: 'attached',
+          createdBy: new Types.ObjectId(actor.userId),
+        },
+      ],
+      { session },
+    );
+    return document?.toObject() as OrderDocumentRecord | undefined;
+  }
+
+  async listOrderDocuments(actor: Actor, order: OrderRecord, session: ClientSession) {
+    if (actor.kind === 'partner' && !actor.permissions.has(Permission.ordersRead))
+      throw new ForbiddenException('Order document access is not permitted.');
+    if (actor.kind === 'admin' && !actor.permissions.has(Permission.ordersRead))
+      throw new ForbiddenException('Order document access is not permitted.');
+    return OrderDocumentModel.find(
+      scopeToActor(
+        actor,
+        { orderId: order._id, partnerId: order.partnerId, visibility: 'private' },
+        'partnerId',
+      ),
+    )
+      .session(session)
+      .select('orderId partnerId contentType sizeBytes visibility status createdAt completedAt')
+      .lean<OrderDocumentRecord[]>();
+  }
+
   async markCompleted(actor: Actor, order: OrderRecord, session: ClientSession) {
     this.requireAdminPermission(actor, Permission.ordersProcess);
     const now = new Date();

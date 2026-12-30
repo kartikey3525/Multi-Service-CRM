@@ -53,6 +53,25 @@ export function normalizeRejectionReason(value: unknown) {
     .trim();
 }
 
+export function parseOrderDocumentInput(body: unknown) {
+  const value = body && typeof body === 'object' ? (body as Record<string, unknown>) : {};
+  const fileKey = typeof value.fileKey === 'string' ? value.fileKey.trim() : '';
+  const contentType =
+    typeof value.contentType === 'string' ? value.contentType.trim().toLowerCase() : '';
+  const sizeBytes = value.sizeBytes;
+  if (!fileKey || fileKey.startsWith('/') || fileKey.includes('..') || fileKey.length > 500)
+    throw new BadRequestException('A private document key is required.');
+  if (!/^[-a-z0-9]+\/[a-z0-9.+-]+$/.test(contentType))
+    throw new BadRequestException('A valid document content type is required.');
+  if (
+    !Number.isSafeInteger(sizeBytes) ||
+    (sizeBytes as number) < 1 ||
+    (sizeBytes as number) > 25 * 1024 * 1024
+  )
+    throw new BadRequestException('Document size must be between 1 byte and 25 MB.');
+  return { fileKey, contentType, sizeBytes: sizeBytes as number };
+}
+
 @Injectable()
 export class OrdersService {
   constructor(
@@ -147,6 +166,83 @@ export class OrdersService {
       const replay = await this.orders.findIdempotent(actor, parsed.data.idempotencyKey);
       if (!replay) throw error;
       return this.replay(replay, requestHash);
+    }
+  }
+
+  async attachPartnerDocument(actor: Actor, orderId: string, body: unknown) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const input = parseOrderDocumentInput(body);
+    const session = await mongoose.startSession();
+    try {
+      let document;
+      await session.withTransaction(async () => {
+        document = await this.orders.attachPartnerDocument(
+          actor,
+          new mongoose.Types.ObjectId(orderId),
+          input,
+          session,
+        );
+        if (!document) throw new NotFoundException('Order not found.');
+      });
+      return {
+        id: String(document!._id),
+        contentType: document!.contentType,
+        sizeBytes: document!.sizeBytes,
+        visibility: 'private' as const,
+        status: document!.status,
+      };
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async listDocuments(actor: Actor, orderId: string) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const session = await mongoose.startSession();
+    try {
+      const order = await this.orders.findPartnerOrderForRead(
+        actor,
+        new mongoose.Types.ObjectId(orderId),
+      );
+      if (!order) throw new NotFoundException('Order not found.');
+      const docs = await this.orders.listOrderDocuments(actor, order, session);
+      return docs.map((doc) => ({
+        id: String(doc._id),
+        contentType: doc.contentType,
+        sizeBytes: doc.sizeBytes,
+        visibility: 'private' as const,
+        status: doc.status,
+        createdAt: new Date(doc.createdAt).toISOString(),
+      }));
+    } finally {
+      await session.endSession();
+    }
+  }
+
+  async attachAdminDocument(actor: Actor, orderId: string, body: unknown) {
+    if (!mongoose.Types.ObjectId.isValid(orderId)) throw new NotFoundException('Order not found.');
+    const input = parseOrderDocumentInput(body);
+    const session = await mongoose.startSession();
+    try {
+      let document;
+      await session.withTransaction(async () => {
+        document = await this.orders.attachOutputDocument(
+          actor,
+          new mongoose.Types.ObjectId(orderId),
+          input,
+          session,
+        );
+        if (!document) throw new NotFoundException('Order not found.');
+      });
+      return {
+        id: String(document!._id),
+        contentType: document!.contentType,
+        sizeBytes: document!.sizeBytes,
+        visibility: 'private' as const,
+        status: document!.status,
+      };
+    } finally {
+      await session.endSession();
     }
   }
 

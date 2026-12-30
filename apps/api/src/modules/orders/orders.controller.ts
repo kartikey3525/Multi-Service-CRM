@@ -79,6 +79,24 @@ export class OrdersController {
     return this.orders.cancelDraft(request.actor, orderId, body);
   }
 
+  @Post('drafts/:orderId/documents')
+  @RequirePermission(Permission.ordersCreate, 'partner')
+  attachDocument(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Req() request: OrdersRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.attachPartnerDocument(request.actor, orderId, body);
+  }
+
+  @Get(':orderId/documents')
+  @RequirePermission(Permission.ordersRead, 'partner')
+  documents(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.listDocuments(request.actor, orderId);
+  }
+
   @Get(':orderId')
   @RequirePermission(Permission.ordersRead, 'partner')
   detail(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {

@@ -66,6 +66,24 @@ export class AdminOrdersController {
     return this.orders.assignOrder(request.actor, orderId, body);
   }
 
+  @Post(':orderId/documents')
+  @RequirePermission(Permission.ordersProcess, 'admin')
+  attachDocument(
+    @Param('orderId') orderId: string,
+    @Body() body: unknown,
+    @Req() request: OrdersRequest,
+  ) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.attachAdminDocument(request.actor, orderId, body);
+  }
+
+  @Get(':orderId/documents')
+  @RequirePermission(Permission.ordersRead, 'admin')
+  documents(@Param('orderId') orderId: string, @Req() request: OrdersRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.orders.listDocuments(request.actor, orderId);
+  }
+
   @Get()
   @RequirePermission(Permission.ordersRead, 'admin')
   list(

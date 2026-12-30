@@ -708,3 +708,7 @@ passed 5/5. No ledger, balance, or approval semantics changed.
 2026-12-30: Order GST snapshot tests pass 4/4. Submission now snapshots the
 GST-exclusive taxable price, rate, state codes, split tax and GST-inclusive
 hold total in local/test mode; commission remains based on taxable price.
+
+2026-12-30: Added partner/admin private order-document routes with metadata
+validation, size limits, partner isolation and no public URL response. The
+disposable HTTP test is present but awaits `MONGODB_TEST_URI` execution.

@@ -201,3 +201,9 @@ resolves supplier state from company GSTIN and recipient state from the partner
 GSTIN or explicit address state, then reserves the GST-inclusive total. Intra-
 state invoices store CGST/SGST; inter-state invoices store IGST. Missing or
 invalid tax identity blocks submission; production submission remains disabled.
+
+Private order documents use `POST /v1/partner/orders/drafts/:orderId/documents`
+and `POST /v1/admin/orders/:orderId/documents` with a bounded private storage key,
+content type and size. Reads use the corresponding `/documents` GET routes and
+return metadata only; storage keys are never exposed as public URLs. Repository
+queries remain partner-scoped and admin-permission guarded.
