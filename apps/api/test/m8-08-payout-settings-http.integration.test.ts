@@ -16,7 +16,7 @@ import { PayoutSettingsModel } from '../src/modules/commissions/payout.models';
 import { Permission } from '@franchise-crm/shared';
 
 const uri = process.env.MONGODB_TEST_URI;
-const admin = (permissions: Permission[]) => ({
+const admin = (permissions: string[]) => ({
   userId: new Types.ObjectId().toString(),
   kind: 'admin' as const,
   roleKeys: ['test'],

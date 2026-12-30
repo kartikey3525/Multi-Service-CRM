@@ -15,6 +15,7 @@ import { RecurringService } from './recurring.service';
 import { DashboardController } from './dashboard.controller';
 import { DashboardRepository } from './dashboard.repository';
 import { DashboardService } from './dashboard.service';
+import { LeadPagesController } from './lead-pages.controller';
 
 @Module({
   imports: [IdentityModule],
@@ -24,6 +25,7 @@ import { DashboardService } from './dashboard.service';
     ReminderController,
     RecurringController,
     DashboardController,
+    LeadPagesController,
   ],
   providers: [
     CustomerRepository,
