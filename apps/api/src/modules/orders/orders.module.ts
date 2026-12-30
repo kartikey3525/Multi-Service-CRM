@@ -1,6 +1,7 @@
 import { WalletModule } from '../wallet/wallet.module';
 import { BillingModule } from '../billing/billing.module';
 import { CommissionsModule } from '../commissions/commissions.module';
+import { CompanySettingsModule } from '../settings/company-settings.module';
 import { Module } from '@nestjs/common';
 import { CatalogueModule } from '../catalogue/catalogue.module';
 import { IdentityModule } from '../identity/identity.module';
@@ -19,6 +20,7 @@ import { PublicOrdersController } from './public-orders.controller';
     WalletModule,
     BillingModule,
     CommissionsModule,
+    CompanySettingsModule,
   ],
   controllers: [OrdersController, AdminOrdersController, PublicOrdersController],
   providers: [OrdersRepository, OrdersService],

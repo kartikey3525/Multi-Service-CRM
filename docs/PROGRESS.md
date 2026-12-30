@@ -704,3 +704,7 @@ wallet now renders live statement loading, empty/error states and page CSV expor
 Focused real-Mongo HTTP wallet test passed 1/1, API and web typechecks passed,
 and `pnpm exec playwright test e2e/partner-wallet-live.spec.ts --workers=1`
 passed 5/5. No ledger, balance, or approval semantics changed.
+
+2026-12-30: Order GST snapshot tests pass 4/4. Submission now snapshots the
+GST-exclusive taxable price, rate, state codes, split tax and GST-inclusive
+hold total in local/test mode; commission remains based on taxable price.

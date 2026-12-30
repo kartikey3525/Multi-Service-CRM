@@ -7,5 +7,6 @@ import { CompanySettingsService } from './company-settings.service';
   imports: [IdentityModule],
   controllers: [CompanySettingsController],
   providers: [CompanySettingsRepository, CompanySettingsService],
+  exports: [CompanySettingsRepository],
 })
 export class CompanySettingsModule {}

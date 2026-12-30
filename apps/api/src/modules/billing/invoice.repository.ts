@@ -23,6 +23,15 @@ export class InvoiceRepository {
       partnerId: Types.ObjectId;
       amountPaise: number;
       description: string;
+      taxablePaise?: number;
+      gstRateBp?: number;
+      taxPaise?: number;
+      cgstPaise?: number;
+      sgstPaise?: number;
+      igstPaise?: number;
+      supplierStateCode?: string;
+      recipientStateCode?: string;
+      taxType?: 'intra_state' | 'inter_state';
     },
     session: ClientSession,
   ) {
@@ -39,6 +48,8 @@ export class InvoiceRepository {
       .lean<InvoiceRecord>();
     if (existing) return existing;
     const now = new Date();
+    const taxablePaise = input.taxablePaise ?? input.amountPaise;
+    const taxPaise = input.taxPaise ?? input.amountPaise - taxablePaise;
     const invoice: InvoiceRecord = {
       number: `ORD-${input.orderId.toHexString()}`,
       financialYear: orderFinancialYearFor(now),
@@ -46,10 +57,21 @@ export class InvoiceRepository {
       partnerId: input.partnerId,
       orderId: input.orderId,
       lines: [
-        { description: input.description, quantity: 1, unitPaise: input.amountPaise, gstRateBp: 0 },
+        {
+          description: input.description,
+          quantity: 1,
+          unitPaise: taxablePaise,
+          gstRateBp: input.gstRateBp ?? 0,
+        },
       ],
-      subtotalPaise: input.amountPaise,
-      taxPaise: 0,
+      subtotalPaise: taxablePaise,
+      taxPaise,
+      ...(input.cgstPaise === undefined ? {} : { cgstPaise: input.cgstPaise }),
+      ...(input.sgstPaise === undefined ? {} : { sgstPaise: input.sgstPaise }),
+      ...(input.igstPaise === undefined ? {} : { igstPaise: input.igstPaise }),
+      ...(input.supplierStateCode ? { supplierStateCode: input.supplierStateCode } : {}),
+      ...(input.recipientStateCode ? { recipientStateCode: input.recipientStateCode } : {}),
+      ...(input.taxType ? { taxType: input.taxType } : {}),
       totalPaise: input.amountPaise,
       status: 'issued',
       issuedAt: now,

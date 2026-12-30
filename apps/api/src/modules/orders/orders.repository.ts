@@ -292,6 +292,17 @@ export class OrdersRepository {
     order: OrderRecord,
     walletId: Types.ObjectId,
     amountPaise: number,
+    taxSnapshot: {
+      taxablePaise: number;
+      gstRateBp: number;
+      taxPaise: number;
+      cgstPaise: number;
+      sgstPaise: number;
+      igstPaise: number;
+      supplierStateCode: string;
+      recipientStateCode: string;
+      taxType: 'intra_state' | 'inter_state';
+    },
     pricingRevision: number,
     session: ClientSession,
   ) {
@@ -303,6 +314,7 @@ export class OrdersRepository {
         $set: {
           status: 'submitted',
           totalPaise: amountPaise,
+          ...taxSnapshot,
           pricingRevision,
           approvedAt: new Date(),
         },

@@ -37,6 +37,9 @@ import { AuditService } from '../identity/audit.service';
 import { OrdersRepository } from './orders.repository';
 import type { OrderRecord } from './models';
 import { ORDER_COMPLETION_COMMISSION, type CompletionCommission } from './completion-commission';
+import { CompanySettingsRepository } from '../settings/company-settings.repository';
+import { decryptField } from '../identity/security';
+import { resolveGstSnapshot } from '../billing/gst';
 export { ORDER_COMPLETION_COMMISSION } from './completion-commission';
 
 export function normalizeRejectionReason(value: unknown) {
@@ -62,6 +65,7 @@ export class OrdersService {
     @Inject(WalletReconciliationRepository)
     private readonly reconciliation: WalletReconciliationRepository,
     @Inject(InvoiceRepository) private readonly invoices: InvoiceRepository,
+    @Inject(CompanySettingsRepository) private readonly companySettings: CompanySettingsRepository,
     @Optional()
     @Inject(ORDER_COMPLETION_COMMISSION)
     private readonly commission?: CompletionCommission,
@@ -297,10 +301,37 @@ export class OrdersService {
               'The approved service price or exact form version is unavailable.',
             );
 
+          const company = await this.companySettings.getForOrder();
+          const recipient = await this.partners.findOrderRecipientTaxIdentity(
+            actor,
+            order.partnerId,
+            session,
+          );
+          const encryptionKey = process.env.FIELD_ENCRYPTION_KEY;
+          const recipientGstin = recipient?.gstinEnc
+            ? encryptionKey
+              ? decryptField(recipient.gstinEnc, encryptionKey)
+              : undefined
+            : undefined;
+          let taxSnapshot;
+          try {
+            taxSnapshot = resolveGstSnapshot(
+              amountPaise,
+              orderable.pricing.gstRateBps,
+              company?.gstin,
+              recipientGstin,
+              recipient?.state,
+            );
+          } catch (error) {
+            throw new ConflictException({
+              code: 'ORDER_GST_DETAILS_REQUIRED',
+              message: error instanceof Error ? error.message : 'Valid GST details are required.',
+            });
+          }
           const wallet = await this.wallets.reserveForOrder(
             actor,
             order.partnerId,
-            amountPaise,
+            taxSnapshot.totalPaise,
             session,
           );
           if (!wallet)
@@ -312,7 +343,8 @@ export class OrdersService {
             actor,
             order,
             wallet._id,
-            amountPaise,
+            taxSnapshot.totalPaise,
+            taxSnapshot,
             orderable.pricing.revision,
             session,
           );
@@ -456,10 +488,11 @@ export class OrdersService {
           const hold = await this.orders.findActiveHold(actor, order, session);
           if (!hold) throw new ConflictException('Active order hold not found.');
           const amountPaise = hold.amountPaise;
+          const commissionBasePaise = order.taxablePaise ?? amountPaise;
           await this.commission.creditForCompletion(
             actor,
             order,
-            amountPaise,
+            commissionBasePaise,
             session,
             hold.walletId,
           );
@@ -493,6 +526,19 @@ export class OrdersService {
               partnerId: order.partnerId,
               amountPaise,
               description: order.serviceSnapshot.name,
+              ...(typeof order.taxablePaise !== 'number' || typeof order.gstRateBp !== 'number'
+                ? {}
+                : {
+                    taxablePaise: order.taxablePaise,
+                    gstRateBp: order.gstRateBp,
+                    taxPaise: order.taxPaise ?? 0,
+                    cgstPaise: order.cgstPaise ?? 0,
+                    sgstPaise: order.sgstPaise ?? 0,
+                    igstPaise: order.igstPaise ?? 0,
+                    supplierStateCode: order.supplierStateCode,
+                    recipientStateCode: order.recipientStateCode,
+                    taxType: order.taxType,
+                  }),
             },
             session,
           );

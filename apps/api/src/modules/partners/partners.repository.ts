@@ -24,6 +24,14 @@ export class PartnersRepository {
     return PartnerModel.findOne(scopeToActor(actor, filter, '_id'));
   }
 
+  findOrderRecipientTaxIdentity(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
+    this.requireRead(actor, 'orders.create');
+    return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))
+      .select('state gstinEnc')
+      .session(session)
+      .lean<{ state?: string; gstinEnc?: string }>();
+  }
+
   async findTierForOrder(actor: Actor, partnerId: Types.ObjectId, session: ClientSession) {
     this.requireAdminBypass(actor, Permission.ordersProcess);
     return PartnerModel.findOne(scopeToActor(actor, { _id: partnerId }, '_id'))

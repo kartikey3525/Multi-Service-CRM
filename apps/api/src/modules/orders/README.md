@@ -193,3 +193,11 @@ single Mongo transaction. Replays return the original rejected result without
 overwriting its reason; hold mismatches are flagged outside the aborted
 transaction. Partner projections expose only the generic rejected status/event.
 Gate C remains open.
+
+## GST-inclusive order totals (local/test only)
+
+Order submission snapshots the service's GST-exclusive taxable price and rate,
+resolves supplier state from company GSTIN and recipient state from the partner
+GSTIN or explicit address state, then reserves the GST-inclusive total. Intra-
+state invoices store CGST/SGST; inter-state invoices store IGST. Missing or
+invalid tax identity blocks submission; production submission remains disabled.

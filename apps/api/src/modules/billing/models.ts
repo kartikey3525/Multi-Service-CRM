@@ -41,6 +41,12 @@ export interface InvoiceRecord {
   lines: InvoiceLineRecord[];
   subtotalPaise: number;
   taxPaise: number;
+  cgstPaise?: number;
+  sgstPaise?: number;
+  igstPaise?: number;
+  supplierStateCode?: string;
+  recipientStateCode?: string;
+  taxType?: 'intra_state' | 'inter_state';
   totalPaise: number;
   status: InvoiceStatus;
   pdfKey?: string;
@@ -148,6 +154,12 @@ const invoiceSchema = new Schema<InvoiceRecord>(
     },
     subtotalPaise: { type: Number, required: true, min: 0, validate: integerPaise },
     taxPaise: { type: Number, required: true, min: 0, validate: integerPaise },
+    cgstPaise: { type: Number, min: 0, validate: integerPaise },
+    sgstPaise: { type: Number, min: 0, validate: integerPaise },
+    igstPaise: { type: Number, min: 0, validate: integerPaise },
+    supplierStateCode: { type: String, match: /^\d{2}$/ },
+    recipientStateCode: { type: String, match: /^\d{2}$/ },
+    taxType: { type: String, enum: ['intra_state', 'inter_state'] },
     totalPaise: { type: Number, required: true, min: 0, validate: integerPaise },
     status: { type: String, enum: ['draft', 'issued', 'paid', 'void'], required: true },
     pdfKey: String,

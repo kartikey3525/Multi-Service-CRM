@@ -15,6 +15,10 @@ export class CompanySettingsRepository {
       .select('companyName address gstin updatedAt')
       .lean();
   }
+
+  async getForOrder() {
+    return CompanySettingsModel.findOne({ key: 'company' }).select('gstin').lean();
+  }
   async put(actor: Actor, input: { companyName: string; address: string; gstin: string }) {
     this.require(actor, Permission.settingsManage);
     return CompanySettingsModel.findOneAndUpdate(

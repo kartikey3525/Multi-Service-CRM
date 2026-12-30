@@ -258,3 +258,8 @@ new customer fields or cross-partner deduplication rule is invented.
 - Does section 393 require deduction when commission is credited, when paid, or whichever occurs first for this partner arrangement? The implementation currently calculates at payout batching and must remain off until confirmed.
 - Should unpaid commission carried from a prior April–March year be excluded from the current year's threshold basis, or included when later paid?
 - If a reversal occurs after TDS was deducted, should the reversal reduce the current-year basis, create a refund/adjustment, or be handled in the next return?
+
+### Accountant review — order GST recipient and place of supply
+
+- For an order invoice, is the partner who pays the platform the recipient for GST purposes, or must the end customer be the recipient?
+- Do any services in the catalogue have special place-of-supply rules that override the partner's registered GSTIN state or address state?

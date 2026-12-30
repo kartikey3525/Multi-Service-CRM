@@ -15,6 +15,15 @@ export interface OrderRecord {
     answers: Record<string, string | number | boolean>;
   };
   pricingRevision: number;
+  taxablePaise?: number | null;
+  gstRateBp?: number | null;
+  taxPaise?: number | null;
+  cgstPaise?: number | null;
+  sgstPaise?: number | null;
+  igstPaise?: number | null;
+  supplierStateCode?: string;
+  recipientStateCode?: string;
+  taxType?: 'intra_state' | 'inter_state';
   totalPaise: number | null;
   approvedAt?: Date;
   status:
@@ -41,6 +50,12 @@ export interface OrderRecord {
   updatedAt: Date;
 }
 
+const integerPaise = {
+  validator: (value: number | null) =>
+    value === null || (Number.isSafeInteger(value) && value >= 0),
+  message: 'Money must be a non-negative safe integer number of paise.',
+};
+
 const orderSchema = new Schema<OrderRecord>(
   {
     partnerId: { type: Schema.Types.ObjectId, required: true },
@@ -64,6 +79,15 @@ const orderSchema = new Schema<OrderRecord>(
       answers: { type: Schema.Types.Mixed, required: true },
     },
     pricingRevision: { type: Number, required: true, min: 1, validate: Number.isSafeInteger },
+    taxablePaise: { type: Number, default: null, validate: integerPaise },
+    gstRateBp: { type: Number, default: null, min: 0, validate: integerPaise },
+    taxPaise: { type: Number, default: null, validate: integerPaise },
+    cgstPaise: { type: Number, default: null, validate: integerPaise },
+    sgstPaise: { type: Number, default: null, validate: integerPaise },
+    igstPaise: { type: Number, default: null, validate: integerPaise },
+    supplierStateCode: { type: String, match: /^\d{2}$/ },
+    recipientStateCode: { type: String, match: /^\d{2}$/ },
+    taxType: { type: String, enum: ['intra_state', 'inter_state'] },
     totalPaise: {
       type: Schema.Types.Mixed,
       default: null,
