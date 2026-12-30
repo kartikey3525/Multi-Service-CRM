@@ -1,11 +1,11 @@
-import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
+import mongoose from 'mongoose';
+import 'reflect-metadata';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/http-exception.filter';
 import { requestIdMiddleware } from './common/request-id.middleware';
-import { loadConfig } from './config';
-import mongoose from 'mongoose';
 import { securityHeadersMiddleware } from './common/security-headers.middleware';
+import { loadConfig } from './config';
 
 async function bootstrap(): Promise<void> {
   const config = loadConfig();
@@ -24,9 +24,15 @@ async function bootstrap(): Promise<void> {
 }
 
 void bootstrap().catch((error: unknown) => {
-  const safeMessage = error instanceof Error ? error.name : 'unknown startup error';
+  const detail = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+
   console.error(
-    JSON.stringify({ level: 'error', message: 'api_start_failed', error: safeMessage }),
+    JSON.stringify({
+      level: 'error',
+      message: 'api_start_failed',
+      error: detail,
+    }),
   );
+
   process.exitCode = 1;
 });
