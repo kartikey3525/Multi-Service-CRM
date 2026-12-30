@@ -30,3 +30,9 @@ These are illustrative calculations only, not production settings:
 - Migration, real-Mongo concurrency, replay, rollback, and balance-bound evidence are still open unless separately recorded.
 
 Known risks remain: TDS settings need accountant approval; external bank transfer is outside the system; off-server backup, scheduling, and owner UAT are separate release actions. Do not mark this document reviewed or owner-accepted here.
+
+# TDS annual-basis implementation (owner review still pending)
+
+The authorized code change calculates, per partner and Asia/Kolkata April–March year, commission credits less reversal entries. Once the basis strictly exceeds the configured threshold, tax is calculated on the whole basis with half-paisa-safe integer rounding. Each batched payout stores the financial year, basis, due, applied amount, and carry-forward shortfall; existing batched/paid applications are deducted before a new application. A per-partner/year Mongo lock serializes concurrent batch calculations. Payouts without PAN remain blocked. TDS defaults remain disabled.
+
+This does not change wallet or ledger settlement amounts and is not approval to switch M8-07 on. Accountant confirmation is still required for section 393 timing, prior-year unpaid balances, and post-deduction reversals (see `docs/QUESTIONS.md`).

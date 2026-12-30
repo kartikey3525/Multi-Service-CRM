@@ -24,7 +24,7 @@ export interface CommissionEntryRecord {
   partnerId: Types.ObjectId;
   orderId: Types.ObjectId;
   type: 'commission';
-  direction: 'credit';
+  direction: 'credit' | 'reversal';
   amountPaise: number;
   sourcePaise: number;
   rateBps?: number;
@@ -61,7 +61,7 @@ const entrySchema = new Schema<CommissionEntryRecord>(
     partnerId: { type: Schema.Types.ObjectId, required: true },
     orderId: { type: Schema.Types.ObjectId, required: true },
     type: { type: String, enum: ['commission'], required: true },
-    direction: { type: String, enum: ['credit'], required: true },
+    direction: { type: String, enum: ['credit', 'reversal'], required: true },
     amountPaise: { ...paise, required: true },
     sourcePaise: { ...paise, required: true },
     rateBps: paise,

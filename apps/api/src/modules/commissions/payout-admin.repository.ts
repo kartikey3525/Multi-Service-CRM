@@ -8,7 +8,9 @@ import {
   PayoutBatchModel,
   PayoutRequestModel,
   PayoutSettingsModel,
+  PayoutTdsLockModel,
 } from './payout.models';
+import { CommissionEntryModel } from './commission.models';
 
 @Injectable()
 export class PayoutAdminRepository {
@@ -74,6 +76,61 @@ export class PayoutAdminRepository {
       .session(session)
       .lean();
   }
+  async annualTds(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    from: Date,
+    to: Date,
+    session: ClientSession,
+  ) {
+    this.require(actor);
+    const entries = await CommissionEntryModel.find({
+      partnerId,
+      type: 'commission',
+      createdAt: { $gte: from, $lt: to },
+    })
+      .session(session)
+      .select('amountPaise direction')
+      .lean();
+    return entries.reduce(
+      (sum, entry) =>
+        sum + (entry.direction === 'reversal' ? -entry.amountPaise : entry.amountPaise),
+      0,
+    );
+  }
+  async lockTds(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    financialYear: string,
+    session: ClientSession,
+  ) {
+    this.require(actor);
+    await PayoutTdsLockModel.findOneAndUpdate(
+      { partnerId, financialYear } as never,
+      { $setOnInsert: { partnerId, financialYear }, $inc: { version: 1 } },
+      { upsert: true, returnDocument: 'after', session },
+    );
+  }
+  async tdsApplied(
+    actor: Actor,
+    partnerId: Types.ObjectId,
+    financialYear: string,
+    session: ClientSession,
+  ) {
+    this.require(actor);
+    const rows = await PayoutRequestModel.find({
+      partnerId,
+      financialYear,
+      status: { $in: ['batched', 'paid'] },
+    } as never)
+      .session(session)
+      .select('tdsAppliedPaise')
+      .lean();
+    return (rows as Array<{ tdsAppliedPaise?: number }>).reduce(
+      (sum, row) => sum + (row.tdsAppliedPaise ?? 0),
+      0,
+    );
+  }
   async createBatch(actor: Actor, input: Record<string, unknown>, session: ClientSession) {
     this.require(actor);
     const [batch] = await PayoutBatchModel.create([input], { session });
@@ -93,15 +150,27 @@ export class PayoutAdminRepository {
     ids: Types.ObjectId[],
     batchId: Types.ObjectId,
     session: ClientSession,
+    calculations?: Array<{
+      requestId: Types.ObjectId;
+      financialYear: string;
+      tdsBasisPaise: number;
+      tdsDuePaise: number;
+      tdsAppliedPaise: number;
+      tdsShortfallPaise: number;
+    }>,
   ) {
     this.require(actor);
-    const result = await PayoutRequestModel.updateMany(
-      scopeToActor(actor, { _id: { $in: ids }, status: 'pending' }, 'partnerId') as never,
-      { $set: { status: 'batched', batchId } },
-      { session },
-    );
-    if (result.modifiedCount !== ids.length)
-      throw new Error('Payout requests changed during batch creation.');
+    for (const id of ids) {
+      const calculation = calculations?.find((row) => String(row.requestId) === String(id));
+      const { requestId: _requestId, ...storedCalculation } = calculation ?? {};
+      const result = await PayoutRequestModel.updateOne(
+        scopeToActor(actor, { _id: id, status: 'pending' }, 'partnerId') as never,
+        { $set: { status: 'batched', batchId, ...storedCalculation } },
+        { session },
+      );
+      if (result.modifiedCount !== 1)
+        throw new Error('Payout requests changed during batch creation.');
+    }
   }
   async findBatch(actor: Actor, id: Types.ObjectId, session?: ClientSession) {
     this.require(actor);

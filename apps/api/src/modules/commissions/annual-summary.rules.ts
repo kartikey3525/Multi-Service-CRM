@@ -1,6 +1,6 @@
 export type AnnualCommissionRow = {
   amountPaise: number;
-  direction?: 'credit' | 'debit';
+  direction?: 'credit' | 'debit' | 'reversal';
 };
 
 export function financialYearRange(yearValue: unknown) {
@@ -20,7 +20,8 @@ export function summarizeAnnualCommission(rows: AnnualCommissionRow[]) {
   for (const row of rows) {
     if (!Number.isSafeInteger(row.amountPaise) || row.amountPaise < 0)
       throw new Error('Commission amounts must be safe integer paise.');
-    if (row.direction === 'debit') reversalsPaise += row.amountPaise;
+    if (row.direction === 'debit' || row.direction === 'reversal')
+      reversalsPaise += row.amountPaise;
     else creditsPaise += row.amountPaise;
     if (!Number.isSafeInteger(creditsPaise) || !Number.isSafeInteger(reversalsPaise))
       throw new Error('Commission totals exceed safe integer paise.');

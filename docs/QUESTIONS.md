@@ -252,3 +252,9 @@ without creating a second customer; (4) import/export actions append audit rows;
 (5) tests cover partner isolation and real HTTP behavior. Assumption: duplicate
 mobile means an existing or repeated mobile in the importing partner scope; no
 new customer fields or cross-partner deduplication rule is invented.
+
+### Accountant review — M8-07 TDS (Income-tax Act 2025, section 393)
+
+- Does section 393 require deduction when commission is credited, when paid, or whichever occurs first for this partner arrangement? The implementation currently calculates at payout batching and must remain off until confirmed.
+- Should unpaid commission carried from a prior April–March year be excluded from the current year's threshold basis, or included when later paid?
+- If a reversal occurs after TDS was deducted, should the reversal reduce the current-year basis, create a refund/adjustment, or be handled in the next return?

@@ -4,7 +4,13 @@ import { Types } from 'mongoose';
 import type { Actor } from '../../common/actor';
 import { LedgerRepository } from '../wallet/ledger.repository';
 import { WalletRepository } from '../wallet/wallet.repository';
-import { payoutCsv, computePayoutTax, validateBankReference } from './payout-batch-rules';
+import {
+  payoutCsv,
+  computeAnnualTds,
+  allocateTds,
+  financialYearBounds,
+  validateBankReference,
+} from './payout-batch-rules';
 import { PayoutAdminRepository } from './payout-admin.repository';
 import { defaultPayoutSettings, parsePayoutSettings } from './payout-settings.rules';
 import { AuditService } from '../identity/audit.service';
@@ -88,14 +94,42 @@ export class PayoutAdminService {
         );
         if (requests.length !== ids.length)
           throw new ConflictException('Only pending unbatched payout requests may be selected.');
-        const rows = requests.map((request) => ({
-          request,
-          ...computePayoutTax(
-            request.amountPaise,
+        const rows = [] as Array<any>;
+        const lockedYears = new Set<string>();
+        for (const request of requests) {
+          const fy = financialYearBounds(new Date());
+          if (!lockedYears.has(`${request.partnerId}:${fy.name}`)) {
+            await this.repo.lockTds(actor, request.partnerId, fy.name, session);
+            lockedYears.add(`${request.partnerId}:${fy.name}`);
+          }
+          const basisPaise = Math.max(
+            0,
+            await this.repo.annualTds(actor, request.partnerId, fy.from, fy.to, session),
+          );
+          const due = computeAnnualTds(
+            basisPaise,
             settings.tdsRateBps!,
             settings.tdsThresholdPaise!,
-          ),
-        }));
+          );
+          const alreadyAppliedPaise = await this.repo.tdsApplied(
+            actor,
+            request.partnerId,
+            fy.name,
+            session,
+          );
+          const allocation = allocateTds(due.duePaise, alreadyAppliedPaise, request.amountPaise);
+          rows.push({
+            request,
+            grossPaise: request.amountPaise,
+            tdsPaise: allocation.appliedPaise,
+            netPaise: request.amountPaise - allocation.appliedPaise,
+            financialYear: fy.name,
+            tdsBasisPaise: basisPaise,
+            tdsDuePaise: due.duePaise,
+            tdsAppliedPaise: allocation.appliedPaise,
+            tdsShortfallPaise: allocation.shortfallPaise,
+          });
+        }
         const totals = rows.reduce(
           (sum, row) => ({
             grossPaise: sum.grossPaise + row.grossPaise,
@@ -126,6 +160,11 @@ export class PayoutAdminService {
             amountPaise: row.grossPaise,
             tdsPaise: row.tdsPaise,
             netPaise: row.netPaise,
+            financialYear: row.financialYear,
+            tdsBasisPaise: row.tdsBasisPaise,
+            tdsDuePaise: row.tdsDuePaise,
+            tdsAppliedPaise: row.tdsAppliedPaise,
+            tdsShortfallPaise: row.tdsShortfallPaise,
           })),
           session,
         );
@@ -134,6 +173,14 @@ export class PayoutAdminService {
           requests.map((r) => r._id),
           batch._id,
           session,
+          rows.map((row) => ({
+            requestId: row.request._id,
+            financialYear: row.financialYear,
+            tdsBasisPaise: row.tdsBasisPaise,
+            tdsDuePaise: row.tdsDuePaise,
+            tdsAppliedPaise: row.tdsAppliedPaise,
+            tdsShortfallPaise: row.tdsShortfallPaise,
+          })),
         );
         await this.repo.audit(
           actor,

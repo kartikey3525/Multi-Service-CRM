@@ -13,6 +13,11 @@ export interface PayoutRequestRecord {
   updatedAt: Date;
   idempotencyKey: string;
   batchId?: Types.ObjectId;
+  financialYear: string;
+  tdsBasisPaise: number;
+  tdsDuePaise: number;
+  tdsAppliedPaise: number;
+  tdsShortfallPaise: number;
 }
 export interface PayoutBatchRecord {
   _id: Types.ObjectId;
@@ -35,6 +40,11 @@ export interface PayoutBatchEntryRecord {
   tdsPaise: number;
   netPaise: number;
   createdAt: Date;
+  financialYear: string;
+  tdsBasisPaise: number;
+  tdsDuePaise: number;
+  tdsAppliedPaise: number;
+  tdsShortfallPaise: number;
 }
 export interface PayoutSettingsRecord {
   _id: Types.ObjectId;
@@ -57,6 +67,11 @@ const requestSchema = new Schema<PayoutRequestRecord>(
     },
     idempotencyKey: { type: String, required: true, trim: true },
     batchId: { type: Schema.Types.ObjectId },
+    financialYear: { type: String },
+    tdsBasisPaise: { type: Number, required: false, validate: Number.isSafeInteger },
+    tdsDuePaise: { ...paise, required: false },
+    tdsAppliedPaise: { ...paise, required: false },
+    tdsShortfallPaise: { ...paise, required: false },
   },
   { collection: 'payout_requests', timestamps: true, strict: 'throw' },
 );
@@ -114,6 +129,11 @@ const entrySchema = new Schema<PayoutBatchEntryRecord>(
     tdsPaise: { ...paise, required: true, default: 0 },
     netPaise: { ...paise, required: true, default: 0 },
     createdAt: { type: Date, required: true, default: Date.now },
+    financialYear: { type: String, required: true },
+    tdsBasisPaise: { type: Number, required: true, validate: Number.isSafeInteger },
+    tdsDuePaise: { ...paise, required: true },
+    tdsAppliedPaise: { ...paise, required: true },
+    tdsShortfallPaise: { ...paise, required: true },
   },
   { collection: 'payout_batch_entries', versionKey: false, strict: 'throw' },
 );
@@ -135,3 +155,18 @@ export const PayoutSettingsModel = ((mongoose.models.PayoutSettings as
     'PayoutSettings',
     settingsSchema,
   )) as unknown as mongoose.Model<PayoutSettingsRecord>;
+
+const tdsLockSchema = new Schema(
+  {
+    partnerId: { type: Schema.Types.ObjectId, required: true },
+    financialYear: { type: String, required: true },
+    version: { type: Number, required: true, default: 0 },
+  },
+  { collection: 'payout_tds_locks', strict: 'throw' },
+);
+tdsLockSchema.index(
+  { partnerId: 1, financialYear: 1 },
+  { unique: true, name: 'payout_tds_lock_unique' },
+);
+export const PayoutTdsLockModel =
+  mongoose.models.PayoutTdsLock ?? mongoose.model('PayoutTdsLock', tdsLockSchema);

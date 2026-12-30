@@ -16,6 +16,41 @@ export function computePayoutTax(grossPaise: number, rateBps: number, thresholdP
   return { grossPaise, tdsPaise, netPaise };
 }
 
+export function financialYearBounds(at: Date) {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(at);
+  const year = Number(parts.find((part) => part.type === 'year')?.value);
+  const month = Number(parts.find((part) => part.type === 'month')?.value);
+  const startYear = month >= 4 ? year : year - 1;
+  return {
+    name: `${startYear}-${startYear + 1}`,
+    from: new Date(Date.UTC(startYear, 3, 1, -6, -30)),
+    to: new Date(Date.UTC(startYear + 1, 3, 1, -6, -30)),
+  };
+}
+
+export function computeAnnualTds(basisPaise: number, rateBps: number, thresholdPaise: number) {
+  if (
+    ![basisPaise, rateBps, thresholdPaise].every(Number.isSafeInteger) ||
+    basisPaise < 0 ||
+    rateBps < 0 ||
+    thresholdPaise < 0
+  )
+    throw new RangeError('INTEGER');
+  const duePaise =
+    basisPaise > thresholdPaise ? Money.fromPaise(basisPaise).percent(rateBps).paise : 0;
+  return { basisPaise, duePaise };
+}
+
+export function allocateTds(duePaise: number, alreadyAppliedPaise: number, payoutPaise: number) {
+  const remainingPaise = Math.max(0, duePaise - alreadyAppliedPaise);
+  const appliedPaise = Math.min(payoutPaise, remainingPaise);
+  return { appliedPaise, shortfallPaise: remainingPaise - appliedPaise };
+}
+
 export function validateBankReference(value: unknown) {
   const reference = typeof value === 'string' ? value.trim() : '';
   if (!reference || reference.length > 120 || /[\r\n]/.test(reference))
