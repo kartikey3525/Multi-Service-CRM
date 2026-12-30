@@ -128,6 +128,40 @@ export class LedgerRepository {
     return { items, total };
   }
 
+  async listForPartner(
+    actor: Actor,
+    input: { page: number; pageSize: number; type?: 'credit' | 'debit'; query?: string },
+  ) {
+    if (actor.kind !== 'partner' || !actor.permissions.has(Permission.walletRead))
+      throw new ForbiddenException('Partner wallet ledger read permission is required.');
+    const filter: Record<string, unknown> = {};
+    if (input.type) filter.type = input.type;
+    const query = input.query?.trim();
+    if (query) {
+      const escaped = query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const search: Record<string, unknown>[] = [
+        { description: { $regex: escaped, $options: 'i' } },
+      ];
+      if (Types.ObjectId.isValid(query)) {
+        search.push({ _id: new Types.ObjectId(query) }, { referenceId: new Types.ObjectId(query) });
+      }
+      filter.$or = search;
+    }
+    const scoped = scopeToActor(actor, filter, 'partnerId');
+    const [items, total] = await Promise.all([
+      LedgerEntryModel.find(scoped)
+        .select(
+          'partnerId walletId type amountPaise balanceAfterPaise referenceType referenceId description createdAt',
+        )
+        .sort({ createdAt: -1, _id: -1 })
+        .skip((input.page - 1) * input.pageSize)
+        .limit(input.pageSize)
+        .lean(),
+      LedgerEntryModel.countDocuments(scoped),
+    ]);
+    return { items, total };
+  }
+
   async findForFinance(actor: Actor, idempotencyKey: string, session: ClientSession) {
     requireFinanceAdmin(actor);
     return LedgerEntryModel.findOne(scopeToActor(actor, { idempotencyKey }, 'partnerId'))

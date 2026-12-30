@@ -14,7 +14,7 @@ test('partner wallet hydrates without a client/server date mismatch', async ({ p
   expect(errors.filter((message) => message.includes('Minified React error #418'))).toEqual([]);
 });
 
-test('live partner wallet loads and submits top-ups without requesting the unreviewed ledger', async ({
+test('live partner wallet loads statements and submits top-ups through the API', async ({
   page,
 }) => {
   let ledgerRequests = 0;
@@ -94,22 +94,35 @@ test('live partner wallet loads and submits top-ups without requesting the unrev
       json: { items: requests, total: requests.length, page: 1, pageSize: 100 },
     });
   });
-  await page.route('**/api/v1/partner/wallet/ledger', async (route) => {
+  await page.route('**/api/v1/partner/wallet/ledger**', async (route) => {
     ledgerRequests += 1;
     await route.fulfill({
-      status: 404,
       contentType: 'application/json',
-      json: { message: 'Not found' },
+      json: {
+        items: [
+          {
+            id: 'ledger-1',
+            createdAt: '2026-11-27T10:00:00.000Z',
+            type: 'credit',
+            description: 'Opening credit',
+            amountPaise: 185000,
+            balanceAfterPaise: 185000,
+            referenceId: 'topup-1',
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 25,
+      },
     });
   });
 
   await page.goto('/partner/wallet');
   await expect(page.getByRole('heading', { name: 'Available to spend' })).toBeVisible();
-  await expect(page.getByText('₹1,850.00')).toBeVisible();
-  await expect(page.getByText('₹250.00')).toBeVisible();
+  await expect(page.getByRole('strong').filter({ hasText: '₹1,850.00' })).toBeVisible();
+  await expect(page.getByRole('strong').filter({ hasText: '₹250.00' })).toBeVisible();
   await expect(page.getByRole('row').filter({ hasText: 'BANK-901' })).toContainText('approved');
-  await expect(page.getByText(/statement.*unavailable/i)).toBeVisible();
-  expect(ledgerRequests).toBe(0);
+  await expect.poll(() => ledgerRequests).toBeGreaterThan(0);
 
   await page.getByLabel('Amount (₹)').fill('12.34');
   await page.getByLabel('Fresh 2FA code').fill('123456');
@@ -130,7 +143,7 @@ test('live partner wallet loads and submits top-ups without requesting the unrev
   expect(submittedBody).toContain('123456');
   expect(submittedBody).toContain('NEW-REF');
   expect(submittedBody).toContain('payment.png');
-  expect(ledgerRequests).toBe(0);
+  expect(ledgerRequests).toBeGreaterThan(0);
 });
 
 test('live partner wallet reports API permission failures without showing demo balances', async ({
@@ -153,6 +166,12 @@ test('live partner wallet reports API permission failures without showing demo b
     route.fulfill({
       contentType: 'application/json',
       json: { items: [], total: 0, page: 1, pageSize: 100 },
+    }),
+  );
+  await page.route('**/api/v1/partner/wallet/ledger**', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      json: { items: [], total: 0, page: 1, pageSize: 25 },
     }),
   );
 

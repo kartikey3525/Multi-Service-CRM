@@ -505,6 +505,12 @@ Verification on 2026-11-28:
 
 M4-06 owner review and Gate B remain pending. The partner wallet statement is deliberately unavailable in live API mode until ledger read access has received owner line-by-line review; the finance/admin ledger UI is still not switched to the live API.
 
+Wallet follow-up (2026-12-30): the live partner statement is now backed by
+`GET /v1/partner/wallet/ledger`, with actor-scoped pagination, type/search
+filters and page CSV export. Disposable real-Mongo HTTP coverage passed 1/1;
+the focused wallet browser file passed 5/5 and API/web typechecks passed. This
+adds read-only access only; ledger, balance and approval behavior is unchanged.
+
 ## M4-08 finance top-up private proof download (2026-11-28)
 
 Preconditions verified: branch `frontend-demo` was clean at M4-07 commit `bc7074f`; M4-08 was the next unchecked B4 task. Gate B remains unreviewed because the M4-06 owner line-by-line ledger review is pending. The nine development Compose services were running; all eight services with health checks were healthy, while Mongo Express has no health check. A read-only Mongo query confirmed `202611290017-topup-approval-ledger.js` in `crm.migration_changelog` and zero wallet, top-up, and immutable-ledger records. Local data and named volumes were not changed. The M4-08 gap, scope, acceptance criteria, and assumptions are recorded as agent-proposed, pending owner confirmation in `QUESTIONS.md` item 38.

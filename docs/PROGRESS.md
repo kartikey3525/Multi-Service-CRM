@@ -697,3 +697,10 @@ material, not by the health controller; the test also now waits on the real
 health endpoint condition while retaining `.status === 200`. The isolated
 authenticated run passed 1/1. `docs/M8-07_OWNER_REVIEW.md` remains pending
 owner review; UAT and external owner-action checks remain unrun.
+
+2026-12-30: Wallet API-mode completion: added partner-scoped ledger statements
+with bounded type/search filters and partner-isolation HTTP coverage; partner
+wallet now renders live statement loading, empty/error states and page CSV export.
+Focused real-Mongo HTTP wallet test passed 1/1, API and web typechecks passed,
+and `pnpm exec playwright test e2e/partner-wallet-live.spec.ts --workers=1`
+passed 5/5. No ledger, balance, or approval semantics changed.

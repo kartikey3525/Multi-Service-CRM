@@ -35,6 +35,7 @@ const money = (value: unknown) =>
     : '—';
 const label = (value: unknown) => String(value ?? '—').replaceAll('_', ' ');
 const when = (value: unknown) => (value ? new Date(String(value)).toISOString().slice(0, 10) : '—');
+const csvCell = (value: unknown) => `"${String(value ?? '').replaceAll('"', '""')}"`;
 
 const viewConfig: Record<string, { title: string; description: string; endpoint?: string }> = {
   'new-order': {
@@ -107,6 +108,12 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [orderStatus, setOrderStatus] = useState<PartnerOrderListStatus | ''>('');
   const orderRequest = useRef(0);
   const [ledger, setLedger] = useState<Row[]>([]);
+  const [walletLedgerLoading, setWalletLedgerLoading] = useState(false);
+  const [walletLedgerPage, setWalletLedgerPage] = useState(1);
+  const [walletLedgerTotal, setWalletLedgerTotal] = useState(0);
+  const [walletLedgerQuery, setWalletLedgerQuery] = useState('');
+  const [walletLedgerSearch, setWalletLedgerSearch] = useState('');
+  const [walletLedgerType, setWalletLedgerType] = useState('');
   const [topups, setTopups] = useState<Row[]>([]);
   const [payoutRows, setPayoutRows] = useState<Row[]>([]);
   const [commissionSummary, setCommissionSummary] = useState<CommissionSummary>();
@@ -149,6 +156,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
     if (view === 'tickets') setTicketLoading(true);
     if (view === 'team') setTeamLoading(true);
     if (view === 'commissions') setFinanceLoading(true);
+    if (view === 'wallet' && !isDemoMode()) setWalletLedgerLoading(true);
     try {
       const identity = await apiGet<{ user: User }>('/v1/auth/me');
       setUser(identity.user);
@@ -216,8 +224,18 @@ export function PartnerWorkspace({ view }: { view: string }) {
           setRows(entries.items);
           setLedger(entries.items);
         } else {
-          setRows([]);
-          setLedger([]);
+          const params = new URLSearchParams({
+            page: String(walletLedgerPage),
+            pageSize: '25',
+          });
+          if (walletLedgerType) params.set('type', walletLedgerType);
+          if (walletLedgerQuery) params.set('q', walletLedgerQuery);
+          const entries = await apiGet<Rows & { total: number }>(
+            `/v1/partner/wallet/ledger?${params}`,
+          );
+          setRows(entries.items);
+          setLedger(entries.items);
+          setWalletLedgerTotal(entries.total);
         }
       } else if (view === 'team') {
         const [network, members] = await Promise.all([
@@ -277,8 +295,18 @@ export function PartnerWorkspace({ view }: { view: string }) {
       if (view === 'tickets') setTicketLoading(false);
       if (view === 'team') setTeamLoading(false);
       if (view === 'commissions') setFinanceLoading(false);
+      if (view === 'wallet') setWalletLedgerLoading(false);
     }
-  }, [config, view, orderPage, orderStatus, commissionPage]);
+  }, [
+    config,
+    view,
+    orderPage,
+    orderStatus,
+    commissionPage,
+    walletLedgerPage,
+    walletLedgerQuery,
+    walletLedgerType,
+  ]);
 
   useEffect(() => {
     setDemoMode(isDemoMode());
@@ -386,6 +414,27 @@ export function PartnerWorkspace({ view }: { view: string }) {
     } finally {
       setBusy(false);
     }
+  }
+
+  function exportWalletLedgerCsv() {
+    const keys = [
+      'createdAt',
+      'type',
+      'description',
+      'amountPaise',
+      'balanceAfterPaise',
+      'referenceId',
+    ];
+    const content = [
+      keys.join(','),
+      ...ledger.map((row) => keys.map((key) => csvCell(row[key])).join(',')),
+    ].join('\n');
+    const url = URL.createObjectURL(new Blob([content], { type: 'text/csv' }));
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'partner-wallet-ledger.csv';
+    anchor.click();
+    URL.revokeObjectURL(url);
   }
 
   async function createCustomer(event: React.FormEvent<HTMLFormElement>) {
@@ -888,8 +937,93 @@ export function PartnerWorkspace({ view }: { view: string }) {
                 )}
               </section>
               <section className="card">
-                <h2>{messages.partner.wallet.walletStatement}</h2>
-                {demoMode ? (
+                <div className="section-heading">
+                  <h2>{messages.partner.wallet.walletStatement}</h2>
+                  {!demoMode ? (
+                    <button
+                      className="button secondary small"
+                      onClick={exportWalletLedgerCsv}
+                      disabled={!ledger.length}
+                    >
+                      Export CSV
+                    </button>
+                  ) : null}
+                </div>
+                {!demoMode ? (
+                  <>
+                    <form
+                      className="form inline-form"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        setWalletLedgerPage(1);
+                        setWalletLedgerQuery(walletLedgerSearch.trim());
+                      }}
+                    >
+                      <label className="field">
+                        <span>Search statement</span>
+                        <input
+                          value={walletLedgerSearch}
+                          onChange={(event) => setWalletLedgerSearch(event.target.value)}
+                        />
+                      </label>
+                      <label className="field">
+                        <span>Entry type</span>
+                        <select
+                          value={walletLedgerType}
+                          onChange={(event) => {
+                            setWalletLedgerPage(1);
+                            setWalletLedgerType(event.target.value);
+                          }}
+                        >
+                          <option value="">All</option>
+                          <option value="credit">Credit</option>
+                          <option value="debit">Debit</option>
+                        </select>
+                      </label>
+                    </form>
+                    {walletLedgerLoading ? (
+                      <p role="status">Loading wallet statement…</p>
+                    ) : ledger.length ? (
+                      <GenericTable
+                        rows={ledger}
+                        columns={[
+                          'createdAt',
+                          'type',
+                          'description',
+                          'amountPaise',
+                          'balanceAfterPaise',
+                          'referenceId',
+                        ]}
+                      />
+                    ) : (
+                      <p className="muted" role="status">
+                        No wallet entries match these filters.
+                      </p>
+                    )}
+                    <nav className="pagination" aria-label="Wallet statement pages">
+                      <button
+                        className="button secondary small"
+                        onClick={() => setWalletLedgerPage((page) => Math.max(1, page - 1))}
+                        disabled={walletLedgerLoading || walletLedgerPage <= 1}
+                      >
+                        Previous
+                      </button>
+                      <span>
+                        Page {walletLedgerPage} of {Math.max(1, Math.ceil(walletLedgerTotal / 25))}
+                      </span>
+                      <button
+                        className="button secondary small"
+                        onClick={() => setWalletLedgerPage((page) => page + 1)}
+                        disabled={
+                          walletLedgerLoading ||
+                          walletLedgerPage >= Math.max(1, Math.ceil(walletLedgerTotal / 25))
+                        }
+                      >
+                        Next
+                      </button>
+                    </nav>
+                  </>
+                ) : (
                   <GenericTable
                     rows={ledger}
                     columns={[
@@ -901,10 +1035,6 @@ export function PartnerWorkspace({ view }: { view: string }) {
                       'referenceId',
                     ]}
                   />
-                ) : (
-                  <p className="muted" role="status">
-                    {messages.partner.wallet.statementUnavailable}
-                  </p>
                 )}
               </section>
             </>

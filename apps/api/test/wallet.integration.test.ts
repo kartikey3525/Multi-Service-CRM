@@ -35,6 +35,7 @@ test(
       { RoleModel, UserModel },
       { PartnerModel, PartnerUserModel },
       { WalletModel },
+      { LedgerEntryModel },
     ] = await Promise.all([
       import('../src/modules/wallet/wallet.controller'),
       import('../src/modules/wallet/wallet.service'),
@@ -50,6 +51,7 @@ test(
       import('../src/modules/identity/models'),
       import('../src/modules/partners/models'),
       import('../src/modules/wallet/models'),
+      import('../src/modules/wallet/ledger.models'),
     ]);
 
     const sessions = new Map<string, { userId: string; kind: 'partner' }>();
@@ -62,6 +64,7 @@ test(
         PartnerModel.init(),
         PartnerUserModel.init(),
         WalletModel.init(),
+        LedgerEntryModel.init(),
       ]);
 
       const walletRole = await RoleModel.create({
@@ -134,6 +137,34 @@ test(
         currency: 'INR',
         status: 'active',
       });
+      await LedgerEntryModel.create([
+        {
+          partnerId: owner.partner._id,
+          walletId: (await WalletModel.findOne({ partnerId: owner.partner._id }))!._id,
+          type: 'credit',
+          amountPaise: 2000,
+          balanceAfterPaise: 12345,
+          referenceType: 'topup',
+          referenceId: new mongoose.Types.ObjectId(),
+          idempotencyKey: `wallet-ledger-owner-${randomUUID()}`,
+          description: 'Partner opening credit',
+          createdBy: owner.user._id,
+          createdAt: new Date('2026-11-28T00:00:00.000Z'),
+        },
+        {
+          partnerId: outside.partner._id,
+          walletId: (await WalletModel.findOne({ partnerId: outside.partner._id }))!._id,
+          type: 'debit',
+          amountPaise: 999,
+          balanceAfterPaise: 997878,
+          referenceType: 'order',
+          referenceId: new mongoose.Types.ObjectId(),
+          idempotencyKey: `wallet-ledger-outside-${randomUUID()}`,
+          description: 'Outside partner entry',
+          createdBy: outside.user._id,
+          createdAt: new Date('2026-11-28T00:00:01.000Z'),
+        },
+      ]);
 
       const ownerSession = 'wallet-owner-session';
       const limitedSession = 'wallet-limited-session';
@@ -194,6 +225,26 @@ test(
         .get('/api/v1/partner/wallet')
         .set('x-test-session', ownerSession)
         .expect(200);
+
+      const statement = await request(http)
+        .get('/api/v1/partner/wallet/ledger?page=1&pageSize=1&type=credit&q=opening')
+        .set('x-test-session', ownerSession)
+        .expect(200);
+      assert.equal(statement.body.total, 1);
+      assert.equal(statement.body.items.length, 1);
+      assert.equal(statement.body.items[0].amountPaise, 2000);
+      assert.equal(String(statement.body.items[0].partnerId), String(owner.partner._id));
+      assert.equal('createdBy' in statement.body.items[0], false);
+      assert.equal('idempotencyKey' in statement.body.items[0], false);
+      const outsideStatement = await request(http)
+        .get('/api/v1/partner/wallet/ledger')
+        .set('x-test-session', ownerSession)
+        .expect(200);
+      assert.equal(outsideStatement.body.total, 1);
+      await request(http)
+        .get('/api/v1/partner/wallet/ledger?type=invalid')
+        .set('x-test-session', ownerSession)
+        .expect(400);
 
       const { user: noWalletUser } = await createPartner(walletRole._id, 'No wallet owner');
       const noWalletSession = 'wallet-missing-session';

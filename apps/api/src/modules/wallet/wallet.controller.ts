@@ -14,12 +14,16 @@ import type { Request } from 'express';
 import type { Actor } from '../../common/actor';
 import { RequirePermission } from '../identity/identity.decorator';
 import { WalletService, type TopupProofFile } from './wallet.service';
+import { LedgerService } from './ledger.service';
 
 type WalletRequest = Request & { actor?: Actor };
 
 @Controller('v1/partner/wallet')
 export class WalletController {
-  constructor(@Inject(WalletService) private readonly wallets: WalletService) {}
+  constructor(
+    @Inject(WalletService) private readonly wallets: WalletService,
+    @Inject(LedgerService) private readonly ledger: LedgerService,
+  ) {}
 
   @Get()
   @RequirePermission(Permission.walletRead, 'partner')
@@ -33,6 +37,13 @@ export class WalletController {
   async listTopupRequests(@Req() request: WalletRequest) {
     if (!request.actor) throw new BadRequestException('Actor identity is missing.');
     return this.wallets.listTopupRequests(request.actor);
+  }
+
+  @Get('ledger')
+  @RequirePermission(Permission.walletRead, 'partner')
+  listLedger(@Req() request: WalletRequest) {
+    if (!request.actor) throw new BadRequestException('Actor identity is missing.');
+    return this.ledger.listForPartner(request.actor, request.query);
   }
 
   @Post('topups')

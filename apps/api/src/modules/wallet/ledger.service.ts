@@ -30,6 +30,15 @@ const financeLedgerQuery = z
   })
   .strict();
 
+const partnerLedgerQuery = z
+  .object({
+    page: z.coerce.number().int().min(1).max(1_000_000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25),
+    type: z.enum(['all', 'credit', 'debit']).default('all'),
+    q: z.string().trim().max(100).optional(),
+  })
+  .strict();
+
 @Injectable()
 export class LedgerService {
   constructor(
@@ -45,6 +54,18 @@ export class LedgerService {
       pageSize: parsed.data.pageSize,
       ...(parsed.data.type === 'all' ? {} : { type: parsed.data.type }),
       ...(parsed.data.partnerId ? { partnerId: new Types.ObjectId(parsed.data.partnerId) } : {}),
+      ...(parsed.data.q ? { query: parsed.data.q } : {}),
+    });
+    return { ...result, page: parsed.data.page, pageSize: parsed.data.pageSize };
+  }
+
+  async listForPartner(actor: Actor, query: unknown) {
+    const parsed = partnerLedgerQuery.safeParse(query);
+    if (!parsed.success) throw new BadRequestException('Invalid ledger filters.');
+    const result = await this.ledger.listForPartner(actor, {
+      page: parsed.data.page,
+      pageSize: parsed.data.pageSize,
+      ...(parsed.data.type === 'all' ? {} : { type: parsed.data.type }),
       ...(parsed.data.q ? { query: parsed.data.q } : {}),
     });
     return { ...result, page: parsed.data.page, pageSize: parsed.data.pageSize };

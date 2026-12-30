@@ -14,20 +14,22 @@ Admin: `/admin`, `/admin/applications`, `/admin/audit`, `/admin/commissions`, `/
 
 ## Action/source matrix
 
-| Screens                                            | Actions                             | Source | API evidence / missing                                                          | Size |
-| -------------------------------------------------- | ----------------------------------- | ------ | ------------------------------------------------------------------------------- | ---- |
-| Login, password, 2FA                               | load, submit, verify, reset         | REAL   | `/v1/auth/*` controllers exist; calls in auth components                        | M    |
-| Public catalogue/plans/services                    | load                                | REAL   | `/v1/services`, `/v1/plans`, public controllers exist                           | S    |
-| Public application/status/order                    | load, create, upload, query         | REAL   | public application/files/order controllers exist                                | L    |
-| Public lead page `/p/[slug]`                       | load, create                        | REAL   | `/v1/public/lead-pages/:slug[/leads]`; M10-03 test                              | M    |
-| Partner dashboard/orders/customers/leads/tickets   | load, create, edit, cancel, export  | MIXED  | most `/v1/partner/*` routes exist; follow-up/stale paths are missing            | L    |
-| Partner wallet/commissions/payouts/profile         | load, create, edit, export          | MIXED  | core endpoints exist; some mock response shapes/actions remain                  | L    |
-| Partner team/network/invites                       | load, create, edit, disable         | MOCK   | frontend calls `/v1/partner/team` and `/v1/partner/invites`; no API controllers | M    |
-| Partner learning/tools/lead-page builder           | load, create, edit, submit          | MIXED  | learning/invoice partial; lead-page builder endpoints absent                    | L    |
-| Admin applications/partners/users/roles            | load, create, edit, disable, export | REAL   | matching controllers and calls exist                                            | L    |
-| Admin orders/services/forms/plans/content/settings | load, create, edit, publish         | MIXED  | core controllers exist; stale/mock-only workspace actions remain                | L    |
-| Admin wallet/ledger/payouts/commissions            | load, create, approve, export, pay  | MIXED  | core APIs exist; batch/paid shapes still partly mock                            | L    |
-| Admin audit/reports/tickets                        | load, edit, export                  | REAL   | matching controllers exist                                                      | M    |
+| Screens                                            | Actions                                           | Source | API evidence / missing                                                                                        | Size |
+| -------------------------------------------------- | ------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------- | ---- |
+| Login, password, 2FA                               | load, submit, verify, reset                       | REAL   | `/v1/auth/*` controllers exist; calls in auth components                                                      | M    |
+| Public catalogue/plans/services                    | load                                              | REAL   | `/v1/services`, `/v1/plans`, public controllers exist                                                         | S    |
+| Public application/status/order                    | load, create, upload, query                       | REAL   | public application/files/order controllers exist                                                              | L    |
+| Public lead page `/p/[slug]`                       | load, create                                      | REAL   | `/v1/public/lead-pages/:slug[/leads]`; M10-03 test                                                            | M    |
+| Partner dashboard/orders/customers/leads/tickets   | load, create, edit, cancel, export                | MIXED  | most `/v1/partner/*` routes exist; follow-up/stale paths are missing                                          | L    |
+| Partner wallet                                     | balance, statements, top-up with proof            | REAL   | `/v1/partner/wallet`, `/topups`, and new scoped `/ledger`; live filters/export and loading/empty/error states | M    |
+| Partner commissions/payouts/profile                | load, create, edit, export                        | MIXED  | core endpoints exist; some mock response shapes/actions remain                                                | L    |
+| Partner team/network/invites                       | load, create, edit, disable                       | MOCK   | frontend calls `/v1/partner/team` and `/v1/partner/invites`; no API controllers                               | M    |
+| Partner learning/tools/lead-page builder           | load, create, edit, submit                        | MIXED  | learning/invoice partial; lead-page builder endpoints absent                                                  | L    |
+| Admin applications/partners/users/roles            | load, create, edit, disable, export               | REAL   | matching controllers and calls exist                                                                          | L    |
+| Admin orders/services/forms/plans/content/settings | load, create, edit, publish                       | MIXED  | core controllers exist; stale/mock-only workspace actions remain                                              | L    |
+| Admin wallet/ledger                                | load, top-up review, adjustments, filters, export | REAL   | `/v1/admin/wallet/*` and `/v1/admin/ledger`; live UI actions and states                                       | M    |
+| Admin payouts/commissions                          | load, approve, export, pay                        | MIXED  | batch/paid shapes still partly mock                                                                           | L    |
+| Admin audit/reports/tickets                        | load, edit, export                                | REAL   | matching controllers exist                                                                                    | M    |
 
 ## DONE claims
 
