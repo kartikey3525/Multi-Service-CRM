@@ -131,6 +131,50 @@ test(
       assert.equal(replay.status, 'paid');
       assert.equal(await LedgerEntryModel.countDocuments({ referenceType: 'payout' }), 3);
 
+      const concurrentPartner = new Types.ObjectId();
+      const concurrentWallet = await WalletModel.create({
+        partnerId: concurrentPartner,
+        balancePaise: 3_000_000,
+        heldPaise: 0,
+        currency: 'INR',
+        status: 'active',
+      });
+      await CommissionEntryModel.create(
+        [1_000_000, 1_000_000, 1_000_000].map((amountPaise) => ({
+          walletId: concurrentWallet._id,
+          partnerId: concurrentPartner,
+          orderId: new Types.ObjectId(),
+          type: 'commission',
+          direction: 'credit',
+          amountPaise,
+          sourcePaise: amountPaise,
+          ruleVersion: 1,
+          idempotencyKey: `concurrent-credit:${randomUUID()}`,
+          createdBy: new Types.ObjectId(admin.userId),
+          createdAt: fyDate,
+        })),
+      );
+      const concurrentRequests = await PayoutRequestModel.create(
+        [1_000_000, 1_000_000].map((amountPaise) => ({
+          partnerId: concurrentPartner,
+          amountPaise,
+          status: 'pending',
+          idempotencyKey: `concurrent-request:${randomUUID()}`,
+        })),
+      );
+      const concurrentResults = await Promise.allSettled(
+        concurrentRequests.map((request) =>
+          service.createBatch(admin, { requestIds: [String(request._id)] }),
+        ),
+      );
+      const concurrentTds = concurrentResults
+        .filter(
+          (result): result is PromiseFulfilledResult<{ tdsPaise: number }> =>
+            result.status === 'fulfilled',
+        )
+        .reduce((sum, result) => sum + result.value.tdsPaise, 0);
+      assert.equal(concurrentTds, 60_000, 'concurrent batches must apply the annual TDS only once');
+
       await CommissionEntryModel.create({
         walletId: wallet._id,
         partnerId,
