@@ -1,11 +1,36 @@
-# Mock versus real API audit
+# Mock versus real screen audit
 
-Audited web request call sites (`apps/web/src/components`, `apps/web/src/lib/api-client.ts`) against API controllers/routes, not documentation.
+Audited `apps/web/src/app` page inventory and component request call sites against `apps/api/src` controllers. `api-client.ts` uses the mock adapter unless `VITE_API_MODE=http`.
 
-| Screen / route                 | Source | Missing or evidence                                                                                                                                 |
-| ------------------------------ | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Partner team `/partner/team`   | MOCK   | Web calls `/v1/partner/team`; no matching API controller exists. `partner-workspace.tsx:232,590-634`; mock-adapter:3375-3505.                       |
-| Partner lead pages             | REAL   | `/v1/public/lead-pages/:slug` and `/leads` now implemented; test `m10-03-lead-pages-http.integration.test.ts`.                                      |
-| Admin users `/admin/users`     | REAL   | `AdminUsersController`; `admin-users.tsx:44,81,105,120`.                                                                                            |
-| Partner leads `/partner/leads` | REAL   | `LeadController`; `partner-workspace.tsx` API calls and CRM controller.                                                                             |
-| Remaining portal screens       | MIXED  | `api-client.ts` delegates to mock adapter unless `VITE_API_MODE=http`; route-by-route evidence remains in the request call sites and mock branches. |
+## Complete page inventory
+
+Public: `/`, `/apply`, `/apply/status`, `/apply/verify`, `/forgot-password`, `/income-calculator`, `/order-status`, `/p/[slug]`, `/plans`, `/privacy`, `/refunds`, `/reset-password`, `/services`, `/status`, `/status/[token]`, `/terms`.
+
+Auth: `/login`, `/admin/login`, `/admin/forgot-password`, `/2fa/verify`, `/admin/2fa/setup`, `/admin/2fa/verify`, `/change-password`.
+
+Partner: `/partner`, `/partner/commissions`, `/partner/customers`, `/partner/leads`, `/partner/learn`, `/partner/network`, `/partner/notices`, `/partner/orders`, `/partner/orders/new`, `/partner/orders/[id]`, `/partner/payouts`, `/partner/profile`, `/partner/services`, `/partner/support`, `/partner/team`, `/partner/tickets`, `/partner/tools/invoice`, `/partner/tools/lead-pages`, `/partner/wallet`.
+
+Admin: `/admin`, `/admin/applications`, `/admin/audit`, `/admin/commissions`, `/admin/content`, `/admin/forms`, `/admin/ledger`, `/admin/orders`, `/admin/partners`, `/admin/payouts`, `/admin/plans`, `/admin/reports`, `/admin/roles`, `/admin/services`, `/admin/settings`, `/admin/tickets`, `/admin/users`, `/admin/wallet-requests`, `/admin/wallet/topups`.
+
+## Action/source matrix
+
+| Screens                                            | Actions                             | Source | API evidence / missing                                                          | Size |
+| -------------------------------------------------- | ----------------------------------- | ------ | ------------------------------------------------------------------------------- | ---- |
+| Login, password, 2FA                               | load, submit, verify, reset         | REAL   | `/v1/auth/*` controllers exist; calls in auth components                        | M    |
+| Public catalogue/plans/services                    | load                                | REAL   | `/v1/services`, `/v1/plans`, public controllers exist                           | S    |
+| Public application/status/order                    | load, create, upload, query         | REAL   | public application/files/order controllers exist                                | L    |
+| Public lead page `/p/[slug]`                       | load, create                        | REAL   | `/v1/public/lead-pages/:slug[/leads]`; M10-03 test                              | M    |
+| Partner dashboard/orders/customers/leads/tickets   | load, create, edit, cancel, export  | MIXED  | most `/v1/partner/*` routes exist; follow-up/stale paths are missing            | L    |
+| Partner wallet/commissions/payouts/profile         | load, create, edit, export          | MIXED  | core endpoints exist; some mock response shapes/actions remain                  | L    |
+| Partner team/network/invites                       | load, create, edit, disable         | MOCK   | frontend calls `/v1/partner/team` and `/v1/partner/invites`; no API controllers | M    |
+| Partner learning/tools/lead-page builder           | load, create, edit, submit          | MIXED  | learning/invoice partial; lead-page builder endpoints absent                    | L    |
+| Admin applications/partners/users/roles            | load, create, edit, disable, export | REAL   | matching controllers and calls exist                                            | L    |
+| Admin orders/services/forms/plans/content/settings | load, create, edit, publish         | MIXED  | core controllers exist; stale/mock-only workspace actions remain                | L    |
+| Admin wallet/ledger/payouts/commissions            | load, create, approve, export, pay  | MIXED  | core APIs exist; batch/paid shapes still partly mock                            | L    |
+| Admin audit/reports/tickets                        | load, edit, export                  | REAL   | matching controllers exist                                                      | M    |
+
+## DONE claims
+
+No ROADMAP/STATUS DONE claim was changed solely from this static audit. The partner team screen is MOCK and must not be treated as completed real-API functionality.
+
+Priority missing: login (none), wallet (mixed actions), orders (mixed actions), payouts (mixed shapes), team (backend missing), then lead-page builder and remaining tool/workspace endpoints.
