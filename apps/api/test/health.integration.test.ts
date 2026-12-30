@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose from 'mongoose';
 import { NestFactory } from '@nestjs/core';
+import type { INestApplication } from '@nestjs/common';
 import { authenticator } from 'otplib';
 import request from 'supertest';
 import type { NextFunction, Request as ExpressRequest, Response as ExpressResponse } from 'express';
@@ -19,7 +20,7 @@ import { makePartnerFixture } from './factories/partner.factory';
 
 const testUri = process.env.MONGODB_TEST_URI;
 
-async function waitForHealthy(app: { getHttpServer(): unknown }) {
+async function waitForHealthy(app: INestApplication) {
   const deadline = Date.now() + 5_000;
   let lastStatus = 0;
   while (Date.now() < deadline) {
@@ -97,7 +98,9 @@ test(
       // timing assumption between Nest initialization and readiness probing.
       await mongoose.connection.asPromise();
       assert.equal(mongoose.connection.readyState, 1);
-      await mongoose.connection.db.command({ ping: 1 });
+      const database = mongoose.connection.db;
+      assert.ok(database, 'Mongo connection database handle is required');
+      await database.command({ ping: 1 });
       const healthy = await waitForHealthy(app);
       assert.equal(healthy.status, 200);
       assert.deepEqual(healthy.body, { status: 'ok' });

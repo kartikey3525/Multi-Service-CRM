@@ -1,5 +1,18 @@
 # Project status
 
+### C1 test-baseline maintenance — 2026-12-30
+
+- Fixed the API readiness integration test typings by declaring the Nest application type explicitly and asserting the Mongo database handle before issuing the ping. No runtime behavior changed.
+- Root lint, typecheck, unit tests (shared 37/37, API 138 passed with 14 Mongo-only skips, web 41/41), and production build passed.
+- The initial `make check` was PARTIAL because its Docker-backed API integration step could not access `unix:///Users/admin/.docker/run/docker.sock`; the follow-up Docker verification is recorded below.
+
+### Docker-backed Mongo verification and M8-07 gate — 2026-12-30
+
+- Re-ran `make up-dev` with Docker access. `db`, `redis`, `storage`, `api`, `worker`, and `web` became healthy; the optional proxy did not start because host port 80 was already allocated. No volumes were deleted or recreated.
+- `make api-test` passed 30/30 against the local replica-set Mongo test URI (`0` failed, `0` skipped; duration `15114.31634ms`). The run covered the real HTTP API, partner scoping, payout/commission reads, invoice transactions, wallet idempotency/atomicity, and API readiness.
+- `make mongo-probe` passed: `runtime ledger privileges are find+insert only; immutable audit and ledger update/delete are denied.`
+- This is local Docker evidence only. It is not staging, production, TLS, UAT, backup, or penetration-test evidence. M8-07 remains blocked on explicit owner line-by-line review; no ledger or commission behavior was changed.
+
 ### Gate D approved — 2026-12-28 (`cb40f3b`)
 
 ### B7 customer CSV HTTP verification — 2026-12-29

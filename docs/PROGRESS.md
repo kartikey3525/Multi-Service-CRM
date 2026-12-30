@@ -1,5 +1,13 @@
 # Progress
 
+## C1 API test-baseline maintenance — 2026-12-30
+
+- [x] Corrected `health.integration.test.ts` typechecking for the Nest application and Mongo database handle without changing runtime behavior.
+- [x] Root lint, typecheck, unit tests, and production build passed.
+- [x] Docker-backed `make up-dev` reached healthy `db`, `redis`, `storage`, `api`, `worker`, and `web` services; the optional proxy was not started because host port 80 was already allocated.
+- [x] `make api-test` passed 30/30 against the local replica-set Mongo test URI; `make mongo-probe` passed with runtime ledger privileges limited to `find+insert` and update/delete denied.
+- [ ] M8-07 owner line-by-line review remains blocked; no ledger or commission behavior changed. These are local Docker checks only, not staging/production/TLS/UAT/backup/penetration-test evidence.
+
 ## B7 customer CSV HTTP verification — 2026-12-29
 
 - [x] Rebuilt the API test image and ran the real HTTP workflow against the configured disposable Mongo URI (1/1 passed).
