@@ -26,3 +26,11 @@ make down       # stop the stack while preserving named data volumes
 ```
 
 See [docs/PROGRESS.md](docs/PROGRESS.md) for milestone status, verified checks, and remaining work. Read [AGENTS.md](AGENTS.md) before making changes.
+
+cd /Users/admin/Documents/ChatGPT/Multi-Service-CRM
+
+git add .
+git commit -m "Describe your changes"
+
+git push origin main
+git push havefatih main
