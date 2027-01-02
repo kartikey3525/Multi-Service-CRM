@@ -659,13 +659,13 @@ export function PartnerWorkspace({ view }: { view: string }) {
     setError('');
     setNotice('');
     try {
-      const result = await apiPost<{ invitationToken: string }>('/v1/partner/team', {
+      const result = await apiPost<{ invitationId: string }>('/v1/partner/team', {
         name: form.get('name'),
         email: form.get('email'),
         staffPermissions: form.getAll('staffPermissions'),
       });
       setNotice(
-        `Staff invitation is ready. Demo invitation token: ${result.invitationToken}. Email delivery is simulated.`,
+        `Staff invitation queued for ${String(form.get('email'))}. They will receive a password setup email.`,
       );
       formElement.reset();
       await refresh();
@@ -678,9 +678,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
     const status = row.status === 'active' ? 'disabled' : 'active';
     try {
       await apiPatch(`/v1/partner/team/${String(row._id)}`, { status });
-      setNotice(
-        `${String(row.email)} ${status === 'active' ? 'activated in the demo' : 'disabled'}.`,
-      );
+      setNotice(`${String(row.email)} ${status === 'active' ? 'activated' : 'disabled'}.`);
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not update team member.');

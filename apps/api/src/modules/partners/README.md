@@ -12,6 +12,7 @@ Partner applications, hierarchy, profiles, and KYC.
 - KYC document upload/retrieval uses the private files module; see `../files/README.md`. The review queue renders authenticated API-view links.
 - Admin partner list/detail and suspend/reactivate are available; suspension revokes sessions for linked partner users. PAN, GSTIN, address, bank account, and IFSC are encrypted at rest and update responses contain masked values only.
 - M3-07 adds `PartnersRepository.activateAfterPlanPayment`: finance-authorized billing can atomically move the invoice-linked partner from `pending_payment` to `active`, set `activatedAt`, and write an audit event as part of the payment transaction. Active partners are treated idempotently; suspended, closed, or missing partners cause the payment transaction to roll back. It creates no wallet or plan-ID inventory.
+- M10-04 adds `GET/POST/PATCH /api/v1/partner/team`. Team reads and mutations are partner-scoped through `PartnersRepository`; invitations create a partner-staff user, password-reset record, and pending email outbox item transactionally. Only the bounded staff permission subset is accepted, duplicate emails are rejected, disabled members are disabled at identity level, and owner memberships cannot be changed.
 
 ## Invariants
 
@@ -28,3 +29,7 @@ data.
 ## Tests that protect this module
 
 `repository-scope.test.ts` rejects partner model imports outside repositories/model definitions and rejects unscoped repository queries. Mongo-backed `health.integration.test.ts` exercises repository subtree isolation, KYC document isolation, endpoint 403 behavior, and application approval creating one draft plan invoice atomically. M3-08 adds unit coverage for configured plan/tier/amount validation and review permission; its Mongo integration was not runnable in the current sandbox because Docker access was denied. M3-07's Mongo-backed `payment-recording.integration.test.ts` verifies the payment transaction activates only its linked pending partner, writes one activation audit, rejects a replay, and rolls back payment/invoice changes for a suspended partner.
+
+`partner-team.test.ts` covers permission-subset deduplication and escalation rejection.
+`m10-04-team-http.integration.test.ts` covers invite, duplicate, disable, disabled identity,
+owner protection, audit and cross-partner isolation on disposable Mongo.

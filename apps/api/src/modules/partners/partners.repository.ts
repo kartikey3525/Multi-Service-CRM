@@ -1,8 +1,15 @@
-import { ConflictException, ForbiddenException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Permission } from '@franchise-crm/shared';
 import { Types, type ClientSession } from 'mongoose';
 import { scopeToActor, type Actor } from '../../common/actor';
 import { KycDocumentModel, PartnerModel, PartnerUserModel } from './models';
+import { EmailOutboxModel, PasswordResetModel, RoleModel, UserModel } from '../identity/models';
+import { digestToken, hashPassword, randomToken } from '../identity/security';
 
 type Filter = Record<string, unknown>;
 
@@ -340,6 +347,137 @@ export class PartnersRepository {
   listPartnerUsers(actor: Actor, filter: Filter) {
     this.requireRead(actor, 'partners.manage');
     return PartnerUserModel.find(scopeToActor(actor, filter, 'partnerId'));
+  }
+
+  async listTeam(actor: Actor) {
+    this.requirePartnerTeam(actor, Permission.teamRead);
+    const memberships = await PartnerUserModel.find(
+      scopeToActor(actor, { partnerId: new Types.ObjectId(actor.partnerId) }, 'partnerId'),
+    )
+      .sort({ role: 1, createdAt: 1, _id: 1 })
+      .lean();
+    const users = await UserModel.find({ _id: { $in: memberships.map((row) => row.userId) } })
+      .select('email name mobile status')
+      .lean();
+    const byId = new Map(users.map((user) => [String(user._id), user]));
+    return memberships.map((membership) => {
+      const user = byId.get(String(membership.userId));
+      return {
+        _id: String(membership._id),
+        userId: String(membership.userId),
+        email: user?.email ?? '',
+        name: user?.name ?? '',
+        mobile: user?.mobile ?? null,
+        role: membership.role,
+        staffPermissions: membership.staffPermissions,
+        status: membership.status,
+      };
+    });
+  }
+
+  async createTeamMember(
+    actor: Actor,
+    input: { email: string; name: string; staffPermissions: string[] },
+    session: ClientSession,
+  ) {
+    this.requirePartnerTeam(actor, Permission.teamManage);
+    const email = input.email.trim().toLowerCase();
+    const existing = await UserModel.findOne({ email }).session(session).select('_id').lean();
+    if (existing) throw new ConflictException('A user with this email already exists.');
+    const role = await RoleModel.findOne({ key: 'partner_staff', kind: 'partner' })
+      .session(session)
+      .select('_id')
+      .lean();
+    if (!role) throw new Error('Partner staff role is not seeded.');
+    const [user] = await UserModel.create(
+      [
+        {
+          email,
+          passwordHash: await hashPassword(randomToken()),
+          name: input.name.trim(),
+          kind: 'partner',
+          status: 'active',
+          roleIds: [role._id],
+          totpEnabled: false,
+          recoveryCodeHashes: [],
+          failedLogins: 0,
+        },
+      ],
+      { session },
+    );
+    if (!user) throw new Error('Team user insert returned no user.');
+    const partnerId = new Types.ObjectId(actor.partnerId);
+    const [membership] = await PartnerUserModel.create(
+      [
+        {
+          partnerId,
+          userId: user._id,
+          role: 'staff',
+          staffPermissions: input.staffPermissions,
+          status: 'active',
+        },
+      ],
+      { session },
+    );
+    const inviteToken = randomToken();
+    const reset = await PasswordResetModel.create(
+      [
+        {
+          userId: user._id,
+          tokenHash: digestToken(inviteToken),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+          createdAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    const resetUrl = new URL('/reset-password', process.env.APP_BASE_URL ?? 'http://localhost');
+    resetUrl.searchParams.set('token', inviteToken);
+    await EmailOutboxModel.create(
+      [
+        {
+          to: email,
+          template: 'password_reset',
+          variables: { resetUrl: resetUrl.toString() },
+          status: 'pending',
+          attempts: 0,
+          nextAttemptAt: new Date(),
+        },
+      ],
+      { session },
+    );
+    return { membership, user, invitationId: String(reset[0]?._id ?? '') };
+  }
+
+  async updateTeamMember(
+    actor: Actor,
+    membershipId: string,
+    update: { status?: 'active' | 'disabled'; staffPermissions?: string[] },
+    session: ClientSession,
+  ) {
+    this.requirePartnerTeam(actor, Permission.teamManage);
+    const membership = await PartnerUserModel.findOne(
+      scopeToActor(actor, { _id: membershipId }, 'partnerId'),
+    ).session(session);
+    if (!membership) throw new NotFoundException('Team member not found.');
+    if (membership.role === 'owner')
+      throw new ForbiddenException('The partner owner cannot be changed.');
+    if (update.staffPermissions) membership.staffPermissions = update.staffPermissions;
+    if (update.status) membership.status = update.status;
+    await membership.save({ session });
+    if (update.status) {
+      await UserModel.updateOne(
+        { _id: membership.userId },
+        { $set: { status: update.status } },
+        { session },
+      );
+    }
+    return membership.toObject();
+  }
+
+  private requirePartnerTeam(actor: Actor, permission: string) {
+    if (actor.kind !== 'partner' || !actor.partnerId || !actor.permissions.has(permission))
+      throw new ForbiddenException('Partner team permission is required.');
   }
 
   private requireRead(actor: Actor, permission: string) {

@@ -23,7 +23,7 @@ Admin: `/admin`, `/admin/applications`, `/admin/audit`, `/admin/commissions`, `/
 | Partner dashboard/orders/customers/leads/tickets   | load, create, submit, edit, cancel, export        | MIXED  | order list/dashboard and draft submission now use `/v1/partner/orders`; customer follow-up and document upload remain incomplete | L    |
 | Partner wallet                                     | balance, statements, top-up with proof            | REAL   | `/v1/partner/wallet`, `/topups`, and new scoped `/ledger`; live filters/export and loading/empty/error states                    | M    |
 | Partner commissions/payouts/profile                | load, create, edit, export                        | MIXED  | core endpoints exist; some mock response shapes/actions remain                                                                   | L    |
-| Partner team/network/invites                       | load, create, edit, disable                       | MOCK   | frontend calls `/v1/partner/team` and `/v1/partner/invites`; no API controllers                                                  | M    |
+| Partner team/network/invites                       | load, create, edit, disable                       | MIXED  | `/v1/partner/team` is real and scoped; `/v1/partner/invites` and remaining team email delivery are separate slices               | M    |
 | Partner learning/tools/lead-page builder           | load, create, edit, submit                        | MIXED  | learning/invoice partial; lead-page builder endpoints absent                                                                     | L    |
 | Admin applications/partners/users/roles            | load, create, edit, disable, export               | REAL   | matching controllers and calls exist                                                                                             | L    |
 | Admin orders/services/forms/plans/content/settings | load, assign, start, complete, attach, edit       | MIXED  | admin order actions now use `/v1/admin/orders`; service/forms/settings still contain separate mixed actions                      | L    |
@@ -33,6 +33,6 @@ Admin: `/admin`, `/admin/applications`, `/admin/audit`, `/admin/commissions`, `/
 
 ## DONE claims
 
-No ROADMAP/STATUS DONE claim was changed solely from this static audit. The partner team screen is MOCK and must not be treated as completed real-API functionality.
+The partner team screen is now real for team list/invite/status/permission actions; partner invites remain a separate real API path and email delivery is queued rather than browser-confirmed.
 
 Priority missing: login (none), wallet (mixed actions), orders (mixed actions), payouts (mixed shapes), team (backend missing), then lead-page builder and remaining tool/workspace endpoints.

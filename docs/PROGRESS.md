@@ -731,3 +731,9 @@ hold total in local/test mode; commission remains based on taxable price.
 2026-12-30: Added partner/admin private order-document routes with metadata
 validation, size limits, partner isolation and no public URL response. The
 disposable HTTP test is present but awaits `MONGODB_TEST_URI` execution.
+
+2026-12-30: M10-04 team API/screen slice completed locally. Added scoped partner
+team list/invite/update routes with bounded staff permissions, duplicate handling,
+owner protection, identity disable and password-reset email outbox creation.
+Unit tests passed 2/2; disposable real-Mongo HTTP test passed 1/1; API typecheck
+passed. Partner invite and email delivery remain separate evidence items.

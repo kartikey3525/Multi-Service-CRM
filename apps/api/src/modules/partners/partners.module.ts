@@ -7,6 +7,7 @@ import { AdminPartnersController } from './admin-partners.controller';
 import { PartnerNetworkController } from './partner-network.controller';
 import { PartnerDataModule } from './partner-data.module';
 import { BillingModule } from '../billing/billing.module';
+import { PartnerTeamController } from './partner-team.controller';
 
 @Module({
   imports: [IdentityModule, PartnerDataModule, BillingModule],
@@ -15,6 +16,7 @@ import { BillingModule } from '../billing/billing.module';
     AdminApplicationsController,
     AdminPartnersController,
     PartnerNetworkController,
+    PartnerTeamController,
   ],
   providers: [ApplicationsService],
 })
