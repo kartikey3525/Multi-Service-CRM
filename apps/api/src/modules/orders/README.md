@@ -117,6 +117,11 @@ allowlisted response fields, event history, and safe partner attribution
 against real MongoDB.
 `MONGODB_TEST_URI` must identify a test-only database.
 
+The disposable real-Mongo order evidence also covers GST snapshots, commission
+completion replay, and private-document partner isolation. The document test's
+test service maps an out-of-scope order to Nest's 404 response so the HTTP
+assertion exercises the real authorization boundary rather than a generic 500.
+
 The partner-issued link and redacted public status slice is implemented by
 M5-10 and M5-11. B6 and Gate C acceptance remain open. Remaining B6
 acceptance—submitted/processing transitions, holds/releases/settlement,

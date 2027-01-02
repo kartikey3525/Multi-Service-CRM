@@ -6,6 +6,12 @@
 - [x] Traced the prior failing assertion to the pre-existing `computePayoutTax` guard; commit `7f0e796` added annual-basis helpers but did not modify this function.
 - [x] Added an overflow guard for basis-point multiplication without changing valid results. Focused M8 commission tests passed 39/39.
 
+## M5 order money/document real-Mongo verification — 2027-01-02
+
+- [x] Reused the RUNBOOK Compose replica-set setup; the first run exposed a test-service 500/404 mapping defect, not a money defect.
+- [x] Corrected the disposable HTTP test setup to throw `NotFoundException` for cross-partner document reads; no product money behavior changed.
+- [x] Real-Mongo order evidence passed 6/6 with 0 skipped: commission completion replay, GST split/rounding/validation, and private document isolation.
+
 ## C1 API test-baseline maintenance — 2026-12-30
 
 - [x] Corrected `health.integration.test.ts` typechecking for the Nest application and Mongo database handle without changing runtime behavior.

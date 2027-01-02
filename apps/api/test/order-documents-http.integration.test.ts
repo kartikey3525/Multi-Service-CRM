@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import mongoose, { Types } from 'mongoose';
 import request from 'supertest';
-import { Module } from '@nestjs/common';
+import { Module, NotFoundException } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { OrdersController } from '../src/modules/orders/orders.controller';
 import { AdminOrdersController } from '../src/modules/orders/admin-orders.controller';
@@ -73,7 +73,7 @@ class DocumentTestService {
   }
   async listDocuments(a: any, id: string) {
     const order = await this.repo.findPartnerOrderForRead(a, new Types.ObjectId(id));
-    if (!order) throw new Error('Order not found.');
+    if (!order) throw new NotFoundException('Order not found.');
     const s = await mongoose.startSession();
     try {
       const docs = await this.repo.listOrderDocuments(a, order, s);
