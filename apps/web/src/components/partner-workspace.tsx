@@ -49,7 +49,7 @@ const viewConfig: Record<string, { title: string; description: string; endpoint?
   orders: {
     title: 'Your orders',
     description: 'Follow every request from submission through fulfilment.',
-    endpoint: '/v1/orders?pageSize=100',
+    endpoint: '/v1/partner/orders?pageSize=100',
   },
   wallet: {
     title: 'Wallet and statements',
@@ -126,6 +126,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
   const [cancellationOrderId, setCancellationOrderId] = useState('');
   const [cancellationReason, setCancellationReason] = useState('');
   const [cancellationBusyId, setCancellationBusyId] = useState('');
+  const [submissionBusyId, setSubmissionBusyId] = useState('');
   const [customerLoading, setCustomerLoading] = useState(false);
   const [ticketLoading, setTicketLoading] = useState(false);
   const [ticketDetailLoading, setTicketDetailLoading] = useState(false);
@@ -162,7 +163,7 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setUser(identity.user);
       if (view === 'dashboard') {
         const [orders, balance, tickets] = await Promise.all([
-          apiGet<{ items: OrderRecord[]; total: number }>('/v1/orders?pageSize=100'),
+          apiGet<{ items: OrderRecord[]; total: number }>('/v1/partner/orders?pageSize=100'),
           apiGet<{ wallet: WalletRecord }>('/v1/partner/wallet'),
           apiGet<Rows>('/v1/partner/tickets'),
         ]);
@@ -385,6 +386,21 @@ export function PartnerWorkspace({ view }: { view: string }) {
       setError(cause instanceof Error ? cause.message : messages.partner.orders.cancelError);
     } finally {
       setCancellationBusyId('');
+    }
+  }
+
+  async function submitDraft(orderId: string) {
+    setSubmissionBusyId(orderId);
+    setError('');
+    setNotice('');
+    try {
+      await apiPost(`/v1/partner/orders/drafts/${encodeURIComponent(orderId)}/submit`, {});
+      setNotice('Order submitted for processing.');
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not submit order.');
+    } finally {
+      setSubmissionBusyId('');
     }
   }
 
@@ -1139,6 +1155,17 @@ export function PartnerWorkspace({ view }: { view: string }) {
                           </>
                         ) : (
                           <>
+                            {row.status === 'draft' &&
+                            user?.permissions?.includes('orders.create') ? (
+                              <button
+                                className="text-button"
+                                type="button"
+                                disabled={submissionBusyId === orderId}
+                                onClick={() => void submitDraft(orderId)}
+                              >
+                                {submissionBusyId === orderId ? 'Submitting…' : 'Submit'}
+                              </button>
+                            ) : null}
                             {row.status === 'draft' &&
                             user?.permissions?.includes('orders.create') ? (
                               <button

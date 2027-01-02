@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PageHeading } from './app-shell';
-import { apiDownload, apiGet, apiPatch, apiPost, apiPut, apiUpload } from '../lib/api-client';
+import { apiDownload, apiGet, apiPatch, apiPost, apiPut } from '../lib/api-client';
 import { Money } from '@franchise-crm/shared';
 import { AdminDraftOrderDetail, OrderDetailPanel } from './order-detail';
 import { DashboardMetrics, MetricCard } from './dashboard-primitives';
@@ -507,7 +507,9 @@ export function AdminWorkspace({ view }: { view: string }) {
     setError('');
     setNotice('');
     try {
-      await apiPut(`/v1/orders/${id}/status`, { status: next, note: 'Updated in operations demo' });
+      if (next === 'in_process') await apiPost(`/v1/admin/orders/${id}/start`, {});
+      else if (next === 'completed') await apiPost(`/v1/admin/orders/${id}/complete`, {});
+      else throw new Error('Assign the order before starting work.');
       setNotice(`Order ${String(row.orderNumber)} moved to ${label(next)}.`);
       await refresh();
     } catch (cause) {
@@ -523,7 +525,11 @@ export function AdminWorkspace({ view }: { view: string }) {
     setError('');
     setNotice('');
     try {
-      await apiPost(`/v1/admin/orders/${id}/assign`, {});
+      if (!currentUserId) throw new Error('Your admin identity is not ready.');
+      await apiPost(`/v1/admin/orders/${id}/assign`, {
+        processorId: currentUserId,
+        reason: 'Assigned from the operations queue.',
+      });
       setNotice(`Order ${String(row.orderNumber)} was assigned to you.`);
       await refresh();
     } catch (cause) {
@@ -535,13 +541,16 @@ export function AdminWorkspace({ view }: { view: string }) {
 
   async function attachOrderFile(orderId: string, file?: File) {
     if (!file) return;
-    const form = new FormData();
-    form.set('file', file);
+    const body = {
+      fileKey: `orders/${orderId}/${encodeURIComponent(file.name)}`,
+      contentType: file.type || 'application/octet-stream',
+      sizeBytes: file.size,
+    };
     setBusyId(orderId);
     setError('');
     setNotice('');
     try {
-      await apiUpload(`/v1/orders/${orderId}/documents`, form);
+      await apiPost(`/v1/admin/orders/${orderId}/documents`, body);
       setNotice(`${file.name} attached to the order as a private document.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not attach document.');

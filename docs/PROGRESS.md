@@ -12,6 +12,13 @@
 - [x] Corrected the disposable HTTP test setup to throw `NotFoundException` for cross-partner document reads; no product money behavior changed.
 - [x] Real-Mongo order evidence passed 6/6 with 0 skipped: commission completion replay, GST split/rounding/validation, and private document isolation.
 
+## M5 order screen API wiring — 2027-01-02
+
+- [x] Partner order dashboard/list now call `/v1/partner/orders`; API mode can submit drafts through the real submit endpoint with loading/error feedback.
+- [x] Admin order assignment, start, completion, and private document attachment now call their real `/v1/admin/orders` routes; the removed `/v1/orders/:id/status` and upload path are no longer used by these screens.
+- [x] Web typecheck, lint, and web tests passed (41/41). Live browser used the real API with no stubs: admin login/2FA and `/admin/orders` loaded successfully with an empty persisted queue.
+- [ ] A populated browser submission/completion flow was not claimed because the local API has no seeded orders and production submission is intentionally disabled outside isolated test databases.
+
 ## C1 API test-baseline maintenance — 2026-12-30
 
 - [x] Corrected `health.integration.test.ts` typechecking for the Nest application and Mongo database handle without changing runtime behavior.

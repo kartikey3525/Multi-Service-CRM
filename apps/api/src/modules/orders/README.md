@@ -122,6 +122,11 @@ completion replay, and private-document partner isolation. The document test's
 test service maps an out-of-scope order to Nest's 404 response so the HTTP
 assertion exercises the real authorization boundary rather than a generic 500.
 
+The API-mode partner order list/dashboard use `/v1/partner/orders`; draft
+submission calls `/v1/partner/orders/drafts/:id/submit`. The admin queue uses
+`assign`, `start`, `complete`, and private `documents` routes rather than the
+removed legacy `/v1/orders/:id/status` path.
+
 The partner-issued link and redacted public status slice is implemented by
 M5-10 and M5-11. B6 and Gate C acceptance remain open. Remaining B6
 acceptance—submitted/processing transitions, holds/releases/settlement,
