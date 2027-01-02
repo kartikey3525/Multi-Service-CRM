@@ -1,5 +1,11 @@
 # Progress
 
+## M8-07 TDS guard regression — 2027-01-02
+
+- [x] Recorded owner authorization in `OWNER_AUTHORIZATION.md`; M8-07 remains unreviewed and TDS remains off.
+- [x] Traced the prior failing assertion to the pre-existing `computePayoutTax` guard; commit `7f0e796` added annual-basis helpers but did not modify this function.
+- [x] Added an overflow guard for basis-point multiplication without changing valid results. Focused M8 commission tests passed 39/39.
+
 ## C1 API test-baseline maintenance — 2026-12-30
 
 - [x] Corrected `health.integration.test.ts` typechecking for the Nest application and Mongo database handle without changing runtime behavior.

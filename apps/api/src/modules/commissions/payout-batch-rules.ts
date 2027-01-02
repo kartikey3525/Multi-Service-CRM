@@ -8,6 +8,8 @@ export function computePayoutTax(grossPaise: number, rateBps: number, thresholdP
     thresholdPaise < 0
   )
     throw new RangeError('INTEGER');
+  if (BigInt(grossPaise) * BigInt(rateBps) > BigInt(Number.MAX_SAFE_INTEGER))
+    throw new RangeError('INTEGER');
   const tdsPaise =
     grossPaise >= thresholdPaise ? Money.fromPaise(grossPaise).percent(rateBps).paise : 0;
   const netPaise = grossPaise - tdsPaise;

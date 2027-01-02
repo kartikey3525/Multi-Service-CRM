@@ -85,6 +85,12 @@ values are not production tax advice. Existing payout requests and batches read
 the settings through the existing repository boundary; no wallet or ledger
 behavior is changed.
 
+## TDS integer guard regression
+
+`computePayoutTax` rejects a safe input whose basis-point multiplication would
+exceed the safe integer range before rounding. Valid integer-paise results and
+half-up rounding are unchanged; the focused M8 rules suite covers this guard.
+
 ## M8-09 annual commission summary
 
 `GET /v1/partner/commissions/annual.csv?year=YYYY` is a read-only,
